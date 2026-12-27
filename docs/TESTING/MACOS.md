@@ -2440,6 +2440,72 @@ status selesai
 
 Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
 
+#### FTP-01 — Modul `ftp`: bawaan aman dan validasi (tanpa server)
+
+Berkas `FTP-01.idk`:
+
+```indonesiaku
+# Bawaan FTPS dan aturan yang diperiksa sebelum koneksi dibuka
+impor ftp
+k = ftp.Klien("ftp.contoh.id", pengguna="toko", sandi="RAHASIA")
+cetak(k.keamanan, k.port)
+fungsi gagal(f) {
+    coba { f() } kecuali Galat sebagai e { cetak(e.pesan) }
+}
+gagal(fungsi() { ftp.Klien("ftp.contoh.id", keamanan="ssl") })
+gagal(fungsi() { ftp.Klien("ftp.contoh.id", pengguna="toko") })
+gagal(fungsi() { k.daftar("/") })
+cetak(adalah_instansi(ftp.GalatFtp("x"), GalatOS))
+```
+
+Jalankan `indk FTP-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+tls 21
+Klien(): keamanan harus "tls" atau "polos"
+Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)
+klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()
+benar
+```
+
+stderr kosong. Tidak butuh internet. Transfer, TLS, dan server yang rusak
+diuji otomatis oleh `tests/ftp_server.sh`.
+
+#### FTP-02 — Penyuntikan perintah FTP lewat jalur ditolak
+
+Berkas `FTP-02.idk`:
+
+```indonesiaku
+# CRLF di jalur tidak boleh menjadi perintah DELE kedua
+impor ftp
+cetak("sebelum")
+ftp.Klien("ftp.contoh.id").hapus("/a\r\nDELE /b")
+cetak("tidak tercetak")
+```
+
+Jalankan `indk FTP-02.idk`. **Kode keluar: `70`.**
+
+stdout yang diharapkan:
+
+```text
+sebelum
+```
+
+stderr yang diharapkan:
+
+```text
+hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\nDELE /b"
+[baris 84, kolom 116] dalam _jalur_jauh()
+    … memuat karakter kontrol: {repr(nilai)}")
+                                             ^
+[baris 867, kolom 50] dalam hapus()
+[baris 4, kolom 49] dalam skrip
+```
+
+Nomor baris pada jejak menunjuk `pustaka/ftp.idk`.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2497,6 +2563,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | MAC-11 | Shell zsh (bawaan) dan bash | CLI-04 dengan argumen bertanda kutip di kedua shell | `3 ["satu", "dua tiga", "3"]` |
 | MAC-12 | Modul `berkas`: symlink tidak diikuti, unduhan lokal (Fase 17) | `bash tests/berkas_tautan.sh` dan `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo | `ok   berkas: tautan simbolik tidak diikuti` dan `ok   jaringan.unduh() terhadap server lokal` |
 | MAC-13 | Modul `surel` terhadap server SMTP lokal (Fase 21) | `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
+| MAC-14 | Modul `ftp` terhadap server FTP/FTPS lokal (Fase 17) | `bash tests/ftp_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   ftp terhadap server FTP/FTPS lokal` |
 
 ## 7. Hasil uji terakhir
 
