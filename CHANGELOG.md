@@ -17,6 +17,18 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Generator proyek `indk buat` (Fase 14, DX-01, V1).**
+  `indk buat aplikasi|pustaka|plugin <nama>` membuat proyek yang langsung
+  jalan dan lulus `indk uji`, `indk periksa`, serta `indk rapikan --periksa`:
+  aplikasi REST dengan konfigurasi, SQLite dan migrasi; pustaka dan plugin
+  `web` yang bisa dipasang dengan `indk paket tambah`; beserta README, lisensi,
+  dan CI tiga OS. Non-interaktif secara bawaan (`--tanya` untuk ditanya),
+  menolak nama yang tidak bisa diimpor, dan tidak pernah menimpa. Panduan:
+  `website/panduan/11_MEMBUAT_PROYEK.md`.
+- **`impor` menemukan modul di akar proyek** (direktori terdekat ke atas yang
+  berisi `indonesiaku.toml`), sebagai langkah pencarian paling akhir. Jadi
+  `tests/uji_x.idk` bisa meng-`impor` modul proyeknya. Hanya impor yang dulu
+  gagal yang berubah; paket di `.indk_paket/` tidak mendapat langkah ini.
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
@@ -51,12 +63,20 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+- Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
+  satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
+  `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
 
 ### Keamanan
 
 - **mbedTLS dinaikkan dari 3.6.2 ke 3.6.8 (LTS)**, sekaligus membawa perbaikan
   CVE dari 3.6.3 sampai 3.6.8. Disarankan memperbarui bila program Anda memakai
   `https://`, `tls_mulai`, atau modul `kripto`.
+- `indk paket` dan `indk --periksa-pembaruan` tidak lagi memuat modul dari
+  direktori kerja. Skripnya sendiri memang sudah dimuat dari pustaka standar,
+  tetapi modul yang di-`impor` skrip itu masih dicari di direktori kerja lebih
+  dulu, sehingga `toml.idk` atau `proses.idk` di proyek hasil klona ikut
+  dijalankan oleh `indk paket pasang`.
 
 ### Diubah
 

@@ -276,7 +276,10 @@ impor paket.submodul
 - **Setiap berkas punya namespace global sendiri.** Dua modul boleh memakai
   nama yang sama tanpa saling menimpa.
 - Pencarian berurutan: direktori berkas yang mengimpor → setiap entri
-  `INDK_PATH` → `pustaka/`.
+  `INDK_PATH` → `pustaka/` di direktori kerja → pustaka standar milik
+  interpreter → `.indk_paket/` akar proyek → akar proyek. Akar proyek adalah
+  direktori terdekat ke atas yang berisi `indonesiaku.toml`; kode di dalam
+  `.indk_paket/` tidak mendapat langkah terakhir.
 - `impor a.b` memuat `a/b.idk` dan menamainya `b`.
 - Modul di-cache berdasar jalur hasil resolusi: berkas yang sama dieksekusi
   **sekali** walau diimpor lewat dua nama. Siklus impor aman.

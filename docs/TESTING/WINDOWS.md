@@ -113,6 +113,9 @@ Siapkan berkas pendukungnya lebih dulu (isi ada di kolom "Persiapan").
 | CLI-14 | `impor_lokasi.idk`: `impor pola`, `impor "pustaka/json.idk"`, `cetak(pola.cocok("a+", "aaa").grup(), json_teks([1]))` | `indk impor_lokasi.idk` dari folder tanpa `pustaka/` | `aaa [1]` |
 | CLI-15 | folder `kalkulator/` berisi `kalkulator.idk`: `fungsi tambah(a, b) {` / `    kembalikan a + b` / `}`; folder kosong `toko/` di sebelahnya | di `toko/`: `indk paket mulai`, `indk paket tambah kalkulator --path ../kalkulator`, lalu `main.idk` berisi `impor kalkulator` / `cetak(kalkulator.tambah(2, 3))` dijalankan dengan `indk main.idk` | `dibuat indonesiaku.toml untuk proyek 'toko'`; `  kalkulator  path ../kalkulator` + `1 paket terpasang di .indk_paket/`; lalu `5`; ketiganya kode keluar 0, dan `indonesiaku.lock` berisi `checksum = "sha256:..."` |
 | CLI-16 | proyek CLI-15 | `indk paket tambah json --path ../kalkulator` | stderr `galat: nama paket 'json' sudah dipakai modul pustaka standar`, kode keluar 1; `indonesiaku.toml` tidak berubah |
+| CLI-17 | folder kosong | `indk buat pustaka sapa`, lalu di `sapa/`: `indk examples/penggunaan.idk`, `indk uji tests/uji_sapa.idk`, `indk periksa sapa.idk` | `dibuat pustaka 'sapa' di ./sapa` dan tiga perintah lanjutan; `Halo, Budi!`; `3/3 uji lulus`; `0 temuan`; semuanya kode keluar 0 |
+| CLI-18 | folder CLI-17 | `indk buat pustaka sapa`, `indk buat pustaka jika`, `indk buat pustaka ../luar`, `indk buat` | stderr `galat: './sapa' sudah ada; tidak ada yang diubah`; `galat: nama 'jika' adalah kata kunci bahasa, jadi tidak bisa diimpor`; `galat: nama paket '../luar' harus diawali huruf kecil atau '_'`; `galat: sub-perintah wajib diberikan (pilih dari aplikasi, pustaka, plugin)`. Kode keluar 1, 1, 1, 2; tidak ada berkas baru |
+| CLI-19 | folder CLI-17 | `indk buat aplikasi toko`, lalu di `toko/`: `indk uji tests/uji_aplikasi.idk`; `indk utama.idk` dan dari terminal lain buka `http://127.0.0.1:8080/health` | `6/6 uji lulus`, kode keluar 0; server menjawab 200 |
 
 ## 4. Katalog kasus bahasa
 
@@ -2243,6 +2246,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-13 | `web_cors.sh` | `SEMUA LULUS` — CORS hanya untuk asal terdaftar, preflight 204, X-Forwarded-For hanya dari proxy tepercaya |
 | OTO-14 | `keamanan_app.sh` | Semua baris `ok` — `ID sesi diputar saat login`, `muatan XSS ter-escape`, `budi hapus catatan admin -> 403`, `sandi benar saat terkunci -> 429` |
 | OTO-15 | `test_paket.sh` (atau `tests\test_paket.ps1` di PowerShell) | `PAKET: semua lulus` — git lokal dengan tag, kunci menahan tag yang bergeser, pasang ulang byte-identik, pasang tanpa jaringan dari cache, checksum rusak ditolak, transitif, konflik, dan penolakan url/nama |
+| OTO-16 | `test_buat.sh` (atau `tests\test_buat.ps1` di PowerShell) | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
 
 ## 6. Uji khusus Windows
 
