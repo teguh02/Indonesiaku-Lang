@@ -90,7 +90,9 @@ Acuan: YAML 1.2.2, skema inti.
 - Anchor, alias, `<<`, tag, direktif, lebih dari satu dokumen.
 - Kunci ganda di pemetaan yang sama.
 - Kunci eksplisit `? `, kunci berupa daftar/pemetaan, kunci yang membentang
-  beberapa baris (konteks blok), dan kunci lebih dari 1024 karakter.
+  beberapa baris (konteks blok), dan kunci blok lebih dari
+  1024 karakter. Kunci alir boleh lebih panjang (sesuai 1.2), tetapi
+  `ke_yaml()` menolak menulisnya.
 - Kunci selain teks, bulat, dan logika. `3.10: x` akan menjadi kunci `3.1`,
   jadi pengguna diminta memberi kutip.
 - Bulat berawalan nol (`007`, `0812...`): YAML 1.1 membacanya oktal, 1.2
