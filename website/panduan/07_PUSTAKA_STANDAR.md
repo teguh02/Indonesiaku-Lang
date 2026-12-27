@@ -3104,8 +3104,8 @@ keduanya (fungsi menerima satu baris tanpa `"\n"`).
 Opsi milik perintah induk ditulis **sebelum** nama sub-perintah
 (`siswa -r tambah ...`, seperti `git -C dir status`). `-h`/`--versi` dilayani
 walau argumen wajib belum diisi. Galat lain dari penangan (bug) tidak
-ditelan. Belum tersedia: autocomplete zsh/fish/PowerShell, konfigurasi dari
-berkas/lingkungan, dan generator proyek `indk buat`.
+ditelan. Belum tersedia: autocomplete zsh/fish/PowerShell dan konfigurasi dari
+berkas/lingkungan.
 
 ### 2.29 `pustaka/uji_http.idk` — klien uji untuk aplikasi `web`
 

@@ -844,7 +844,7 @@ menghasilkan fitur yang tampak benar dan sepenuhnya tidak aman. Rencananya di
 
 ### Fase 14 — Package manager, perkakas proyek dan integrasi library
 
-**Tujuan:** developer dapat memulai dan membagikan proyek backend tanpa menyalin modul secara manual. **Status:** 🟨 sebagian — manajer paket V1 lokal (`indk paket`, butir 1–2) selesai; registri, scaffolding, dan boilerplate library belum. **Pemetaan:** P3, DX-01, DX-02.
+**Tujuan:** developer dapat memulai dan membagikan proyek backend tanpa menyalin modul secara manual. **Status:** 🟨 sebagian — manajer paket V1 lokal (`indk paket`, butir 1–2) selesai, generator proyek V1 (`indk buat`, butir 4 dan boilerplate 1–4, 6) selesai; registri dan templat ekstensi native belum. **Pemetaan:** P3, DX-01, DX-02.
 
 **Rekomendasi rilis fase: `v1.8.0` (minor), kandidat `v1.8.0-rc.1`; patch `v1.8.1` dan seterusnya jika hanya perbaikan kompatibel.** (`v1.7.0` sudah dipakai untuk templat lanjutan Fase 12.) Ini target perencanaan, bukan janji jadwal atau tag yang sudah dibuat.
 
@@ -856,27 +856,27 @@ menghasilkan fitur yang tampak benar dan sepenuhnya tidak aman. Rencananya di
 1. [x] Buat rencana docs/RENCANA_FITUR/selesai/manajer_paket.md: manifest, nama paket/namespace, versi semantik, lockfile, cache, URL registri, checksum/signature dan lokasi instalasi non-root. (rencana V1 lokal-saja ditulis; registry publik sengaja ditunda, lihat alasan di dokumen)
 2. [x] Implementasikan perintah CLI inisialisasi proyek, tambah, hapus, daftar, perbarui dan pemulihan lockfile; pisahkan dependency resolution dari unduhan. *(V1: `indk paket mulai/tambah/hapus/pasang/perbarui/daftar` di `pustaka/paket.idk`; `src/main.c` hanya meneruskan argumen. Sumber git (dikunci ke commit SHA + checksum isi) dan direktori lokal; dependensi transitif, konflik ditolak, cache git di `.indk_paket/.cache/` sehingga `pasang` bisa tanpa jaringan. Resolusi selesai seluruhnya di staging sebelum `.indk_paket/` disentuh. `impor <nama>` menemukan `.indk_paket/` di akar proyek (langkah resolusi terakhir di `resolveModulePath`, sesudah pustaka standar). Diuji `tests/paket_cli.idk` — 62 asersi, tanpa jaringan; sabotase checksum, url, resolusi impor, dan pembersihan cache git semuanya merah.)*
 3. [ ] Rancang format paket yang dapat dipublikasikan dan registry/API dengan otorisasi, integritas artefak, kebijakan takedown dan mitigasi package-name squatting. **Registri publik belum perlu diluncurkan sebelum desain keamanan selesai.**
-4. [ ] Tambahkan scaffolding aplikasi backend (**DX-01**): direktori modul, file konfigurasi, contoh HTTP dan database, tes awal, penggunaan environment serta perintah menjalankan/menguji.
+4. [x] Tambahkan scaffolding aplikasi backend (**DX-01**): direktori modul, file konfigurasi, contoh HTTP dan database, tes awal, penggunaan environment serta perintah menjalankan/menguji. *(`indk buat aplikasi <nama>`; [rencana](RENCANA_FITUR/selesai/boilerplate_library_plugin.md).)*
 5. [ ] Integrasikan paket backend dan SSR dengan manajer paket serta lockfile (**DX-02**) tanpa menghilangkan opsi memakai standard library bawaan.
 
 #### Boilerplate library dan plugin untuk komunitas (bagian Fase 14)
 
 **Prinsip:** developer pada umumnya menulis library/plugin langsung dalam bahasa Indonesiaku (`.idk`), seperti modul yang sudah ada di `pustaka/`. Implementasi C **tidak wajib**; C digunakan untuk ekstensi native atau integrasi rendah yang tidak disediakan API publik saat itu. Istilah "plugin" di sini berarti paket/modul tambahan yang diimpor pengguna; **jangan mengklaim dynamic native plugin loader/ABI C sudah tersedia**, sebab API embedding dan FFI baru direncanakan dalam Fase 15.
 
-**Langkah implementasi (semuanya belum dikerjakan):**
+**Langkah implementasi:**
 
-1. [ ] Buat rencana `docs/RENCANA_FITUR/boilerplate_library_plugin.md` beserta spesifikasi manifest, nama paket, namespace, entry point, dependensi, lisensi, serta kompatibilitas versi interpreter. Audit dahulu aturan `impor` dan mekanisme paket yang **sudah** ada agar template menghasilkan kode valid.
-2. [ ] Siapkan **template library murni Indonesiaku** dengan struktur minimal `pustaka/<nama>.idk`, `tests/`, `examples/`, `README.md`, `LICENSE`, `.gitignore`, manifest paket yang nanti disepakati, dan workflow GitHub Actions sederhana.
-3. [ ] Tambahkan **generator CLI interaktif maupun non-interaktif**, misalnya `indk buat pustaka nama-paket` dan `indk buat plugin nama-plugin` (nama final ditetapkan lewat spesifikasi). Validasi nama dan path, dukung opsi nama penulis/lisensi, serta aman terhadap overwrite dan path traversal.
-4. [ ] Sediakan **template plugin integrasi aplikasi** yang menjelaskan kontrak fungsi publik, konfigurasi, hook/callback hanya bila didukung framework host, serta contoh penggunaan dengan `impor`; bedakan plugin pengguna dari plugin native.
+1. [x] Buat rencana [`boilerplate_library_plugin.md`](RENCANA_FITUR/selesai/boilerplate_library_plugin.md) beserta spesifikasi manifest, nama paket, namespace, entry point, dependensi, lisensi, serta kompatibilitas versi interpreter. Audit dahulu aturan `impor` dan mekanisme paket yang **sudah** ada agar template menghasilkan kode valid.
+2. [x] Siapkan **template library murni Indonesiaku** dengan struktur minimal `pustaka/<nama>.idk`, `tests/`, `examples/`, `README.md`, `LICENSE`, `.gitignore`, manifest paket yang nanti disepakati, dan workflow GitHub Actions sederhana. *(`indk buat pustaka`. Berkas masuk ada di akar, `<nama>.idk`, karena itulah yang diwajibkan `indk paket`. Workflow-nya mengunduh rilis berversi sama dengan pembuatnya, jadi baru bisa dibuktikan hijau sesudah versi itu terbit.)*
+3. [x] Tambahkan **generator CLI interaktif maupun non-interaktif**, misalnya `indk buat pustaka nama-paket` dan `indk buat plugin nama-plugin` (nama final ditetapkan lewat spesifikasi). Validasi nama dan path, dukung opsi nama penulis/lisensi, serta aman terhadap overwrite dan path traversal.
+4. [x] Sediakan **template plugin integrasi aplikasi** yang menjelaskan kontrak fungsi publik, konfigurasi, hook/callback hanya bila didukung framework host, serta contoh penggunaan dengan `impor`; bedakan plugin pengguna dari plugin native.
 5. [ ] Sediakan **template ekstensi native C (opsional)** setelah API embedding dan FFI Fase 15 benar-benar stabil; dokumentasikan build lintas OS, ABI, ownership objek/GC, error handling dan audit dependency. Bila Fase 15 belum selesai, tandai template native sebagai *planned* dan jangan memunculkannya sebagai opsi siap pakai.
-6. [ ] Kembangkan template test runner `indk uji` dengan contoh `uji_*`, assertion, tes negatif, golden output dan CI Linux/Windows/macOS yang sesuai; contoh harus dapat berjalan pada versi interpreter minimum yang disebutkan.
-7. [ ] Tambahkan generator dokumentasi awal: README dengan instalasi/pemakaian, referensi API, contoh import, changelog, panduan kontribusi dan metadata paket; tautkan ke portal referensi API pada Fase 19.
+6. [x] Kembangkan template test runner `indk uji` dengan contoh `uji_*`, assertion, tes negatif, golden output dan CI Linux/Windows/macOS yang sesuai; contoh harus dapat berjalan pada versi interpreter minimum yang disebutkan.
+7. [ ] Tambahkan generator dokumentasi awal: README dengan instalasi/pemakaian, referensi API, contoh import, changelog, panduan kontribusi dan metadata paket; tautkan ke portal referensi API pada Fase 19. *(Sebagian: semuanya dibuat kecuali tautan portal, yang menunggu portal Fase 19.)*
 8. [ ] Integrasikan dengan **Package Manager Fase 14**: validasi manifest, build/paket, pemeriksaan dependensi, lockfile, pemasangan lokal, publikasi registri (hanya ketika infrastruktur dan keamanan siap), checksum/signature dan pencegahan paket berbahaya.
-9. [ ] Dokumentasikan **panduan end-to-end**: membuat paket dari template → menulis fungsi dalam `.idk` → menjalankan tes → memanggilnya dari proyek lain → memublikasikan kode ke GitHub → mendistribusikan paket setelah registri tersedia.
-10. [ ] Uji generator pada direktori kosong dan lintas OS: nama tidak valid, path traversal, file sudah ada, lisensi kosong, boilerplate yang bisa langsung dijalankan, linting, import lintas direktori, packaging reproducible, dan keamanan dependency; ukur waktu onboarding developer.
+9. [ ] Dokumentasikan **panduan end-to-end**: membuat paket dari template → menulis fungsi dalam `.idk` → menjalankan tes → memanggilnya dari proyek lain → memublikasikan kode ke GitHub → mendistribusikan paket setelah registri tersedia. *(Sebagian: [`11_MEMBUAT_PROYEK.md`](../website/panduan/11_MEMBUAT_PROYEK.md) sampai distribusi lewat git; registri belum.)*
+10. [ ] Uji generator pada direktori kosong dan lintas OS: nama tidak valid, path traversal, file sudah ada, lisensi kosong, boilerplate yang bisa langsung dijalankan, linting, import lintas direktori, packaging reproducible, dan keamanan dependency; ukur waktu onboarding developer. *(Sebagian: `tests/test_buat.{sh,ps1}` di suite tiga OS, kecuali pengukuran onboarding.)*
 
-**Contoh struktur target library (rancangan, bukan struktur wajib yang sudah diimplementasikan):**
+**Contoh struktur target library (rancangan awal; struktur yang dihasilkan ada di [`11_MEMBUAT_PROYEK.md`](../website/panduan/11_MEMBUAT_PROYEK.md)):**
 
 ```text
 kalkulator-indonesiaku/
@@ -1167,7 +1167,7 @@ kalkulator-indonesiaku/
 
 1. [x] Buat `docs/RENCANA_FITUR/cli_http_test_broker.md`; audit `pustaka/opsi.idk`, `indk uji`, HTTP client/server, dan `pustaka/` lain agar tidak menduplikasi argparse/testing yang sudah ada.
 2. [ ] Bangun CLI framework di atas `opsi`: subcommand, bantuan otomatis, validasi opsi, default, exit codes, autocomplete shell (jika feasible), konfigurasi dan contoh `indk buat ...`; pertahankan akses ke CLI standar tanpa framework.
-   — **sebagian (V1):** `cli.Perintah` dengan sub-perintah bertingkat, bantuan otomatis, `--versi`, validasi khusus + jenis/pilihan/bawaan dari `opsi`, kode keluar 0/1/2/n, autocomplete **Bash**; `opsi` tidak berubah. Sisa: konfigurasi dari berkas/lingkungan, autocomplete zsh/fish/PowerShell, `indk buat ...`.
+   — **sebagian (V1):** `cli.Perintah` dengan sub-perintah bertingkat, bantuan otomatis, `--versi`, validasi khusus + jenis/pilihan/bawaan dari `opsi`, kode keluar 0/1/2/n, autocomplete **Bash**; `opsi` tidak berubah; `indk buat ...` dibangun di atasnya. Sisa: konfigurasi dari berkas/lingkungan, autocomplete zsh/fish/PowerShell.
 3. [ ] Sediakan test client HTTP untuk pengujian aplikasi REST tanpa membuka port publik bila arsitektur memungkinkan; assertions status, headers, JSON, cookies, auth, upload, snapshot/golden output dan mock dependency.
    — **sebagian (V1):** `uji_http.klien(app)` memanggil `app.tangani()` in-process (tanpa port, `web.idk` tidak diubah); asersi status, header, JSON, kuki (toples kuki otomatis), badan; terpadu dengan `indk uji`. Sisa: auth helper, upload multipart, snapshot, mock dependency.
 4. [ ] Tambahkan fixtures dan mock/fake untuk database, SMTP, waktu, filesystem dan request; uji isolasi dan determinisme agar `indk uji` tetap dapat dipakai pada CI.
@@ -1223,7 +1223,7 @@ kalkulator-indonesiaku/
 | 11 | HTTP/HTTPS dan backend server | 🟨 sebagian — langkah 1–6 dan 8 `[x]`; langkah 7 tinggal **race** (butuh worker/thread, Fase 20). CRUD di atas DB Fase 10 lewat `examples/api_siswa_pg.idk`; unggah biner, badan terpotong, dan `app.statis()` di Windows diperbaiki dan diuji lewat aplikasi administrasi mahasiswa |
 | 12 | Server-Side Rendering / HTML template | ✅ selesai — langkah 1–11 diaudit terhadap kode dan tesnya, lalu dipakai di `examples/administrasi_mahasiswa/`. Batas yang tetap berlaku: belum ada escaper khusus URL dan konteks `<script>`/`<style>` |
 | 13 | Session, keamanan, login dan otorisasi | ✅ selesai — sesi, CSRF, CORS, `hash_sandi`/`periksa_sandi`, `wajib_peran`, dan `PembatasPercobaan` ada di `web.idk`; unggah berkas berbahaya kini diuji (`tests/administrasi_mahasiswa.sh`). Batas: sesi di memori proses, PBKDF2 (bukan Argon2id), tabel pengguna milik aplikasi |
-| 14 | Package manager dan developer tooling | 🟨 sebagian — manajer paket V1 lokal (`indk paket`, langkah 1–2) selesai; registri dan scaffolding proyek belum |
+| 14 | Package manager dan developer tooling | 🟨 sebagian — manajer paket V1 lokal (`indk paket`, langkah 1–2) dan generator proyek (`indk buat`, langkah 4) selesai; registri belum |
 | 15 | Debugger, embedding C, FFI | 🟨 sebagian — debugger CLI `indk awakutu`, adapter VS Code (F5), dan API embedding C (`src/indk.h`, `make libindk.a`, `tests/embedding.sh`) tersedia; FFI, step into/out asli, dan kebijakan stabilitas ABI belum |
 | 16 | WASM playground dan optimasi lanjut | ⬜ belum |
 | 17 | cp/file, FTP/FTPS, SSH/SFTP dan download HTTP(S) | 🟨 sebagian — V1 selesai: `berkas` (salin/pindah/hapus pohon, aman dari symlink) dan `jaringan.unduh` (streaming, checksum); **belum ada**: resume Range, FTP/FTPS, SSH/SFTP |

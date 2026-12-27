@@ -280,14 +280,24 @@ agents alike:
 - **Installed packages are a resolution step, not an `INDK_PATH` entry.**
   `findInPackages` in `vm.c` maps `impor nama[.sub]` to
   `.indk_paket/nama/nama.idk` (or `nama/sub.idk`) in the nearest ancestor
-  holding `indonesiaku.toml` (walking up with `../`, no realpath); an
+  holding `indonesiaku.toml` (walking up by text with `parentDir`, never by
+  appending `../`: the resolved path is the module cache key, so
+  `tests/../x.idk` beside `x.idk` would load one file twice); an
   importer that is itself inside `.indk_paket/` uses the project that
-  contains it. It is the LAST step, after the stdlib roots, so a package can
-  never shadow or hijack a stdlib module -- keep it last. CLI subcommands
-  written in Indonesiaku (`indk paket`, `--periksa-pembaruan`) load their
-  script by absolute path through `jalankanPustakaCli`/`vmCariPustakaInterpreter`,
-  never `impor nama`, which would check the cwd first and let a project
-  replace the tool. `_info_jalur` FOLLOWS symlinks; code that copies or
+  contains it. It comes after the stdlib roots, so a package can never shadow
+  or hijack a stdlib module -- keep it there. When `.indk_paket/` has no such
+  module, the project root itself is tried (`<root>/nama[/sub].idk`), which is
+  how `tests/x.idk` imports the project's own modules; an importer inside
+  `.indk_paket/` deliberately does NOT get this last step. CLI subcommands
+  written in Indonesiaku (`indk paket`, `indk buat`, `--periksa-pembaruan`)
+  load their script by absolute path through
+  `jalankanPustakaCli`/`vmCariPustakaInterpreter`, never `impor nama`, which
+  would check the cwd first and let a project replace the tool. That alone is
+  not enough: `jalankanPustakaCli` must also `setScriptPath()` to that script,
+  or the tool's OWN imports (`toml`, `proses`) resolve from the cwd -- a cloned
+  project's `toml.idk` used to run inside `indk paket`. For the same reason
+  such scripts use `dari x impor f`, never `impor "pustaka/x.idk"`, whose
+  path is always tried in the cwd first. `_info_jalur` FOLLOWS symlinks; code that copies or
   deletes trees must ask `_adalah_tautan` first. All package-manager logic is
   in `pustaka/paket.idk`. Two traps found while building it:
   `jalur_indk()` returns `\` on Windows while `pustaka/jalur.idk` only knows
@@ -295,6 +305,14 @@ agents alike:
   read-only on Windows, so Indonesiaku cannot delete a clone it made — the
   git mirror cache in `.indk_paket/.cache/` is kept on purpose and test
   workspaces are removed by the `.sh`/`.ps1` wrappers. `kasus` is a keyword.
+- **`indk buat` templates (`pustaka/buat_templat.idk`) are user property.**
+  They carry NO Indonesiaku copyright notice, and every generated `.idk` must
+  pass `indk periksa` and `indk rapikan --periksa` unedited
+  (`tests/buat_cli.idk` checks all three kinds, and really runs them). A new
+  template module name or a new name a template binds must be added to
+  `_DIPAKAI_TEMPLAT` in `pustaka/buat.idk`, or a project of that name imports
+  itself. Name checks ask the real scanner and builtin table through the
+  internal native `_jenis_nama`; do not add a second keyword list.
 - **One TOML parser: `pustaka/toml.idk`.** `pustaka/paket.idk` calls its
   internal `_urai(..., ditolak)` with a list of refused forms, because
   `_sunting_dependensi` edits the manifest line by line: allowing arrays,

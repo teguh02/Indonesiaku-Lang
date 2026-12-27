@@ -375,6 +375,10 @@ static int jalankanPustakaCli(const char* modul, const char* panggilan) {
             return 70;
         }
     }
+    // Without this the tool's OWN imports (`impor toml` inside paket.idk)
+    // would still look in the working directory first: the string form runs in
+    // the main module, whose directory is the script's.
+    setScriptPath(jalur);
     size_t ukuran = strlen(jalur) + strlen(panggilan) + 32;
     char* sumber = (char*)malloc(ukuran);
     if (sumber == NULL) return 70;
@@ -501,6 +505,16 @@ int main(int argc, const char* argv[]) {
             freeVM();
             return kode;
         }
+        if (strcmp(argv[1], "buat") == 0) {
+            // Generator proyek (Fase 14, DX-01): logikanya di pustaka/buat.idk.
+            initVM();
+            defineArgs(argc, argv, 2);
+            char panggilan[128];
+            snprintf(panggilan, sizeof panggilan, "keluar(utama(argumen, \"%s\"))", INDK_VERSION);
+            int kode = jalankanPustakaCli("buat", panggilan);
+            freeVM();
+            return kode;
+        }
         if (strcmp(argv[1], "--dis") == 0) {
             if (argc < 3) {
                 fprintf(stderr, "Penggunaan: indk --dis <skrip.idk>\n");
@@ -549,6 +563,7 @@ int main(int argc, const char* argv[]) {
             printf("  profil <skrip>  Hitung opcode dan panggilan (laporan ke stderr)\n");
             printf("  awakutu <skrip> Debugger: breakpoint, langkah, lihat variabel\n");
             printf("  paket <perintah> Kelola dependensi proyek (indk paket bantuan)\n");
+            printf("  buat <jenis> <nama> Buat proyek baru: aplikasi, pustaka, plugin\n");
             return 0;
         }
     }
