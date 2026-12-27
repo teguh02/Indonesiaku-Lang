@@ -241,6 +241,21 @@ if [ -f tests/pg_driver.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Klien Redis (Fase 21): server RESP palsu, TLS, dan Redis sungguhan di Docker.
+# Bagian yang alatnya tidak ada dilewati dengan pesan LEWAT.
+if [ -f tests/redis_driver.sh ]; then
+    if bash tests/redis_driver.sh > /tmp/idk_redis.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} redis_driver"
+        grep "LEWAT" /tmp/idk_redis.log
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} redis_driver"
+        sed 's/^/      /' /tmp/idk_redis.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES redis_driver"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # API bersama db.idk: satu skrip .idk dijalankan terhadap ketiga backend dan
 # harus menghasilkan keluaran identik (WDB-04).
 if [ -f tests/db_bersama.sh ]; then
@@ -703,6 +718,18 @@ if [ -f tests/antrean_pekerja.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES antrean-pekerja"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
+# server yang putus atau diam, dan sandi yang tidak pernah bocor.
+if [ -f tests/surel_server.sh ]; then
+    echo ""
+    if bash tests/surel_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES surel-server"
     fi
     TOTAL=$((TOTAL+1))
 fi

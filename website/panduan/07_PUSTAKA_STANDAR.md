@@ -3478,6 +3478,245 @@ menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 > jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan
 > (Fase 17 langkah 4–6) dan belum ada.
 
+### 2.35 `pustaka/surel.idk` — mengirim email (SMTP)
+
+Menyusun email (teks, HTML, lampiran) dan mengirimkannya lewat server SMTP
+dengan TLS. Tersedia sejak rilis sesudah 1.8.0 (Fase 21 V1).
+
+**Reset sandi.** Kredensial dibaca dari lingkungan, tidak pernah ditulis di
+kode:
+
+```indonesiaku
+impor surel
+impor kripto
+dari surel impor GalatSurel
+
+fungsi surel_reset(alamat, token) {
+    tautan = "https://contoh.id/reset?token=" + token
+    kembalikan surel.Pesan("Toko Kami <no-reply@contoh.id>", alamat, "Atur ulang sandi",
+        teks="Buka tautan ini dalam 30 menit:\n" + tautan + "\n\nAbaikan bila bukan Anda.",
+        html="<p><a href=\"" + tautan + "\">Atur ulang sandi</a></p>")
+}
+
+fungsi kirim_surel(pesan) {
+    # SMTP_HOST=smtp.contoh.id SMTP_PENGGUNA=toko SMTP_SANDI=... indk app.idk
+    host = ambil_lingkungan("SMTP_HOST")
+    jika host == kosong {
+        cetak("SMTP_HOST belum disetel, email tidak dikirim")
+        kembalikan salah
+    }
+    coba {
+        surel.Klien(host, pengguna=ambil_lingkungan("SMTP_PENGGUNA"),
+                    sandi=ambil_lingkungan("SMTP_SANDI")).kirim(pesan)
+        kembalikan benar
+    } kecuali GalatSurel sebagai e {
+        tulis_galat("email gagal: " + e.pesan + "\n")   # tidak pernah memuat sandi
+        kembalikan salah
+    }
+}
+
+kirim_surel(surel_reset("budi@contoh.id", kripto.token_url()))
+```
+
+Simpan **hash** token di basis data, bukan tokennya, dan beri masa berlaku.
+
+**Notifikasi** ke beberapa orang dengan lampiran, tanpa mengirim (berguna di
+tes):
+
+```indonesiaku
+impor surel
+p = surel.Pesan("toko@contoh.id", ["Budi <budi@contoh.id>", ("Santoso, Ani", "ani@contoh.id")],
+    "Pesanan 1042 dibayar ☕", teks="Total: Rp10.000",
+    tembusan_buta="arsip@contoh.id", kepala={"Auto-Submitted": "auto-generated"})
+p.lampirkan("nota.csv", "barang,harga\nkopi,10000\n")
+cetak(p.penerima())          # ["budi@contoh.id", "ani@contoh.id", "arsip@contoh.id"]
+cetak("arsip@" dalam p.mime())   # salah — tembusan buta tidak masuk header
+```
+
+Banyak pesan lewat satu koneksi:
+
+```indonesiaku-takjalan
+dengan surel.Klien("smtp.contoh.id", pengguna=u, sandi=s) sebagai k {
+    untuk p dalam antrean {
+        hasil = k.kirim(p)
+        cetak(hasil["diterima"], hasil["ditolak"])   # ditolak: {alamat: (kode, teks)}
+    }
+}
+```
+
+#### `surel.Pesan(pengirim, kepada, subjek, ...)`
+
+| Parameter | Arti |
+|---|---|
+| `teks`, `html` | Isi; minimal salah satu. Keduanya → penerima memilih (`multipart/alternative`) |
+| `kepada`, `tembusan`, `tembusan_buta`, `balas_ke` | Satu alamat atau daftar alamat: `"budi@x.id"`, `"Budi <budi@x.id>"`, atau tupel `("Budi", "budi@x.id")` |
+| `kepala` | Kamus header tambahan, mis. `{"List-Unsubscribe": "<https://...>"}` |
+| `tanggal`, `id_pesan` | Bawaan: sekarang (UTC) dan acak; diisi hanya untuk tes |
+| `maks_ukuran` | Batas bita pesan jadi, bawaan 25 MiB (`surel.MAKS_UKURAN`) |
+
+`.lampirkan(nama, data, tipe=)` menerima teks atau daftar bita;
+`.lampirkan_berkas(jalur, nama=, tipe=)` membaca dari disk. Tipe ditebak dari
+ekstensi. `.mime()` mengembalikan pesan jadinya sebagai teks.
+
+#### `surel.Klien(host, ...)`
+
+| Parameter | Bawaan | Arti |
+|---|---|---|
+| `keamanan` | `"starttls"` | `"starttls"` (port 587), `"tls"` (465), `"tanpa"` (25, hanya server lokal) |
+| `port` | menurut `keamanan` | |
+| `pengguna`, `sandi` | `kosong` | Diisi keduanya atau tidak sama sekali (`AUTH PLAIN`/`LOGIN`) |
+| `batas_waktu` | `30` | Detik per operasi soket dan per balasan server |
+| `izinkan_auth_polos` | `salah` | Izinkan sandi lewat `keamanan="tanpa"` |
+| `nama_ehlo` | `"localhost"` | Nama yang diperkenalkan ke server |
+
+`kirim(pesan)` membuka dan menutup koneksi sendiri, dan mengembalikan kamus
+`{"id", "diterima", "ditolak"}`. **Periksa `"ditolak"`** bila penerimanya lebih
+dari satu: sebagian ditolak bukan galat.
+
+#### Jaminan
+
+- **Tidak pernah diam-diam turun ke koneksi polos.** Server yang tidak
+  menawarkan STARTTLS menghasilkan `GalatKeamananSurel` sebelum sandi atau
+  pesan terkirim. Sertifikat selalu diverifikasi; untuk CA internal setel
+  `INDK_CA_BUNDLE`.
+- **Header injection ditolak.** CR, LF, dan karakter kontrol di subjek, nama,
+  alamat, header tambahan, atau nama lampiran menghasilkan `GalatPesanSurel`.
+  Satu teks adalah satu alamat, jadi `"a@x.id, b@y.id"` dari formulir ditolak.
+- **Pesan galat tidak memuat sandi**, juga bila server menggemakannya.
+- Isi HTML **tidak** di-escape: escape data pengguna dulu (lihat
+  `templat.aman`).
+
+| Galat | Kapan |
+|---|---|
+| `GalatSurel` | Induk semuanya |
+| `GalatPesanSurel` | Alamat, header, atau ukuran tidak sah; belum ada yang terkirim |
+| `GalatKeamananSurel` | STARTTLS tidak tersedia, atau sandi lewat koneksi polos |
+| `GalatSambunganSurel` | Koneksi, TLS, batas waktu. `.mungkin_terkirim` benar bila koneksi putus sesudah isi dikirim: mengulang bisa menggandakan email |
+| `GalatSmtp` | Server menolak: `.kode`, `.ditolak`, dan `.sementara` (4xx, coba lagi nanti) |
+| `GalatAutentikasiSurel` | Pengguna/sandi ditolak (turunan `GalatSmtp`) |
+
+`kirim()` memblokir sampai server menjawab; di aplikasi web, permintaan
+pengguna ikut menunggu. Ditolak (`GalatIzin`) di `--sandbox`.
+
+> **Belum tersedia:** batas waktu untuk *membuka* koneksi, OAuth2 (`XOAUTH2`),
+> gambar sebaris (`cid:`), DKIM (biasanya dikerjakan server SMTP), alamat
+> non-ASCII, antrean dan pengiriman ulang otomatis.
+
+### 2.36 `pustaka/redis.idk` — klien Redis dan cache
+
+Klien Redis tanpa pustaka luar: cache, data ber-TTL, penghitung lintas
+proses, hash dan daftar. Bicara protokol RESP2; diuji dengan Redis 7. Ditolak (`GalatIzin`) di `--sandbox`.
+
+```indonesiaku-takjalan
+impor redis
+dari redis impor GalatRedis          # `kecuali` butuh nama kelas polos
+
+r = redis.sambung({"host": "127.0.0.1", "port": 6379,
+                   "sandi": ambil_lingkungan("REDIS_SANDI")})
+r.simpan("halo", "dunia", ttl=60)    # detik
+cetak(r.ambil("halo"))               # dunia
+cetak(r.ambil("tidak-ada"))          # kosong
+cetak(r.naik("kunjungan"))           # 1, lalu 2, 3, ...
+r.hash_simpan("pengguna:7", {"nama": "Budi", "kota": "Bandung"})
+cetak(r.hash_semua("pengguna:7")["kota"])
+r.tutup()
+```
+
+`redis.sambung()` menerima kamus dengan kunci berikut; kunci lain ditolak
+supaya salah ketik `password` tidak berarti "tersambung tanpa sandi".
+
+| Kunci | Bawaan | Arti |
+|---|---|---|
+| `host`, `port` | `"127.0.0.1"`, `6379` | Alamat server |
+| `sandi`, `pengguna` | `""` | `AUTH`; `pengguna` hanya untuk ACL Redis 6+ |
+| `basisdata` | `0` | Nomor basis data (`SELECT`) |
+| `tls` | `salah` | `benar` = TLS, sertifikat dan nama host **selalu** diverifikasi. CA sendiri lewat `INDK_CA_BUNDLE` |
+| `batas_waktu` | `5` | Detik per baca/tulis soket; `0` = tanpa batas |
+| `maks_balasan` | `16777216` | Bita maksimum satu balasan |
+
+> **Sandi dan data melintas sebagai teks polos tanpa `tls`.** Pakai `tls`, atau
+> jaringan privat, bila Redis tidak satu mesin dengan aplikasi.
+
+| Metode | Hasil |
+|---|---|
+| `ambil(k)`, `ambil_bita(k)` | Teks / daftar bita; `kosong` bila tidak ada |
+| `simpan(k, nilai, ttl=kosong, hanya_baru=salah)` | `benar`; `salah` bila `hanya_baru` dan kuncinya sudah ada |
+| `ambil_banyak([k, ...])`, `simpan_banyak({k: nilai})` | Daftar nilai / `benar` |
+| `hapus(k)` atau `hapus([k, ...])`, `ada(k)` | Jumlah terhapus / logika |
+| `kedaluwarsa(k, detik)`, `abadikan(k)` | Pasang / cabut TTL; `salah` bila tidak berlaku |
+| `sisa_umur(k)` | Detik tersisa; `-1` tanpa TTL, `-2` tidak ada |
+| `naik(k, sebesar=1)`, `turun(k, sebesar=1)` | Nilai baru |
+| `hash_simpan(k, {f: v})`, `hash_ambil(k, f)`, `hash_semua(k)` | Jumlah field baru / nilai / kamus |
+| `hash_hapus(k, f)`, `hash_ada(k, f)`, `hash_naik(k, f, sebesar=1)` | Jumlah / logika / nilai baru |
+| `dorong_kiri(k, v)`, `dorong_kanan(k, v)` | Panjang daftar sesudahnya |
+| `cabut_kiri(k)`, `cabut_kanan(k)`, `panjang_daftar(k)` | Elemen atau `kosong` / panjang |
+| `irisan_daftar(k, awal=0, akhir=-1)` | Daftar; **`akhir` ikut terbawa**, seperti `LRANGE` |
+| `perintah(nama, [arg, ...], bita=salah)` | Perintah Redis apa pun |
+| `pipa([[nama, arg, ...], ...], bita=salah)` | Banyak perintah dalam satu perjalanan |
+| `ping()`, `hidup()`, `sambung_ulang()`, `tutup()` | Siklus koneksi; `dengan redis.sambung(...) sebagai r { }` juga bisa |
+
+**Nilai** boleh teks, angka, atau daftar bita `0..255`. `kosong`, logika dan
+kamus ditolak dengan `GalatTipe`. Semua nilai yang dibaca kembali berupa
+**teks**, termasuk angka: pakai `ke_bulat()`.
+
+**Isi argumen tidak pernah bisa menjadi perintah**, karena panjangnya
+dinyatakan lebih dulu:
+
+```indonesiaku
+impor redis
+
+nama = "Budi\r\nFLUSHALL"
+cetak(repr(redis.enkode(["SET", "nama", nama])))
+# "*3\r\n$3\r\nSET\r\n$4\r\nnama\r\n$14\r\nBudi\r\nFLUSHALL\r\n"
+```
+
+#### Cache-aside: `Tembolok`
+
+`ingat()` mengambil dari cache, atau menghitung lalu menyimpannya. Nilai
+disimpan sebagai JSON di kunci `ruang:kunci` dan selalu ber-TTL.
+
+```indonesiaku-takjalan
+cache = redis.Tembolok(r, "toko", ttl=300, toleran=benar)
+
+fungsi produk(id) {
+    kembalikan cache.ingat(f"produk:{id}", fungsi() {
+        kembalikan basisdata.ambil_satu("SELECT * FROM produk WHERE id = ?", [id])
+    })
+}
+
+fungsi ubah_harga(id, harga) {
+    basisdata.eksekusi("UPDATE produk SET harga = ? WHERE id = ?", [harga, id])
+    cache.hapus(f"produk:{id}")      # invalidasi SESUDAH data berubah
+}
+```
+
+- `ambil(k, bawaan)`, `simpan(k, nilai, ttl)`, `hapus(k)` juga tersedia.
+  `kosong` yang di-cache dibedakan dari "tidak ada".
+- `toleran=benar`: bila Redis mati, nilai dihitung langsung dan aplikasi tetap
+  jalan; sambung ulang dicoba paling sering tiap 5 detik. `hapus()` tetap
+  menaikkan galat, karena invalidasi yang gagal diam-diam berarti data basi.
+- Jangan menyimpan kata sandi, token, atau kunci di cache.
+
+#### Galat
+
+| Kelas | Kapan | Koneksi |
+|---|---|---|
+| `GalatKoneksiRedis` | Gagal tersambung, putus, batas waktu | ditutup |
+| `GalatProtokolRedis` (turunannya) | Balasan rusak atau melewati batas | ditutup |
+| `GalatServerRedis` | Server menolak; `.kode` mis. `"WRONGTYPE"` | tetap dipakai |
+| `GalatDekodeRedis` | Isi bukan UTF-8; minta dengan `bita=benar` | tetap dipakai |
+
+Semuanya turunan `GalatRedis` → `GalatOS`. Koneksi yang rusak **tidak pernah
+dipakai lagi** dan tidak disambung ulang sendiri: setelah batas waktu, klien
+tidak tahu apakah `INCR` tadi sudah dijalankan. Panggil `sambung_ulang()` bila
+mengulangnya aman. Di `pipa()`, galat satu perintah menjadi objek
+`GalatServerRedis` di posisinya; hasil perintah lain tetap ada. `pipa()` bukan
+transaksi; untuk itu kirim `["MULTI"]` ... `["EXEC"]`.
+
+> **Belum tersedia:** batas waktu untuk *membuka* koneksi TCP (`batas_waktu`
+> berlaku sesudah tersambung), kumpulan koneksi (*pool*), penyimpanan sesi web
+> di Redis, pub/sub (`SUBSCRIBE` ditolak, juga `RESET`), RESP3, Cluster dan Sentinel.
+
 ### 2.37 `pustaka/penjadwal.idk` — tugas terjadwal
 
 Menjalankan fungsi sekali pada waktu tertentu, setiap sekian detik, atau

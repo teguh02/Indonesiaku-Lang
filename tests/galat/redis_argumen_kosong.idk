@@ -1,0 +1,3 @@
+impor redis
+redis.enkode(["SET", "nama", kosong])
+cetak("TIDAK BOLEH TERCETAK")
