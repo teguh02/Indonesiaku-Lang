@@ -1,0 +1,430 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/surel.idk - Mengirim email lewat SMTP (modul `surel`, Fase 21).
+# Pemakaian:
+#     impor surel
+#     p = surel.Pesan("Toko <toko@contoh.id>", "budi@contoh.id", "Halo", teks="Isi")
+#     surel.Klien("smtp.contoh.id", pengguna="toko",
+#                 sandi=ambil_lingkungan("SMTP_SANDI")).kirim(p)
+#
+# Invarian (lihat docs/RENCANA_FITUR/selesai/smtp.md §3):
+#   - STARTTLS yang tidak ditawarkan server adalah galat, bukan alasan
+#     melanjutkan tanpa enkripsi; sertifikat selalu diverifikasi (tls_mulai).
+#   - AUTH di koneksi polos ditolak kecuali diizinkan eksplisit.
+#   - CR/LF/karakter kontrol ditolak di setiap nilai header dan alamat.
+#   - Tidak ada pesan galat yang memuat sandi.
+#
+# Ditolak (GalatIzin) di `indk --sandbox` karena memakai soket_sambung.
+
+impor base64
+dari surel_pesan impor Pesan, GalatSurel, GalatPesanSurel, urai_alamat, MAKS_UKURAN
+dari surel_pesan impor _satu_baris, _hanya, _belah, _domain_sah
+
+# Kebijakan keamanan menolak melanjutkan (mis. server tanpa STARTTLS).
+kelas GalatKeamananSurel < GalatSurel {}
+
+# Koneksi, TLS, batas waktu, atau balasan yang rusak. `mungkin_terkirim`
+# benar bila koneksi putus sesudah isi pesan dikirim tetapi sebelum server
+# menjawab: mengirim ulang bisa menghasilkan email ganda.
+kelas GalatSambunganSurel < GalatSurel {
+    init(pesan, mungkin_terkirim = salah) {
+        diri.pesan = pesan
+        diri.mungkin_terkirim = mungkin_terkirim
+    }
+}
+
+# Server menjawab dengan penolakan. `sementara` benar untuk kode 4xx (layak
+# dicoba lagi nanti); `ditolak` adalah kamus alamat -> (kode, teks).
+kelas GalatSmtp < GalatSurel {
+    init(pesan, kode = kosong, ditolak = kosong) {
+        diri.pesan = pesan
+        diri.kode = kode
+        diri.sementara = kode != kosong dan kode >= 400 dan kode < 500
+        diri.ditolak = ditolak jika ditolak != kosong selain {}
+    }
+}
+
+kelas GalatAutentikasiSurel < GalatSmtp {}
+
+_MAKS_BALASAN = 16384
+_PORT = {"starttls": 587, "tls": 465, "tanpa": 25}
+
+# _titik_ganda(t): dot-stuffing (RFC 5321 §4.5.2). Tanpa ini baris "." di
+# dalam isi mengakhiri pesan, dan sisanya dibaca server sebagai PERINTAH.
+fungsi _titik_ganda(t) {
+    kembalikan ("." jika t[:1] == "." selain "") + ganti(t, "\r\n.", "\r\n..")
+}
+
+# ----------------------------------------------------------------- klien
+
+# Klien(host, port=, keamanan="starttls", pengguna=, sandi=, ...)
+#   keamanan             "starttls" (587), "tls" (465), atau "tanpa" (25)
+#   batas_waktu          detik per operasi soket dan per balasan server
+#   izinkan_auth_polos   izinkan AUTH saat keamanan="tanpa" (hanya untuk
+#                        server lokal/jaringan yang dipercaya)
+#   nama_ehlo            nama yang diperkenalkan ke server
+# kirim() membuka dan menutup koneksi sendiri; di dalam `dengan klien`
+# koneksinya dipakai ulang untuk banyak pesan.
+kelas Klien {
+    init(host, port = kosong, keamanan = "starttls", pengguna = kosong, sandi = kosong,
+         batas_waktu = 30, izinkan_auth_polos = salah, nama_ehlo = "localhost") {
+        jika jenis(host) != "teks" atau host == "" atau " " dalam host {
+            naikkan GalatNilai("Klien(): host harus teks tidak kosong")
+        }
+        diri.host = _satu_baris(host, "host")
+        jika tidak keamanan dalam _PORT {
+            naikkan GalatNilai("Klien(): keamanan harus \"starttls\", \"tls\", atau \"tanpa\"")
+        }
+        jika jenis(batas_waktu) != "angka" atau tidak batas_waktu >= 0.01 {
+            # Winsock membulatkan < 1 ms menjadi 0, yang berarti TANPA batas.
+            naikkan GalatNilai("Klien(): batas_waktu harus angka minimal 0.01 detik")
+        }
+        jika jenis(nama_ehlo) != "teks" atau tidak _domain_sah(nama_ehlo) {
+            naikkan GalatNilai("Klien(): nama_ehlo harus nama host")
+        }
+        # Nilainya sengaja tidak disebut: salah satunya adalah sandi.
+        jika (pengguna == kosong) != (sandi == kosong) {
+            naikkan GalatNilai("Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)")
+        }
+        untuk k dalam [pengguna, sandi] {
+            jika k != kosong dan (jenis(k) != "teks" atau k == "" atau chr(0) dalam k) {
+                naikkan GalatNilai("Klien(): pengguna dan sandi harus teks tidak kosong tanpa NUL")
+            }
+        }
+        jika pengguna != kosong dan keamanan == "tanpa" dan izinkan_auth_polos bukan adalah benar {
+            naikkan GalatKeamananSurel("sandi tidak dikirim lewat koneksi tanpa enkripsi; pakai keamanan=\"starttls\" atau \"tls\", atau izinkan_auth_polos=benar untuk server lokal")
+        }
+        diri.keamanan = keamanan
+        diri.port = port jika port != kosong selain _PORT[keamanan]
+        diri.batas_waktu = batas_waktu
+        diri.nama_ehlo = nama_ehlo
+        diri._pengguna = pengguna
+        diri._sandi = sandi
+        diri._soket = kosong
+        diri._tetap = salah     # koneksi milik pemanggil (sambung()/dengan)
+        diri._antre = []        # baris balasan yang sudah lengkap
+        diri._sisa = []         # karakter baris yang belum lengkap
+        diri._kemampuan = {}
+    }
+
+    _masuk_() {
+        kembalikan diri.sambung()
+    }
+
+    _keluar_() {
+        diri.tutup()
+    }
+
+    # ---- transport
+
+    _putus() {
+        variabel s = diri._soket
+        diri._soket = kosong
+        diri._antre = []
+        diri._sisa = []
+        jika s != kosong {
+            soket_tutup(s)
+        }
+    }
+
+    _tulis(data) {
+        coba {
+            soket_tulis(diri._soket, data)
+        } kecuali Galat sebagai e {
+            naikkan GalatSambunganSurel(f"koneksi ke {diri.host} terputus saat mengirim: {e.pesan}")
+        }
+    }
+
+    # _baris(tenggat) -> satu baris balasan tanpa CRLF. Setiap karakter
+    # dibaca sekali: memindai ulang sisa per baris menjadi kuadratik, dan
+    # server jahat bisa melewati batas_waktu dengannya.
+    _baris(tenggat) {
+        selagi diri._antre == [] {
+            # Batas soket berlaku per baca; tenggat ini menghentikan server
+            # yang menetes satu bita setiap beberapa detik.
+            jika waktu() > tenggat {
+                naikkan GalatSambunganSurel(f"{diri.host} melewati batas waktu menjawab")
+            }
+            variabel potongan = ""
+            coba {
+                potongan = soket_baca(diri._soket)
+            } kecuali Galat sebagai e {
+                naikkan GalatSambunganSurel(f"gagal membaca balasan {diri.host}: {e.pesan}")
+            }
+            jika potongan == "" {
+                naikkan GalatSambunganSurel(f"koneksi ditutup oleh {diri.host}")
+            }
+            untuk c dalam daftar(potongan) {
+                jika c == "\n" {
+                    diri._antre.tambah(teks_gabung(diri._sisa, ""))
+                    diri._sisa = []
+                } selain {
+                    diri._sisa.tambah(c)
+                }
+            }
+            jika panjang(diri._sisa) > _MAKS_BALASAN {
+                naikkan GalatSambunganSurel(f"balasan {diri.host} terlalu panjang")
+            }
+        }
+        variabel baris = diri._antre[0]
+        hapus_pada(diri._antre, 0)
+        kembalikan baris[:-1] jika baris[-1:] == "\r" selain baris
+    }
+
+    # _balasan() -> (kode, daftar baris teks), menggabungkan balasan multibaris.
+    _balasan() {
+        variabel tenggat = waktu() + diri.batas_waktu
+        variabel teks = []
+        variabel total = 0
+        selagi benar {
+            variabel b = diri._baris(tenggat)
+            jika tidak _hanya(b[:3], "0123456789") atau panjang(b) < 3 atau tidak b[3:4] dalam ["", " ", "-"] {
+                naikkan GalatSambunganSurel(f"balasan {diri.host} bukan SMTP")
+            }
+            teks.tambah(b[4:])
+            total += panjang(b)
+            jika total > _MAKS_BALASAN {
+                naikkan GalatSambunganSurel(f"balasan {diri.host} terlalu panjang")
+            }
+            jika b[3:4] != "-" {
+                kembalikan (ke_bulat(b[:3]), teks)
+            }
+        }
+    }
+
+    # _perintah(baris) -> balasan. Lapis kedua terhadap injeksi perintah:
+    # tidak ada jalur lain yang mengirim baris perintah.
+    _perintah(baris) {
+        _satu_baris(baris, "perintah SMTP")
+        diri._tulis(baris + "\r\n")
+        kembalikan diri._balasan()
+    }
+
+    # _bersih(teks) -> teks server yang aman untuk pesan galat: tanpa sandi
+    # (server bisa menggemakannya), tanpa karakter kontrol, dan terbatas.
+    # Penyaringan mendahului pemotongan supaya tidak tersisa awalan sandi.
+    _bersih(baris) {
+        variabel t = teks_gabung(baris, " ")
+        jika diri._sandi != kosong {
+            untuk rahasia dalam [diri._bukti_plain(), base64.enkode(diri._sandi), diri._sandi] {
+                t = ganti(t, rahasia, "***")
+            }
+        }
+        t = teks_gabung([c jika ord(c) > 31 dan ord(c) != 127 selain " " untuk c dalam daftar(t)], "")
+        kembalikan t[:300]
+    }
+
+    _tolak(apa, balasan, ditolak = kosong) {
+        naikkan GalatSmtp(f"{diri.host} menolak {apa}: {balasan[0]} {diri._bersih(balasan[1])}", balasan[0], ditolak)
+    }
+
+    # ---- sesi
+
+    _ehlo() {
+        variabel b = diri._perintah("EHLO " + diri.nama_ehlo)
+        jika b[0] != 250 {
+            diri._tolak("EHLO", b)
+        }
+        # Ditimpa, bukan digabung: kemampuan sebelum TLS bisa dipalsukan.
+        diri._kemampuan = {}
+        untuk baris dalam b[1][1:] {
+            variabel kata = _belah(huruf_besar(baris), " ")
+            diri._kemampuan[kata[0]] = kata[1:]
+        }
+    }
+
+    _mulai_tls() {
+        coba {
+            tls_mulai(diri._soket, diri.host)
+        } kecuali GalatOS sebagai e {
+            naikkan GalatSambunganSurel(e.pesan)
+        }
+    }
+
+    _starttls() {
+        jika tidak "STARTTLS" dalam diri._kemampuan {
+            naikkan GalatKeamananSurel(f"{diri.host} tidak menawarkan STARTTLS; pengiriman dibatalkan, tidak dilanjutkan tanpa enkripsi")
+        }
+        variabel b = diri._perintah("STARTTLS")
+        jika b[0] != 220 {
+            naikkan GalatKeamananSurel(f"{diri.host} menolak STARTTLS ({b[0]}); pengiriman dibatalkan, tidak dilanjutkan tanpa enkripsi")
+        }
+        # Bita sesudah balasan 220 datang sebelum TLS, jadi tidak
+        # terautentikasi: bisa disisipkan penyerang (kelas CVE-2011-0411).
+        jika diri._antre != [] atau diri._sisa != [] {
+            naikkan GalatKeamananSurel(f"{diri.host} mengirim data polos sesudah STARTTLS; koneksi dibatalkan")
+        }
+        diri._mulai_tls()
+        diri._ehlo()
+    }
+
+    _bukti_plain() {
+        kembalikan base64.enkode(chr(0) + diri._pengguna + chr(0) + diri._sandi)
+    }
+
+    # Teks server TIDAK pernah ikut di galat autentikasi, hanya kodenya.
+    _autentikasi() {
+        variabel cara = ambil(diri._kemampuan, "AUTH", [])
+        variabel b = kosong
+        jika "PLAIN" dalam cara {
+            variabel bukti = diri._bukti_plain()
+            # Baris perintah dibatasi 512 bita (RFC 4954 §4): bukti yang
+            # panjang dikirim terpisah sesudah tantangan kosong.
+            jika panjang(bukti) <= 480 {
+                b = diri._perintah("AUTH PLAIN " + bukti)
+            } selain {
+                b = diri._perintah("AUTH PLAIN")
+                jika b[0] == 334 { b = diri._perintah(bukti) }
+            }
+        } jika_lain "LOGIN" dalam cara {
+            b = diri._perintah("AUTH LOGIN")
+            jika b[0] == 334 { b = diri._perintah(base64.enkode(diri._pengguna)) }
+            jika b[0] == 334 { b = diri._perintah(base64.enkode(diri._sandi)) }
+        } selain {
+            naikkan GalatAutentikasiSurel(f"{diri.host} tidak menawarkan AUTH PLAIN atau LOGIN")
+        }
+        jika b[0] != 235 {
+            naikkan GalatAutentikasiSurel(f"autentikasi ke {diri.host} gagal (kode {b[0]}); periksa pengguna dan sandi", b[0])
+        }
+    }
+
+    # sambung() -> diri, dengan koneksi siap kirim (TLS dan AUTH selesai).
+    # Koneksinya tetap terbuka untuk kirim() berikutnya sampai tutup().
+    sambung() {
+        diri._tetap = benar
+        kembalikan diri._buka()
+    }
+
+    _buka() {
+        jika diri._soket != kosong {
+            kembalikan diri
+        }
+        coba {
+            diri._soket = soket_sambung(diri.host, diri.port)
+        } kecuali GalatIzin sebagai e {
+            naikkan e
+        } kecuali GalatOS sebagai e {
+            naikkan GalatSambunganSurel(e.pesan)
+        }
+        coba {
+            soket_batas_waktu(diri._soket, diri.batas_waktu)
+            jika diri.keamanan == "tls" {
+                diri._mulai_tls()
+            }
+            variabel b = diri._balasan()
+            jika b[0] != 220 {
+                diri._tolak("koneksi", b)
+            }
+            diri._ehlo()
+            jika diri.keamanan == "starttls" {
+                diri._starttls()
+            }
+            jika diri._pengguna != kosong {
+                diri._autentikasi()
+            }
+        } kecuali Galat sebagai e {
+            diri._putus()
+            naikkan e
+        }
+        kembalikan diri
+    }
+
+    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang.
+    tutup() {
+        diri._tetap = salah
+        jika diri._soket == kosong {
+            kembalikan kosong
+        }
+        coba {
+            diri._perintah("QUIT")
+        } kecuali GalatSurel sebagai e {
+            # Pesan sudah diterima atau galatnya sudah dilaporkan; kegagalan
+            # berpamitan tidak boleh menggantikannya.
+            lewati
+        }
+        diri._putus()
+    }
+
+    # kirim(pesan) -> kamus {"id", "diterima": [alamat], "ditolak": {alamat:
+    # (kode, teks)}}. Sebagian penerima ditolak BUKAN galat (periksa
+    # "ditolak"); semua ditolak -> GalatSmtp.
+    kirim(pesan) {
+        jika tidak adalah_instansi(pesan, Pesan) {
+            naikkan GalatTipe("kirim() memerlukan surel.Pesan")
+        }
+        variabel data = pesan.mime()
+        diri._buka()
+        coba {
+            kembalikan diri._transaksi(pesan, data)
+        } kecuali GalatSambunganSurel sebagai e {
+            diri._putus()
+            naikkan e
+        } akhirnya {
+            jika tidak diri._tetap {
+                diri.tutup()
+            }
+        }
+    }
+
+    _transaksi(pesan, data) {
+        variabel opsi = ""
+        jika "SIZE" dalam diri._kemampuan {
+            variabel batas = (diri._kemampuan["SIZE"] + ["0"])[0]
+            batas = ke_bulat(batas) jika _hanya(batas, "0123456789") dan panjang(batas) < 19 selain 0
+            jika batas > 0 dan panjang(data) > batas {
+                naikkan GalatPesanSurel(f"ukuran pesan {panjang(data)} bita melebihi batas {diri.host}: {batas}")
+            }
+            opsi = f" SIZE={panjang(data)}"
+        }
+        coba {
+            variabel b = diri._perintah("MAIL FROM:<" + pesan.alamat_pengirim() + ">" + opsi)
+            jika b[0] != 250 {
+                diri._tolak("pengirim", b)
+            }
+            variabel diterima = []
+            variabel ditolak = {}
+            variabel wakil = kosong     # penolakan yang dilaporkan: 4xx diutamakan
+            untuk a dalam pesan.penerima() {
+                b = diri._perintah("RCPT TO:<" + a + ">")
+                jika b[0] == 250 atau b[0] == 251 {
+                    diterima.tambah(a)
+                } selain {
+                    ditolak[a] = (b[0], diri._bersih(b[1]))
+                    jika wakil == kosong atau wakil[0] >= 500 dan b[0] < 500 {
+                        wakil = b
+                    }
+                }
+            }
+            jika diterima == [] {
+                diri._tolak("semua penerima", wakil, ditolak)
+            }
+            b = diri._perintah("DATA")
+            jika b[0] != 354 {
+                diri._tolak("DATA", b, ditolak)
+            }
+            diri._tulis(_titik_ganda(data) + ".\r\n")
+            coba {
+                b = diri._balasan()
+            } kecuali GalatSambunganSurel sebagai e {
+                naikkan GalatSambunganSurel(e.pesan + "; pesan mungkin sudah terkirim", benar)
+            }
+            jika b[0] != 250 {
+                diri._tolak("isi pesan", b, ditolak)
+            }
+            kembalikan {"id": pesan.id_pesan, "diterima": diterima, "ditolak": ditolak}
+        } kecuali GalatSmtp sebagai e {
+            # Kosongkan transaksi supaya koneksi `dengan` tetap bisa dipakai.
+            # Kegagalan RSET tidak boleh menggantikan penolakan aslinya.
+            coba {
+                diri._perintah("RSET")
+            } kecuali GalatSambunganSurel sebagai putus {
+                diri._putus()
+            }
+            naikkan e
+        }
+    }
+}

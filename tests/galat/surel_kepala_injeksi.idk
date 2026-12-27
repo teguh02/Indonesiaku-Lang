@@ -1,0 +1,5 @@
+# Nilai header tambahan juga diperiksa.
+impor surel
+cetak("sebelum")
+surel.Pesan("a@contoh.id", "b@contoh.id", "Halo", teks="x", kepala={"X-Asal": "web\nBcc: korban@contoh.id"})
+cetak("tidak tercetak")
