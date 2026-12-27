@@ -1,0 +1,358 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Lapisan data: koneksi, skema (migrasi bernomor), dan SEMUA SQL aplikasi ini.
+#
+# SQL ditulis sekali untuk SQLite dan PostgreSQL:
+#   - setiap nilai dari luar diikat dengan '?', dan '?' tidak pernah dipakai di
+#     dalam literal, jadi Basis boleh mengubahnya ke $1, $2 untuk PostgreSQL;
+#   - pencarian memakai LOWER() di kedua sisi, karena LIKE di PostgreSQL
+#     membedakan huruf besar dan kecil sedangkan di SQLite tidak (SQLite hanya
+#     menyamakan A-Z, jadi "É" dan "é" tetap berbeda di sana);
+#   - PostgreSQL mengembalikan setiap nilai sebagai teks, jadi kolom bilangan
+#     dikembalikan ke bulat lewat _bilangan().
+
+impor db
+impor migrasi
+impor pg
+impor "pustaka/teks.idk"
+
+# Galat karena keadaan data, bukan karena masukan yang salah bentuk.
+kelas GalatKonflik < Galat {
+    init(kode, pesan) {
+        diri.kode = kode
+        diri.pesan = pesan
+    }
+}
+
+kelas Basis {
+    init(konfigurasi) {
+        diri.konfigurasi = konfigurasi
+        diri.k = db.sambung(konfigurasi)
+        diri.pg = diri.k.jenis() == db.JENIS_POSTGRES
+        jika tidak diri.pg {
+            # Tanpa batas tunggu, CLI yang menulis selagi server juga menulis
+            # langsung gagal "database is locked".
+            db_batas_tunggu(diri.k.d, 5000)
+            # SQLite mematikan kunci asing secara bawaan, per koneksi.
+            diri.k.eksekusi("PRAGMA foreign_keys = ON")
+        }
+    }
+
+    # _jalankan(f) -> f(koneksi). Setelah galat yang bukan jawaban server
+    # (jawaban server memuat kode SQLSTATE: "... [23505]") keadaan sambungan
+    # PostgreSQL tidak diketahui, jadi dibuang; pemakaian berikutnya menyambung
+    # lagi. Permintaan yang sedang berjalan tetap gagal, tidak diulang diam-diam.
+    _jalankan(f) {
+        jika diri.k adalah kosong { diri.k = db.sambung(diri.konfigurasi) }
+        coba {
+            kembalikan f(diri.k)
+        } kecuali e {
+            jika diri.pg dan tidak (adalah_instansi(e, pg.GalatPg) dan e.pesan[-1] == "]") { diri.tutup() }
+            naikkan e
+        }
+    }
+
+    _sql(sql) {
+        jika tidak diri.pg { kembalikan sql }
+        variabel hasil = []
+        untuk p dalam enumerasi(teks_pisah(sql, "?")) {
+            tambah(hasil, p[1] jika p[0] == 0 selain "$" + ke_teks(p[0]) + p[1])
+        }
+        kembalikan teks_gabung(hasil, "")
+    }
+
+    eksekusi(sql, nilai = []) {
+        kembalikan diri._jalankan(fungsi(k) { kembalikan k.eksekusi(diri._sql(sql), nilai) })
+    }
+    ambil_satu(sql, nilai = []) {
+        kembalikan _bilangan(diri._jalankan(fungsi(k) { kembalikan k.ambil_satu(diri._sql(sql), nilai) }))
+    }
+    ambil_semua(sql, nilai = []) {
+        variabel baris = diri._jalankan(fungsi(k) { kembalikan k.ambil_semua(diri._sql(sql), nilai) })
+        kembalikan [_bilangan(b) untuk b dalam baris]
+    }
+    mulai() { diri._jalankan(fungsi(k) { k.mulai() }) }
+    komit() { diri._jalankan(fungsi(k) { k.komit() }) }
+    # Sambungan yang sudah dibuang tidak punya transaksi untuk dibatalkan.
+    batal() {
+        jika diri.k != kosong { diri._jalankan(fungsi(k) { k.batal() }) }
+    }
+    tutup() {
+        variabel k = diri.k
+        diri.k = kosong
+        coba {
+            jika k != kosong { k.tutup() }
+        } kecuali e { lewati }
+    }
+
+    # transaksi(f) -> hasil f(). Galat apa pun membatalkan semuanya.
+    transaksi(f) {
+        diri.mulai()
+        coba {
+            variabel hasil = f()
+            diri.komit()
+            kembalikan hasil
+        } kecuali e {
+            diri.batal()
+            naikkan e
+        }
+    }
+}
+
+_KOLOM_BILANGAN = ["id", "n", "tahun", "stok", "tersedia", "buku_id", "pengguna_id",
+                   "dipinjam_pada", "dikembalikan_pada"]
+
+fungsi _bilangan(baris) {
+    jika baris adalah kosong { kembalikan kosong }
+    untuk k dalam kunci(baris) {
+        jika k dalam _KOLOM_BILANGAN dan baris[k] != kosong { baris[k] = ke_bulat(baris[k]) }
+    }
+    kembalikan baris
+}
+
+# Daftar langkah hanya boleh BERTAMBAH: basis data yang sudah dipakai mencatat
+# versi terpasang di tabel _migrasi_indk.
+fungsi _langkah(k) {
+    variabel id = "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+    jika k.pg { id = "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, " }
+    kembalikan [
+        migrasi.langkah("001", "pengguna dan token", fungsi(k) {
+            k.eksekusi("CREATE TABLE pengguna (" + id + "nama TEXT UNIQUE NOT NULL, "
+                + "peran TEXT NOT NULL CHECK (peran IN ('admin', 'pustakawan', 'anggota')))")
+            k.eksekusi("CREATE TABLE token (hash TEXT PRIMARY KEY, "
+                + "pengguna_id BIGINT NOT NULL REFERENCES pengguna (id) ON DELETE CASCADE, "
+                + "kedaluwarsa BIGINT NOT NULL)")
+        }, fungsi(k) {
+            k.eksekusi("DROP TABLE token")
+            k.eksekusi("DROP TABLE pengguna")
+        }),
+        migrasi.langkah("002", "buku", fungsi(k) {
+            k.eksekusi("CREATE TABLE buku (" + id + "isbn TEXT UNIQUE NOT NULL, judul TEXT NOT NULL, "
+                + "penulis TEXT NOT NULL, tahun INTEGER NOT NULL, stok INTEGER NOT NULL, "
+                + "tersedia INTEGER NOT NULL CHECK (tersedia >= 0 AND tersedia <= stok))")
+        }, fungsi(k) { k.eksekusi("DROP TABLE buku") }),
+        migrasi.langkah("003", "pinjaman", fungsi(k) {
+            k.eksekusi("CREATE TABLE pinjaman (" + id
+                + "buku_id BIGINT NOT NULL REFERENCES buku (id), "
+                + "pengguna_id BIGINT NOT NULL REFERENCES pengguna (id), "
+                + "dipinjam_pada BIGINT NOT NULL, dikembalikan_pada BIGINT)")
+            # Satu orang tidak bisa meminjam judul yang sama dua kali sekaligus.
+            k.eksekusi("CREATE UNIQUE INDEX pinjaman_aktif ON pinjaman (pengguna_id, buku_id) "
+                + "WHERE dikembalikan_pada IS NULL")
+            k.eksekusi("CREATE INDEX pinjaman_buku ON pinjaman (buku_id)")
+        }, fungsi(k) { k.eksekusi("DROP TABLE pinjaman") })
+    ]
+}
+
+fungsi buka(konfigurasi) {
+    variabel k = Basis(konfigurasi)
+    # Server dan CLI yang dinyalakan bersamaan pada basis data kosong berebut
+    # langkah yang sama; yang kalah cukup membaca ulang catatan versinya.
+    untuk percobaan dalam rentang(5) {
+        coba {
+            migrasi.naikkan_semua(k, _langkah(k))
+            kembalikan k
+        } kecuali e {
+            jika percobaan == 4 { naikkan e }
+            henti(0.2)
+        }
+    }
+}
+
+# --- pengguna dan token ----------------------------------------------------
+
+fungsi simpan_pengguna(k, nama, peran) {
+    k.eksekusi("INSERT INTO pengguna (nama, peran) VALUES (?, ?) "
+        + "ON CONFLICT (nama) DO UPDATE SET peran = excluded.peran", [nama, peran])
+}
+
+fungsi pengguna_bernama(k, nama) {
+    kembalikan k.ambil_satu("SELECT id, nama, peran FROM pengguna WHERE nama = ?", [nama])
+}
+
+# Token mentah tidak pernah sampai ke sini, hanya hash-nya.
+fungsi simpan_token(k, hash, pengguna_id, kedaluwarsa) {
+    k.eksekusi("DELETE FROM token WHERE kedaluwarsa <= ?", [ke_bulat(waktu())])
+    k.eksekusi("INSERT INTO token (hash, pengguna_id, kedaluwarsa) VALUES (?, ?, ?)",
+               [hash, pengguna_id, kedaluwarsa])
+}
+
+fungsi pemilik_token(k, hash) {
+    kembalikan k.ambil_satu("SELECT p.id, p.nama, p.peran FROM token t "
+        + "JOIN pengguna p ON p.id = t.pengguna_id WHERE t.hash = ? AND t.kedaluwarsa > ?",
+        [hash, ke_bulat(waktu())])
+}
+
+fungsi hapus_token(k, hash) {
+    kembalikan k.eksekusi("DELETE FROM token WHERE hash = ?", [hash])
+}
+
+fungsi hapus_semua_token(k, pengguna_id) {
+    kembalikan k.eksekusi("DELETE FROM token WHERE pengguna_id = ?", [pengguna_id])
+}
+
+# --- halaman ---------------------------------------------------------------
+
+# _halaman(...) -> {"data", "paginasi"}. `syarat` dan `urut` selalu ditulis di
+# berkas ini; hanya `nilai` yang berasal dari klien.
+fungsi _halaman(k, kolom, tabel, syarat, nilai, urut, halaman, per_halaman) {
+    variabel di_mana = "" jika panjang(syarat) == 0 selain " WHERE " + teks_gabung(syarat, " AND ")
+    variabel total = k.ambil_satu("SELECT COUNT(*) AS n FROM " + tabel + di_mana, nilai)["n"]
+    variabel baris = k.ambil_semua(
+        "SELECT " + kolom + " FROM " + tabel + di_mana + " ORDER BY " + urut + " LIMIT ? OFFSET ?",
+        nilai + [per_halaman, (halaman - 1) * per_halaman])
+    kembalikan {"data": baris, "paginasi": {
+        "halaman": halaman, "per_halaman": per_halaman, "total": total,
+        "jumlah_halaman": (total + per_halaman - 1) // per_halaman}}
+}
+
+# --- buku ------------------------------------------------------------------
+
+_KOLOM_BUKU = "id, isbn, judul, penulis, tahun, stok, tersedia"
+
+# Pilihan urutan yang sah. Nilai dari klien hanya dipakai sebagai KUNCI kamus
+# ini. "id" sebagai pemecah seri membuat halaman tidak saling tumpang tindih.
+URUT_BUKU = {
+    "id": "id", "-id": "id DESC",
+    "judul": "judul, id", "-judul": "judul DESC, id",
+    "penulis": "penulis, id", "-penulis": "penulis DESC, id",
+    "tahun": "tahun, id", "-tahun": "tahun DESC, id"
+}
+
+# _pola_like(t) -> t sebagai teks harfiah di dalam LIKE: tanpa ini "%" dan "_"
+# dari klien menjadi wildcard.
+fungsi _pola_like(t) {
+    kembalikan "%" + ganti(ganti(ganti(t, "\\", "\\\\"), "%", "\\%"), "_", "\\_") + "%"
+}
+
+fungsi cari_buku(k, saring) {
+    variabel syarat = []
+    variabel nilai = []
+    jika saring["cari"] != kosong {
+        variabel pola = _pola_like(saring["cari"])
+        tambah(syarat, "(LOWER(judul) LIKE LOWER(?) ESCAPE '\\' OR LOWER(penulis) LIKE LOWER(?) ESCAPE '\\')")
+        nilai = nilai + [pola, pola]
+    }
+    untuk s dalam [["penulis", "penulis = ?"], ["tahun_min", "tahun >= ?"], ["tahun_maks", "tahun <= ?"]] {
+        jika saring[s[0]] != kosong {
+            tambah(syarat, s[1])
+            tambah(nilai, saring[s[0]])
+        }
+    }
+    kembalikan _halaman(k, _KOLOM_BUKU, "buku", syarat, nilai, URUT_BUKU[saring["urut"]],
+                        saring["halaman"], saring["per_halaman"])
+}
+
+fungsi buku(k, id) {
+    kembalikan k.ambil_satu("SELECT " + _KOLOM_BUKU + " FROM buku WHERE id = ?", [id])
+}
+
+fungsi tambah_buku(k, b) {
+    variabel baru = k.ambil_satu("INSERT INTO buku (isbn, judul, penulis, tahun, stok, tersedia) "
+        + "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (isbn) DO NOTHING RETURNING " + _KOLOM_BUKU,
+        [b["isbn"], b["judul"], b["penulis"], b["tahun"], b["stok"], b["stok"]])
+    jika baru adalah kosong { naikkan GalatKonflik("isbn_dipakai", "ISBN sudah dipakai buku lain") }
+    kembalikan baru
+}
+
+# _kunci_buku(k, id) -> baris buku, atau kosong. Dipanggil di awal transaksi:
+# UPDATE yang tidak mengubah apa pun ini mengunci baris (SQLite: basis datanya),
+# jadi yang dibaca tetap benar sampai transaksi selesai.
+fungsi _kunci_buku(k, id) {
+    kembalikan k.ambil_satu("UPDATE buku SET stok = stok WHERE id = ? RETURNING " + _KOLOM_BUKU, [id])
+}
+
+# ubah_buku(k, id, susun) -> baris baru, atau kosong bila bukunya tidak ada.
+# susun(lama) mengembalikan isi baru; ia berjalan di dalam transaksi supaya
+# dua PATCH bersamaan tidak saling menimpa. Stok boleh turun, tetapi tidak di
+# bawah jumlah yang sedang dipinjam.
+fungsi ubah_buku(k, id, susun) {
+    variabel isbn = kosong
+    coba {
+        kembalikan k.transaksi(fungsi() {
+            nonlokal isbn
+            variabel lama = _kunci_buku(k, id)
+            jika lama adalah kosong { kembalikan kosong }
+            variabel b = susun(lama)
+            isbn = b["isbn"]
+            variabel tersedia = lama["tersedia"] + b["stok"] - lama["stok"]
+            jika tersedia < 0 {
+                naikkan GalatKonflik("stok_dipinjam", "stok lebih kecil dari jumlah yang sedang dipinjam")
+            }
+            kembalikan k.ambil_satu("UPDATE buku SET isbn = ?, judul = ?, penulis = ?, tahun = ?, "
+                + "stok = ?, tersedia = ? WHERE id = ? RETURNING " + _KOLOM_BUKU,
+                [isbn, b["judul"], b["penulis"], b["tahun"], b["stok"], tersedia, id])
+        })
+    } kecuali e {
+        # Kedua driver tidak memberi kode galat yang seragam, jadi sebabnya
+        # ditanyakan lagi ke basis data.
+        jika isbn != kosong dan k.ambil_satu("SELECT id FROM buku WHERE isbn = ? AND id <> ?", [isbn, id]) != kosong {
+            naikkan GalatKonflik("isbn_dipakai", "ISBN sudah dipakai buku lain")
+        }
+        naikkan e
+    }
+}
+
+# hapus_buku(k, id) -> baris yang dihapus, atau kosong bila tidak ada.
+fungsi hapus_buku(k, id) {
+    kembalikan k.transaksi(fungsi() {
+        variabel b = _kunci_buku(k, id)
+        jika b adalah kosong { kembalikan kosong }
+        jika k.ambil_satu("SELECT id FROM pinjaman WHERE buku_id = ? LIMIT 1", [id]) != kosong {
+            naikkan GalatKonflik("ada_riwayat_pinjaman", "buku yang pernah dipinjam tidak bisa dihapus")
+        }
+        k.eksekusi("DELETE FROM buku WHERE id = ?", [id])
+        kembalikan b
+    })
+}
+
+# --- pinjaman --------------------------------------------------------------
+
+_KOLOM_PINJAMAN = "id, buku_id, pengguna_id, dipinjam_pada, dikembalikan_pada"
+
+# daftar_pinjaman(k, pengguna_id, ...): pengguna_id kosong = milik semua orang.
+fungsi daftar_pinjaman(k, pengguna_id, halaman, per_halaman) {
+    variabel semua = pengguna_id adalah kosong
+    kembalikan _halaman(k, _KOLOM_PINJAMAN, "pinjaman", [] jika semua selain ["pengguna_id = ?"],
+                        [] jika semua selain [pengguna_id], "id DESC", halaman, per_halaman)
+}
+
+fungsi pinjaman(k, id) {
+    kembalikan k.ambil_satu("SELECT " + _KOLOM_PINJAMAN + " FROM pinjaman WHERE id = ?", [id])
+}
+
+# pinjam(...) -> baris pinjaman, atau kosong bila bukunya tidak ada.
+fungsi pinjam(k, buku_id, pengguna_id) {
+    kembalikan k.transaksi(fungsi() {
+        variabel b = _kunci_buku(k, buku_id)
+        jika b adalah kosong { kembalikan kosong }
+        variabel baru = k.ambil_satu("INSERT INTO pinjaman (buku_id, pengguna_id, dipinjam_pada) "
+            + "VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING " + _KOLOM_PINJAMAN,
+            [buku_id, pengguna_id, ke_bulat(waktu())])
+        jika baru adalah kosong {
+            naikkan GalatKonflik("sudah_dipinjam", "buku ini masih Anda pinjam")
+        }
+        jika b["tersedia"] == 0 {
+            naikkan GalatKonflik("stok_habis", "semua eksemplar sedang dipinjam")
+        }
+        k.eksekusi("UPDATE buku SET tersedia = tersedia - 1 WHERE id = ?", [buku_id])
+        kembalikan baru
+    })
+}
+
+fungsi kembalikan_buku(k, id) {
+    kembalikan k.transaksi(fungsi() {
+        variabel p = k.ambil_satu("UPDATE pinjaman SET dikembalikan_pada = ? "
+            + "WHERE id = ? AND dikembalikan_pada IS NULL RETURNING " + _KOLOM_PINJAMAN,
+            [ke_bulat(waktu()), id])
+        jika p adalah kosong {
+            naikkan GalatKonflik("sudah_dikembalikan", "pinjaman ini sudah dikembalikan")
+        }
+        k.eksekusi("UPDATE buku SET tersedia = tersedia + 1 WHERE id = ?", [p["buku_id"]])
+        kembalikan p
+    })
+}

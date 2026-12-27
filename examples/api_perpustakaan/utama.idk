@@ -1,0 +1,132 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# REST API perpustakaan — aplikasi untuk memvalidasi Fase 10, 11, 13, dan 22.
+#
+# Dari akar repo:
+#   indk examples/api_perpustakaan/utama.idk pengguna ayu admin
+#   indk examples/api_perpustakaan/utama.idk token ayu 30      # berlaku 30 hari
+#   indk examples/api_perpustakaan/utama.idk jalankan
+#   curl -H "Authorization: Bearer <token>" http://127.0.0.1:8096/v1/buku
+#
+# Tidak ada akun maupun token bawaan. Token dicetak SATU KALI; basis data hanya
+# menyimpan hash-nya, jadi token yang hilang diganti, bukan dilihat lagi.
+#
+# Lingkungan (semuanya opsional kecuali sandi PostgreSQL):
+#   PERPUSTAKAAN_JENIS         sqlite | postgres                  (sqlite)
+#   PERPUSTAKAAN_BERKAS        berkas SQLite                      (perpustakaan.db)
+#   PERPUSTAKAAN_PG_HOST, _PG_PORT, _PG_PENGGUNA, _PG_SANDI, _PG_BASISDATA, _PG_TLS
+#   PERPUSTAKAAN_PORT          (8096)
+#   PERPUSTAKAAN_ALAMAT        127.0.0.1 | 0.0.0.0                (127.0.0.1)
+#   PERPUSTAKAAN_MAKS_BADAN    batas badan permintaan dalam bita  (16384)
+#   PERPUSTAKAAN_PROXY         alamat reverse proxy, dipisah koma (tidak ada)
+#
+# Log satu objek JSON per baris ke stderr. Server melayani HTTP polos; untuk
+# publik pakai reverse proxy TLS, lihat website/panduan/08_DEPLOYMENT.md.
+
+impor log
+impor kripto
+impor konfigurasi
+impor aplikasi
+impor data
+impor "pustaka/teks.idk"
+
+_SKEMA = {
+    "jenis": {"bawaan": "sqlite", "pilihan": ["sqlite", "postgres"]},
+    "berkas": {"bawaan": "perpustakaan.db"},
+    "pg_host": {"bawaan": "127.0.0.1"},
+    "pg_port": {"tipe": "bulat", "bawaan": 5432},
+    "pg_pengguna": {"bawaan": "postgres"},
+    "pg_sandi": {"bawaan": "", "rahasia": benar},
+    "pg_basisdata": {"bawaan": "perpustakaan"},
+    "pg_tls": {"tipe": "logika", "bawaan": salah},
+    "port": {"tipe": "bulat", "bawaan": 8096},
+    "alamat": {"bawaan": "127.0.0.1", "pilihan": ["127.0.0.1", "0.0.0.0"]},
+    "maks_badan": {"tipe": "bulat", "bawaan": 16384},
+    "proxy": {"tipe": "daftar", "bawaan": []}
+}
+
+fungsi berhenti(pesan) {
+    tulis_galat(pesan + "\n")
+    keluar(1)
+}
+
+fungsi muat_konfigurasi() {
+    coba {
+        kembalikan konfigurasi.muat(skema = _SKEMA, awalan_lingkungan = "PERPUSTAKAAN_")
+    } kecuali Galat sebagai e {
+        berhenti(e.pesan)
+    }
+}
+
+fungsi buka_data(konf) {
+    jika konf["jenis"] == "sqlite" {
+        kembalikan data.buka({"jenis": "sqlite", "berkas": konf["berkas"]})
+    }
+    kembalikan data.buka({"jenis": "postgres", "host": konf["pg_host"], "port": konf["pg_port"],
+                          "pengguna": konf["pg_pengguna"], "sandi": konf["pg_sandi"],
+                          "basisdata": konf["pg_basisdata"], "tls": konf["pg_tls"]})
+}
+
+fungsi buat_pengguna(k, nama, peran) {
+    jika peran tidak dalam aplikasi.PERAN {
+        berhenti("peran harus salah satu dari: " + teks_gabung(aplikasi.PERAN, ", "))
+    }
+    jika nama == "" atau panjang(nama) > 64 { berhenti("nama harus 1..64 karakter") }
+    data.simpan_pengguna(k, nama, peran)
+    cetak("Pengguna '" + nama + "' disimpan sebagai " + peran + ".")
+}
+
+fungsi pengguna_wajib(k, nama) {
+    variabel u = data.pengguna_bernama(k, nama)
+    jika u adalah kosong { berhenti("pengguna '" + nama + "' tidak ada") }
+    kembalikan u
+}
+
+# Hanya token yang dicetak ke stdout, supaya bisa ditangkap skrip.
+fungsi buat_token(k, nama, hari) {
+    variabel u = pengguna_wajib(k, nama)
+    variabel token = kripto.token_url(32)
+    data.simpan_token(k, sha256(token), u["id"], ke_bulat(waktu()) + hari * 86400)
+    cetak(token)
+}
+
+fungsi jalankan(k, konf) {
+    log.atur(ambang = log.INFO, format = "json")
+    variabel app = aplikasi.buat(k, {"maks_badan": konf["maks_badan"], "proxy": konf["proxy"]})
+    variabel pencatat = log.ambil_pencatat("server")
+    pencatat.info("server mulai", {"alamat": konf["alamat"], "port": konf["port"], "basis_data": konf["jenis"]})
+    variabel dilayani = app.jalankan(konf["port"], alamat = konf["alamat"])
+    pencatat.info("server berhenti", {"dilayani": dilayani})
+}
+
+variabel perintah = argumen[0] jika panjang(argumen) > 0 selain ""
+variabel banyak = panjang(argumen)
+variabel hari = 30
+jika perintah == "token" dan banyak == 3 {
+    jika tidak argumen[2] dalam [ke_teks(n) untuk n dalam rentang(1, 366)] { berhenti("hari harus 1..365") }
+    hari = ke_bulat(argumen[2])
+}
+jika (perintah == "jalankan" dan banyak == 1) atau (perintah == "pengguna" dan banyak == 3) atau (perintah == "token" dan (banyak == 2 atau banyak == 3)) atau (perintah == "cabut" dan banyak == 2) {
+    variabel konf = muat_konfigurasi()
+    variabel k = buka_data(konf)
+    coba {
+        jika perintah == "jalankan" {
+            jalankan(k, konf)
+        } jika_lain perintah == "pengguna" {
+            buat_pengguna(k, argumen[1], argumen[2])
+        } jika_lain perintah == "token" {
+            buat_token(k, argumen[1], hari)
+        } selain {
+            variabel n = data.hapus_semua_token(k, pengguna_wajib(k, argumen[1])["id"])
+            cetak(ke_teks(n) + " token dicabut.")
+        }
+    } akhirnya {
+        k.tutup()
+    }
+} selain {
+    berhenti("pemakaian: utama.idk jalankan | pengguna NAMA PERAN | token NAMA [HARI] | cabut NAMA")
+}
