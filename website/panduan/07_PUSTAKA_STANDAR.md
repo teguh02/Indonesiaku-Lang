@@ -2649,7 +2649,7 @@ container berikut tabel troubleshooting.
 
 ### 2.23 `pustaka/konfigurasi.idk` — konfigurasi aplikasi
 
-Membaca berkas `.env` dan INI, lalu menggabungkan beberapa sumber dengan
+Membaca berkas `.env`, INI dan TOML, lalu menggabungkan beberapa sumber dengan
 prioritas yang jelas dan memvalidasinya dengan skema sederhana. BOM UTF-8 dan
 akhir baris CRLF (berkas dari Notepad) ditangani otomatis; galat format
 menyebut sumber dan nomor baris.
@@ -2682,6 +2682,7 @@ cetak(konf)       # Konfigurasi({"port": 9000, "mode": "dev", "token": "***"})
 | `urai_env(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN)` | Kamus `KUNCI → teks`. Baris `KUNCI=nilai`, awalan `export ` boleh, `#` komentar (juga ` #` di belakang nilai tanpa kutip), `'...'` literal, `"..."` mengenal `\n \t \r \" \\`. Kunci ganda: yang terakhir menang |
 | `urai_ini(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN)` | Kamus `bagian → kamus`. `kunci = nilai` atau `kunci: nilai`; komentar `;`/`#` di awal baris; kunci sebelum bagian pertama masuk bagian `""`. Bagian/kunci ganda adalah galat |
 | `baca_env(jalur)`, `baca_ini(jalur)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
+| `urai_toml(teks, sumber, batas_ukuran)`, `baca_toml(jalur)` | Kamus bertingkat dengan nilai bertipe, lewat modul `toml` (§2.38) |
 | `muat(bawaan, berkas, awalan_lingkungan, skema, isi_lingkungan, berkas_opsional=salah, batas_ukuran)` | Objek `Konfigurasi` (lihat di bawah) |
 | `BATAS_UKURAN` | 1048576 bita (1 MiB) per sumber |
 | `GalatKonfigurasi` | Galat format/validasi; `.pesan` (`"sumber:baris: alasan"`), `.sumber`, `.baris` |
@@ -2691,8 +2692,10 @@ argumen `bawaan` < `berkas` (urut daftar) < lingkungan.
 
 - `berkas`: satu jalur atau daftar. `.env` (atau nama `.env`/`.env.*`) diurai
   sebagai `.env`; `.ini`/`.cfg`/`.conf` sebagai INI dan diratakan menjadi
-  kunci `bagian.kunci`. Berkas yang tidak ada adalah galat, kecuali
-  `berkas_opsional = benar`. `.toml`/`.yaml` belum didukung dan ditolak
+  kunci `bagian.kunci`; `.toml` diratakan dengan cara yang sama sedalam apa
+  pun (`[server.batas] detik = 2` → `server.batas.detik`), nilainya sudah
+  bertipe, dan larik tetap satu nilai. Berkas yang tidak ada adalah galat,
+  kecuali `berkas_opsional = benar`. `.yaml` belum didukung dan ditolak
   dengan pesan jelas.
 - Lingkungan hanya dibaca bila `awalan_lingkungan` diberikan (boleh `""`), dan
   **hanya untuk kunci yang dikenal** (skema, bawaan, berkas) dengan nama
@@ -2717,7 +2720,8 @@ dan `untuk k dalam konf`.
 **Rahasia:** kunci bertanda `"rahasia": benar`, atau yang namanya memuat
 `SANDI`, `PASSWORD`, `PASSWD`, `SECRET`, `RAHASIA`, `TOKEN`, `KEY` atau
 `KUNCI` (tak peka huruf), tampil `***` saat objek dicetak, di `repr()` dan
-`samarkan()`, dan nilainya tidak pernah dimasukkan ke pesan galat.
+`samarkan()` (larik TOML yang berisi tabel dengan kunci seperti itu
+disamarkan seluruhnya), dan nilainya tidak pernah dimasukkan ke pesan galat.
 `ke_kamus()` dan `konf["k"]` tetap mengembalikan nilai asli.
 
 Sengaja **tidak** didukung: interpolasi `${VAR}`, nilai `.env` multi-baris,
@@ -3590,6 +3594,87 @@ p.jalankan()          # jam 0, jam 1, jam 2, jam 3 -- selesai seketika
 > WIB/WITA/WIT), kunci antarproses, penyimpanan keadaan, batas waktu per
 > tugas, dan berhenti anggun lewat SIGTERM. `keluar()` di dalam tugas
 > mengakhiri seluruh proses.
+
+### 2.38 `pustaka/toml.idk` — membaca dan menulis TOML
+
+Mengurai [TOML 1.0](https://toml.io/en/v1.0.0) menjadi kamus dan menulis kamus
+kembali sebagai TOML. Untuk konfigurasi aplikasi dengan skema dan lingkungan,
+pakai `konfigurasi.muat(berkas = "aplikasi.toml")` (§2.23).
+
+```indonesiaku
+impor toml
+
+data = toml.urai("""
+judul = "Toko ☕"
+buka = 07:30:00
+
+[db]
+port = 5432
+cadangan = ["10.0.0.1", "10.0.0.2"]
+
+[[produk]]
+nama = "Palu"
+harga = 12_500
+[[produk]]
+nama = "Paku"
+""")
+cetak(data["db"]["port"], data["buka"].jam)    # 5432 7
+untuk p dalam data["produk"] {
+    cetak(p["nama"], ambil(p, "harga", 0))     # Palu 12500, lalu Paku 0
+}
+data["db"]["port"] = 6543
+cetak(toml.bentuk(data))
+cetak(toml.urai(toml.bentuk(data)) == data)    # benar
+```
+
+| Nama | Deskripsi |
+|------|-----------|
+| `urai(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN, batas_kedalaman=BATAS_KEDALAMAN)` | Kamus dari teks TOML. `sumber` hanya dipakai di pesan galat |
+| `baca(jalur, batas_ukuran, batas_kedalaman)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
+| `bentuk(kamus)` | Teks TOML; hasil `urai`-nya sama dengan data asal |
+| `TanggalLokal(tahun, bulan, hari)` | Tanggal tanpa jam. Turunan `TanggalWaktu` (§2.31), jadi semua operasinya berlaku; hasil operasi seperti `tambah()` adalah `TanggalWaktu` |
+| `WaktuLokal(jam, menit, detik=0, mikrodetik=0)` | Jam tanpa tanggal; bidang `jam`, `menit`, `detik`, `mikrodetik`, metode `iso()` |
+| `BATAS_UKURAN`, `BATAS_KEDALAMAN` | 1048576 bita dan 100 tingkat |
+| `GalatTOML` | `.pesan` (`"sumber:baris:kolom: alasan"`), `.alasan`, `.sumber`, `.baris`, `.kolom` |
+
+| TOML | Indonesiaku |
+|------|-------------|
+| string (`"..."`, `'...'`, dan bentuk tiga kutip) | teks |
+| integer (`42`, `1_000`, `0xFF`, `0o7`, `0b1`) | bulat; di luar 64-bit adalah galat |
+| float, `inf`, `nan` | desimal; di luar jangkauan (`1e999`) adalah galat |
+| `true` / `false` | `benar` / `salah` |
+| array, `[[larik tabel]]` | daftar |
+| table, `{ tabel sebaris }` | kamus, urutan kunci dipertahankan |
+| tanggal + jam | `TanggalWaktu`: ber-offset, atau naif bila tanpa offset |
+| tanggal saja / jam saja | `TanggalLokal` / `WaktuLokal` |
+
+```indonesiaku
+impor toml
+dari toml impor GalatTOML
+
+untuk isi dalam ["[db]\nsandi = rahasia123", "[a]\n[a]", "a = 1\na = 2"] {
+    coba {
+        toml.urai(isi, "aplikasi.toml")
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+# aplikasi.toml:2:9: nilai tidak dikenal (teks harus berkutip)
+# aplikasi.toml:2:1: tabel [a] didefinisikan dua kali
+# aplikasi.toml:2:1: kunci 'a' ganda
+```
+
+- Pesan galat menyebut lokasi dan nama kunci, tetapi **tidak pernah mengutip
+  nilainya**, supaya sandi yang salah tulis tidak masuk log.
+- BOM UTF-8 di awal diabaikan dan CRLF dibaca sebagai baris baru. UTF-8 rusak
+  dan karakter kendali mentah ditolak.
+- Pecahan detik dipotong ke mikrodetik; detik 60 dan tahun 0000 ditolak.
+- `bentuk()` menolak `kosong` (TOML tidak punya padanannya), kunci bukan teks,
+  dan tipe lain. Tupel ditulis sebagai larik. Komentar dan tata letak berkas
+  asal tidak dipertahankan.
+
+> **Belum tersedia:** YAML dan sintaks baru TOML 1.1 (tabel sebaris beberapa
+> baris, escape `\e` dan `\xHH`, detik opsional).
 
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 

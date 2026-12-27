@@ -1,0 +1,23 @@
+teks = "kutip \"ganda\" é 😀"
+literal = "C:\\data\\n"
+panjang = "baris satu\nbaris dua"
+literal_panjang = "tanpa \\escape"
+bulat = [42, -17, 5, 1000, 255, 493, 10]
+batas = [9223372036854775807, -9223372036854775808]
+desimal = [3.14, -0.01, 5e+22, 6.626e-34, 10.5]
+khusus = [takhingga, -takhingga]
+logika = [benar, salah]
+campur = [1, "dua", [3.0], {"empat": 4}]
+nan: benar
+utc = TanggalWaktu("1979-05-27T07:32:00Z")
+jakarta = TanggalWaktu("1979-05-27T14:32:00.250000+07:00")
+naif = TanggalWaktu("1979-05-27T07:32:00")
+tanggal = TanggalLokal("1979-05-27")
+jam = WaktuLokal("07:32:00.999999")
+-0.25 1979 1979-06-01T00:00:00 999999
+judul = "Toko"
+kunci berkutip = {"a.b": 1}
+buah = {"apel": {"warna": "merah", "manis": benar}}
+server = {"produksi": {"host": "10.0.0.1"}, "nama": "utama"}
+produk = [{"nama": "Palu", "ukuran": {"panjang": 30}, "varian": [{"warna": "hitam"}, {"warna": "abu"}]}, {"nama": "Paku"}]
+{} {} {"a": 1, "b": "x\ny"}

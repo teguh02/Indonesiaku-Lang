@@ -30,9 +30,30 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   golden `pustaka_penjadwal`/`pustaka_penjadwal_gelung` dengan jam palsu dan
   tiga pasangan `tests/galat`. Panduan: `07_PUSTAKA_STANDAR.md` §2.37,
   `08_DEPLOYMENT.md` §8.11.
+- **Modul `toml`: baca dan tulis TOML 1.0 (Fase 24).** `toml.urai(teks)` dan
+  `toml.baca(jalur)` mengembalikan kamus dengan semua tipe TOML (tanggal dan
+  jam menjadi `TanggalWaktu`, `TanggalLokal`, atau `WaktuLokal`), mengikuti
+  aturan definisi ulang tabel di spesifikasi. `toml.bentuk(kamus)` menulis
+  TOML yang bila diurai lagi sama dengan data asal. Galat `GalatTOML` menyebut
+  sumber, baris, dan kolom tanpa mengutip nilainya; ukuran (1 MiB) dan
+  kedalaman (100) dibatasi. Panduan: `07_PUSTAKA_STANDAR.md` §2.38. YAML dan
+  TOML 1.1 belum didukung.
+- **`konfigurasi.muat()` menerima berkas `.toml`**, ditambah `urai_toml` dan
+  `baca_toml`. Tabel diratakan menjadi `bagian.kunci` seperti INI. Larik yang
+  berisi tabel dengan kunci rahasia disamarkan seluruhnya.
 
 ### Diubah
 
+- `indk paket` memakai modul `toml`. Bentuk manifest yang didukung tetap sama
+  (larik, teks berkutip tunggal, kunci bertitik, desimal, dan tanggal tetap
+  ditolak), dan galatnya kini menyebut kolom. Kini juga diterima: `1_000`,
+  `0xFF`, `+5`, escape `\b \f \uXXXX \UXXXXXXXX`, nama tabel berkutip, dan
+  BOM di awal berkas. Kini ditolak karena bukan TOML sah: bulat berawalan nol
+  (`007`), nama tabel tanpa kutip yang memuat spasi, serta karakter kendali
+  atau UTF-8 rusak, termasuk di komentar. ⚠️ `toml` menjadi nama modul
+  standar, jadi paket bernama `toml` ditolak.
+- `konfigurasi`: angka tak hingga atau `nan` untuk kunci bertipe `bulat` atau
+  `desimal` dilaporkan sebagai pelanggaran skema.
 - **Pemberitahuan hak cipta di setiap berkas.** Indonesiaku tercatat di DJKI
   sebagai Program Komputer, No. Pencatatan 001708421. Setiap berkas sumber kini
   memuat pemilik, lisensi (format SPDX), dan tautan pencatatannya; berkas yang

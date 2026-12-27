@@ -397,9 +397,29 @@ fungsi uji_toml() {
     lapor(t["paket"]["nama"] == "a # bukan komentar" dan t["paket"]["angka"] == -12 dan t["paket"]["ya"] == benar,
           "toml: teks, bulat, logika, komentar")
     lapor(t["dependensi"]["x"]["tag"] == "v\"1" dan panjang(t["paket2"]) == 2, "toml: tabel sebaris, escape, larik tabel")
+    # Penyunting per baris harus mengenali setiap penulisan [dependensi] yang
+    # diterima pengurai; kalau tidak, `tambah` membuat tabel ganda.
+    untuk kepala dalam [chr(65279) + "[dependensi]", "[ dependensi ]", "[\"dependensi\"]"] {
+        variabel asli = kepala + "\nutil = { path = \"u\" }\n\"b\" = { path = \"b\" }\n"
+        variabel jadi = paket._sunting_dependensi(asli, "lain = { path = \"l\" }", kosong)[0]
+        lapor(kunci(paket.urai_toml(jadi)["dependensi"]) == ["util", "b", "lain"], "sunting: tambah di " + repr(kepala))
+        jadi = paket._sunting_dependensi(jadi, kosong, "b")
+        lapor(jadi[1] dan kunci(paket.urai_toml(jadi[0])["dependensi"]) == ["util", "lain"], "sunting: hapus di " + repr(kepala))
+    }
+    # Pelebaran yang disengaja (docs/RENCANA_FITUR/selesai/toml.md bagian 4).
+    variabel lebar = paket.urai_toml("a = 1_000\nb = \"\\u00e9\"\n[\"c\"]\nd = +5\n")
+    lapor(lebar == {"a": 1000, "b": "é", "c": {"d": 5}}, "toml: bulat bergaris bawah, escape Unicode, nama tabel berkutip")
     variabel salah_toml = [["a = 'x'", "uji.toml:1:"], ["[p]\nb = x", "teks harus berkutip"],
                            ["[p]\n[p]", "dua kali"], ["a = \"x", "tanpa kutip penutup"],
-                           ["a = 1\na = 2", "ganda"], ["a = \"\\q\"", "escape"], ["a = { b = 1", "harapkan"]]
+                           ["a = 1\na = 2", "ganda"], ["a = \"\\q\"", "escape"], ["a = { b = 1", "harapkan"],
+                           # Sah di TOML, tetapi tetap ditolak di manifest: `tambah`/`hapus`
+                           # menyunting manifest per baris.
+                           ["[p]\na = [1]", "uji.toml:2:5: larik tidak didukung"],
+                           ["a = \"\"\"x\"\"\"", "teks multi-baris tidak didukung"],
+                           ["[dependensi.x]\npath = \"y\"", "kunci bertitik tidak didukung"],
+                           ["dependensi.x = 1", "kunci bertitik tidak didukung"],
+                           ["a = 1.5", "desimal tidak didukung"], ["a = 2026-01-01", "tanggal tidak didukung"],
+                           ["a = 007", "angka tidak sah"]]
     untuk s dalam salah_toml {
         variabel pesan = ""
         coba {

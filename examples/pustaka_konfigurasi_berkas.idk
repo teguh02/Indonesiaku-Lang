@@ -46,7 +46,7 @@ coba {
 }
 
 # Berkas wajib yang tidak ada, dan format yang belum didukung.
-untuk j dalam ["_tidak_ada.env", "aplikasi.toml"] {
+untuk j dalam ["_tidak_ada.env", "aplikasi.yaml"] {
     coba {
         konfigurasi.muat(berkas = j)
     } kecuali GalatKonfigurasi sebagai e {

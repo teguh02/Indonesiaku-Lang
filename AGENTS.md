@@ -295,6 +295,12 @@ agents alike:
   read-only on Windows, so Indonesiaku cannot delete a clone it made — the
   git mirror cache in `.indk_paket/.cache/` is kept on purpose and test
   workspaces are removed by the `.sh`/`.ps1` wrappers. `kasus` is a keyword.
+- **One TOML parser: `pustaka/toml.idk`.** `pustaka/paket.idk` calls its
+  internal `_urai(..., ditolak)` with a list of refused forms, because
+  `_sunting_dependensi` edits the manifest line by line: allowing arrays,
+  multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
+  corrupt a valid file. TOML errors must never quote a value (it may be a
+  password); report the position and the key name only.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.

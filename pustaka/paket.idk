@@ -19,8 +19,10 @@
 
 impor jalur
 impor proses
+impor toml
 dari proses impor GalatProses
 dari pembaruan impor banding_versi
+dari toml impor GalatTOML
 
 kelas GalatPaket < Galat {
     init(pesan) {
@@ -74,153 +76,25 @@ fungsi _mulai_dengan(t, awal) {
 }
 
 fungsi _kutip(t) {
-    variabel keluar = daftar()
-    untuk c dalam t {
-        jika c == "\\" {
-            keluar.tambah("\\\\")
-        } jika_lain c == "\"" {
-            keluar.tambah("\\\"")
-        } jika_lain c == "\n" {
-            keluar.tambah("\\n")
-        } jika_lain c == "\t" {
-            keluar.tambah("\\t")
-        } jika_lain c == "\r" {
-            keluar.tambah("\\r")
-        } selain {
-            keluar.tambah(c)
-        }
-    }
-    kembalikan "\"" + teks_gabung(keluar, "") + "\""
+    kembalikan toml._teks_kutip(t, "")
 }
 
 
 # --- TOML (subset) ---------------------------------------------------------------
 #
-# Yang didukung: komentar `#`, `[tabel]`, `[[larik_tabel]]`, `kunci = nilai`
-# dengan nilai teks berkutip ganda, bulat, benar/salah (`true`/`false`), dan
-# tabel sebaris `{ a = "x", b = "y" }`. Selain itu ditolak dengan nomor baris,
-# bukan ditebak: manifest yang salah dibaca lebih berbahaya daripada yang
-# ditolak.
+# Diurai oleh pustaka/toml.idk, tetapi manifest sengaja tetap bagian kecil dari
+# TOML: _sunting_dependensi() menyunting berkas ini per baris, jadi nilai yang
+# membentang beberapa baris atau [dependensi] yang ditulis lewat kunci bertitik
+# akan dirusaknya. Bentuk di bawah ditolak dengan lokasi, bukan ditebak.
+variabel _TOML_DITOLAK = ["larik", "kunci bertitik", "teks berkutip tunggal",
+                          "teks multi-baris", "desimal", "tanggal"]
 
-fungsi _galat_toml(berkas, baris, pesan) {
-    naikkan GalatPaket(berkas + ":" + ke_teks(baris) + ": " + pesan)
-}
-
-fungsi _kunci_toml(t, i, berkas, baris) {
-    # -> [nama, posisi sesudahnya]
-    variabel n = panjang(t)
-    jika i < n dan t[i] == "\"" {
-        variabel s = _teks_toml(t, i, berkas, baris)
-        kembalikan s
-    }
-    variabel awal = i
-    selagi i < n dan (t[i] dalam _HURUF atau t[i] dalam "ABCDEFGHIJKLMNOPQRSTUVWXYZ-") {
-        i = i + 1
-    }
-    jika i == awal {
-        _galat_toml(berkas, baris, "harapkan nama kunci")
-    }
-    kembalikan [t[awal:i], i]
-}
-
-fungsi _teks_toml(t, i, berkas, baris) {
-    # t[i] adalah kutip pembuka. -> [teks, posisi sesudah kutip penutup]
-    variabel n = panjang(t)
-    variabel keluar = daftar()
-    i = i + 1
-    selagi i < n {
-        variabel c = t[i]
-        jika c == "\"" {
-            kembalikan [teks_gabung(keluar, ""), i + 1]
-        }
-        jika c == "\\" {
-            jika i + 1 >= n { hentikan }
-            variabel e = t[i + 1]
-            jika e == "\"" {
-                keluar.tambah("\"")
-            } jika_lain e == "\\" {
-                keluar.tambah("\\")
-            } jika_lain e == "n" {
-                keluar.tambah("\n")
-            } jika_lain e == "t" {
-                keluar.tambah("\t")
-            } jika_lain e == "r" {
-                keluar.tambah("\r")
-            } selain {
-                _galat_toml(berkas, baris, "escape '\\" + e + "' tidak didukung")
-            }
-            i = i + 2
-        } selain {
-            keluar.tambah(c)
-            i = i + 1
-        }
-    }
-    _galat_toml(berkas, baris, "teks tanpa kutip penutup")
-}
-
-fungsi _lewati_spasi(t, i) {
-    selagi i < panjang(t) dan (t[i] == " " atau t[i] == "\t") { i = i + 1 }
-    kembalikan i
-}
-
-fungsi _nilai_toml(t, i, berkas, baris) {
-    # -> [nilai, posisi sesudahnya]
-    i = _lewati_spasi(t, i)
-    variabel n = panjang(t)
-    jika i >= n {
-        _galat_toml(berkas, baris, "harapkan nilai sesudah '='")
-    }
-    variabel c = t[i]
-    jika c == "\"" {
-        kembalikan _teks_toml(t, i, berkas, baris)
-    }
-    jika c == "{" {
-        kembalikan _tabel_sebaris(t, i, berkas, baris)
-    }
-    jika c == "[" atau c == "'" {
-        _galat_toml(berkas, baris, "larik dan teks berkutip tunggal belum didukung")
-    }
-    variabel awal = i
-    selagi i < n dan !(t[i] dalam " \t,}") { i = i + 1 }
-    variabel kata = t[awal:i]
-    jika kata == "true" { kembalikan [benar, i] }
-    jika kata == "false" { kembalikan [salah, i] }
-    variabel j = 0
-    jika panjang(kata) > 0 dan kata[0] == "-" { j = 1 }
-    jika panjang(kata) > j dan panjang(kata) <= 18 {
-        variabel angka = benar
-        untuk d dalam kata[j:] {
-            jika !(d dalam "0123456789") { angka = salah }
-        }
-        jika angka { kembalikan [ke_bulat(kata), i] }
-    }
-    _galat_toml(berkas, baris, "nilai tidak dikenal '" + kata + "' (teks harus berkutip ganda)")
-}
-
-fungsi _tabel_sebaris(t, i, berkas, baris) {
-    variabel hasil = kamus()
-    i = _lewati_spasi(t, i + 1)
-    jika i < panjang(t) dan t[i] == "}" { kembalikan [hasil, i + 1] }
-    selagi benar {
-        i = _lewati_spasi(t, i)
-        variabel k = _kunci_toml(t, i, berkas, baris)
-        i = _lewati_spasi(t, k[1])
-        jika i >= panjang(t) atau t[i] != "=" {
-            _galat_toml(berkas, baris, "harapkan '=' sesudah '" + k[0] + "'")
-        }
-        variabel v = _nilai_toml(t, i + 1, berkas, baris)
-        jika k[0] dalam hasil {
-            _galat_toml(berkas, baris, "kunci '" + k[0] + "' ganda")
-        }
-        hasil[k[0]] = v[0]
-        i = _lewati_spasi(t, v[1])
-        jika i < panjang(t) dan t[i] == "," {
-            i = i + 1
-        } jika_lain i < panjang(t) dan t[i] == "}" {
-            kembalikan [hasil, i + 1]
-        } selain {
-            _galat_toml(berkas, baris, "harapkan ',' atau '}' di tabel sebaris")
-        }
+# urai_toml(teks, berkas) -> kamus. `berkas` hanya untuk pesan galat.
+fungsi urai_toml(sumber, berkas = "<teks>") {
+    coba {
+        kembalikan toml._urai(sumber, berkas, toml.BATAS_UKURAN, toml.BATAS_KEDALAMAN, _TOML_DITOLAK)
+    } kecuali GalatTOML sebagai e {
+        naikkan GalatPaket(e.pesan)
     }
 }
 
@@ -238,70 +112,6 @@ fungsi _buang_komentar(baris_teks) {
         i = i + 1
     }
     kembalikan baris_teks
-}
-
-fungsi _kepala_tabel(isi, hasil, berkas, nomor) {
-    # isi = "[nama]" atau "[[nama]]" -> tabel tempat kunci berikutnya ditulis.
-    variabel larik = _mulai_dengan(isi, "[[")
-    variabel nama = ""
-    jika larik {
-        jika !(panjang(isi) >= 4 dan isi[panjang(isi) - 2:] == "]]") {
-            _galat_toml(berkas, nomor, "harapkan ']]'")
-        }
-        nama = _rapikan(isi[2:panjang(isi) - 2])
-    } selain {
-        jika isi[panjang(isi) - 1] != "]" {
-            _galat_toml(berkas, nomor, "harapkan ']'")
-        }
-        nama = _rapikan(isi[1:panjang(isi) - 1])
-    }
-    jika panjang(nama) == 0 atau "." dalam nama {
-        _galat_toml(berkas, nomor, "nama tabel '" + nama + "' tidak didukung")
-    }
-    variabel tabel = kamus()
-    jika larik {
-        jika !(nama dalam hasil) { hasil[nama] = daftar() }
-        jika jenis(hasil[nama]) != "daftar" {
-            _galat_toml(berkas, nomor, "'" + nama + "' sudah dipakai sebagai tabel biasa")
-        }
-        hasil[nama].tambah(tabel)
-    } selain {
-        jika nama dalam hasil {
-            _galat_toml(berkas, nomor, "tabel [" + nama + "] didefinisikan dua kali")
-        }
-        hasil[nama] = tabel
-    }
-    kembalikan tabel
-}
-
-# urai_toml(teks, berkas) -> kamus. `berkas` hanya untuk pesan galat.
-fungsi urai_toml(sumber, berkas = "<teks>") {
-    variabel hasil = kamus()
-    variabel kini = hasil
-    variabel nomor = 0
-    untuk mentah dalam _pisah(sumber, "\n") {
-        nomor = nomor + 1
-        variabel isi = _rapikan(_buang_komentar(mentah))
-        jika panjang(isi) == 0 { lanjut }
-        jika isi[0] == "[" {
-            kini = _kepala_tabel(isi, hasil, berkas, nomor)
-            lanjut
-        }
-        variabel k = _kunci_toml(isi, 0, berkas, nomor)
-        variabel i = _lewati_spasi(isi, k[1])
-        jika i >= panjang(isi) atau isi[i] != "=" {
-            _galat_toml(berkas, nomor, "harapkan '=' sesudah '" + k[0] + "'")
-        }
-        variabel v = _nilai_toml(isi, i + 1, berkas, nomor)
-        jika panjang(_rapikan(isi[v[1]:])) > 0 {
-            _galat_toml(berkas, nomor, "sisa teks tak terduga sesudah nilai")
-        }
-        jika k[0] dalam kini {
-            _galat_toml(berkas, nomor, "kunci '" + k[0] + "' ganda")
-        }
-        kini[k[0]] = v[0]
-    }
-    kembalikan hasil
 }
 
 
@@ -917,8 +727,9 @@ fungsi _sunting_dependensi(sumber, baris_baru, nama_buang) {
     variabel dibuang = salah
     untuk b dalam baris {
         variabel isi = _rapikan(_buang_komentar(b))
+        jika panjang(isi) > 0 dan isi[0] == chr(65279) { isi = isi[1:] }
         jika panjang(isi) > 0 dan isi[0] == "[" {
-            di_dep = isi == "[dependensi]"
+            di_dep = _rapikan(isi[1:-1]) dalam ["dependensi", "\"dependensi\""]
             jika di_dep { ada_dep = benar }
             keluar.tambah(b)
             jika di_dep { sisip_di = panjang(keluar) }
@@ -926,7 +737,7 @@ fungsi _sunting_dependensi(sumber, baris_baru, nama_buang) {
         }
         jika di_dep dan nama_buang != kosong dan panjang(isi) > 0 {
             variabel k = _rapikan(_pisah(isi, "=")[0])
-            jika k == nama_buang {
+            jika k == nama_buang atau k == _kutip(nama_buang) {
                 dibuang = benar
                 lanjut
             }

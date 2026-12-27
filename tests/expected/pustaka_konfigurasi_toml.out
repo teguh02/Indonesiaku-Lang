@@ -1,0 +1,13 @@
+judul = "Toko" <- berkas _contoh_konfigurasi.toml
+server.port = 9000 <- lingkungan APP_SERVER_PORT
+server.tls = salah <- berkas _contoh_konfigurasi.toml
+server.batas.detik = 2.5 <- berkas _contoh_konfigurasi.toml
+server.batas.asal = ["a.id", "b.id"] <- berkas _contoh_konfigurasi.toml
+pengguna = "***" <- berkas _contoh_konfigurasi.toml
+asli: s3cret
+***
+_contoh_konfigurasi.toml:2: nilai tidak dikenal (teks harus berkutip)
+_contoh_konfigurasi.toml: kunci 'a.b' ganda sesudah tabel diratakan
+konfigurasi tidak sah:
+  - 'port' dari berkas _contoh_konfigurasi.toml bukan bulat: "x"
+  - 'batas' dari berkas _contoh_konfigurasi.toml bukan bulat: takhingga

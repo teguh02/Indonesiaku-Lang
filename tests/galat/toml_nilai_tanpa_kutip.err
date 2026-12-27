@@ -1,0 +1,11 @@
+aplikasi.toml:2:9: nilai tidak dikenal (teks harus berkutip)
+[baris 356, kolom 71] dalam galat()
+    …an, diri.sumber, baris, akhir - awal + 1)
+                                             ^
+[baris 670, kolom 66] dalam _skalar()
+[baris 586, kolom 33] dalam _nilai()
+[baris 536, kolom 50] dalam _pasangan()
+[baris 442, kolom 36] dalam dokumen()
+[baris 796, kolom 94] dalam _urai()
+[baris 802, kolom 68] dalam urai()
+[baris 3, kolom 56] dalam skrip

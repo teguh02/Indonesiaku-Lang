@@ -1,0 +1,54 @@
+app.toml:1:9: nilai tidak dikenal (teks harus berkutip)
+app.toml:2:4: harapkan nilai
+app.toml:1:1: harapkan nama kunci
+app.toml:2:17: harapkan '=' sesudah nama kunci
+app.toml:1:3: harapkan '=' sesudah nama kunci
+app.toml:1:7: sisa teks tak terduga; harapkan akhir baris
+app.toml:1:8: harapkan ',' atau ']' di larik
+app.toml:2:4: harapkan ',' atau ']' di larik
+app.toml:1:14: harapkan nama kunci
+app.toml:1:12: harapkan ',' atau '}' di tabel sebaris
+app.toml:1:3: harapkan ']'
+app.toml:1:5: harapkan ']]'
+app.toml:1:2: harapkan nama kunci
+app.toml:1:3: harapkan nama kunci
+app.toml:1:5: teks tanpa kutip penutup
+app.toml:1:5: teks tanpa kutip penutup
+app.toml:1:6: escape tidak sah
+app.toml:1:6: escape '\u' butuh 4 digit heksadesimal
+app.toml:1:6: escape '\u' bukan karakter Unicode yang sah
+app.toml:1:6: karakter kendali tidak diizinkan
+app.toml:1:3: karakter kendali tidak diizinkan
+app.toml:1:5: angka tidak sah
+app.toml:1:5: angka tidak sah
+app.toml:1:5: nilai tidak dikenal (teks harus berkutip)
+app.toml:1:5: angka tidak sah
+app.toml:1:5: angka tidak sah
+app.toml:1:5: nilai tidak dikenal (teks harus berkutip)
+app.toml:1:5: angka tidak sah
+app.toml:1:5: angka tidak sah
+app.toml:1:5: angka tidak sah
+app.toml:1:5: angka tidak sah
+app.toml:1:5: nilai tidak dikenal (teks harus berkutip)
+app.toml:1:5: bilangan bulat di luar jangkauan 64-bit
+app.toml:1:5: bilangan bulat di luar jangkauan 64-bit
+app.toml:1:5: desimal di luar jangkauan
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:2:1: kunci 'a' ganda
+app.toml:2:1: tabel [a] didefinisikan dua kali
+app.toml:2:1: tabel [a] didefinisikan dua kali
+app.toml:3:1: tabel 'b' sudah didefinisikan; tidak bisa ditambah lewat kunci bertitik
+app.toml:2:1: kunci 'a' sudah berisi nilai, bukan tabel
+app.toml:2:1: kunci 'a' sudah berisi nilai, bukan tabel
+app.toml:2:1: kunci 'a' sudah berisi nilai, bukan tabel
+app.toml:2:1: 'a' sudah dipakai, bukan sebagai larik tabel
+app.toml:2:1: 'a' sudah dipakai, bukan sebagai larik tabel
+app.toml:2:1: tabel [a] didefinisikan dua kali
+app.toml:1:105: kedalaman melebihi batas 100
+app.toml:1:1: kedalaman melebihi batas 100
+besar.toml: melebihi batas ukuran 8 bita | melebihi batas ukuran 8 bita | besar.toml kosong
+_tidak_ada.toml: berkas tidak ditemukan
