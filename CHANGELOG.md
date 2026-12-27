@@ -159,6 +159,13 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Keamanan
 
+- **Header rahasia tidak lagi ikut ke asal lain saat pengalihan.**
+  `http_ambil` dan `jaringan.unduh` meneruskan `Authorization`, `Cookie`, dan
+  `Proxy-Authorization` dari `kepala=` ke server mana pun yang dituju
+  pengalihan. Kini ketiganya hanya dikirim selama skema, host, dan port sama,
+  dan tidak kembali setelah sekali dibuang. Header lain tetap diteruskan.
+  ⚠️ Program yang mengandalkan pengalihan lintas host dengan header itu harus
+  memanggil tujuan akhirnya langsung. Diuji `tests/http_pengalihan_server.sh`.
 - **mbedTLS dinaikkan dari 3.6.2 ke 3.6.8 (LTS)**, sekaligus membawa perbaikan
   CVE dari 3.6.3 sampai 3.6.8. Disarankan memperbarui bila program Anda memakai
   `https://`, `tls_mulai`, atau modul `kripto`.

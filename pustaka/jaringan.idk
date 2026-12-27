@@ -482,9 +482,9 @@ fungsi _ambil_ke(url, tampung, batas_waktu, maks_ukuran, kemajuan, maks_pengalih
             naikkan GalatUnduhan(f"unduh(): pengalihan menurunkan keamanan dari https ke http: {kini} -> {lanjut_ke}")
         }
         jika lanjut_ke dalam dikunjungi {
-            naikkan GalatUnduhan(f"unduh(): pengalihan berputar: " + teks_gabung(dikunjungi, " -> ")
-                                 + f" -> {lanjut_ke}")
+            naikkan GalatUnduhan(f"unduh(): pengalihan berputar: " + teks_gabung(dikunjungi, " -> ") + f" -> {lanjut_ke}")
         }
+        kepala = _http_kepala_lanjut(kepala, kini, lanjut_ke)
         dikunjungi.tambah(lanjut_ke)
         kini = lanjut_ke
     }
