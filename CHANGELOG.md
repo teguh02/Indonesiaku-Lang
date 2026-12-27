@@ -17,6 +17,19 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
+  `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
+  atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
+  galat menyebut nama field, dan tanggal mustahil seperti `0 0 30 2 *`
+  ditolak). `jadwal.berikutnya(w)` murni, jam dan tidur bisa diganti untuk
+  pengujian. Kebijakan misfire `"sekali"`/`"lewati"`, percobaan ulang dengan
+  jeda berlipat yang dibatasi, galat satu tugas tidak menghentikan yang lain,
+  `berhenti()` dari dalam tugas, dan `jalankan_jatuh_tempo()` untuk cron
+  sistem. **Belum ada:** zona IANA/DST (offset tetap saja), kunci
+  antarproses (jalankan satu proses), keadaan persisten, SIGTERM. Diuji
+  golden `pustaka_penjadwal`/`pustaka_penjadwal_gelung` dengan jam palsu dan
+  tiga pasangan `tests/galat`. Panduan: `07_PUSTAKA_STANDAR.md` §2.37,
+  `08_DEPLOYMENT.md` §8.11.
 - **Modul `toml`: baca dan tulis TOML 1.0 (Fase 24).** `toml.urai(teks)` dan
   `toml.baca(jalur)` mengembalikan kamus dengan semua tipe TOML (tanggal dan
   jam menjadi `TanggalWaktu`, `TanggalLokal`, atau `WaktuLokal`), mengikuti

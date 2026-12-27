@@ -1,0 +1,62 @@
+== akhir bulan, kabisat, pergantian tahun
+0 0 31 * * | 2026-03-31T00:00:00+07:00 2026-05-31T00:00:00+07:00 2026-07-31T00:00:00+07:00 2026-08-31T00:00:00+07:00
+30 23 28-31 * * | 2026-02-28T23:30:00+07:00 2026-03-28T23:30:00+07:00 2026-03-29T23:30:00+07:00
+0 12 29 2 * | 2028-02-29T12:00:00+07:00 2032-02-29T12:00:00+07:00
+0 0 29 2 * | 2104-02-29T00:00:00+07:00
+59 23 31 12 * | 2026-12-31T23:59:00+07:00 2027-12-31T23:59:00+07:00
+* * * * * | 2027-01-01T00:00:00+07:00 2027-01-01T00:01:00+07:00
+0 0 1 1 * | 2027-01-01T00:00:00+07:00
+== langkah, daftar, rentang
+*/20 * * * * | 2026-05-01T11:00:00+07:00 2026-05-01T11:20:00+07:00 2026-05-01T11:40:00+07:00
+*/20,*/15 * * * * | 2026-05-01T10:15:00+07:00 2026-05-01T10:20:00+07:00 2026-05-01T10:30:00+07:00 2026-05-01T10:40:00+07:00 2026-05-01T10:45:00+07:00 2026-05-01T11:00:00+07:00
+5-59/25 8-10/2 * * * | 2026-05-01T08:05:00+07:00 2026-05-01T08:30:00+07:00 2026-05-01T08:55:00+07:00 2026-05-01T10:05:00+07:00 2026-05-01T10:30:00+07:00
+0 9,17 * * 1-5 | 2026-05-01T17:00:00+07:00 2026-05-04T09:00:00+07:00 2026-05-04T17:00:00+07:00
+  0	0  *  * 7  | 2026-05-03T00:00:00+07:00 2026-05-10T00:00:00+07:00
+0 0 * * 5-7 | 2026-05-02T00:00:00+07:00 2026-05-03T00:00:00+07:00 2026-05-08T00:00:00+07:00 2026-05-09T00:00:00+07:00
+== tanggal dan hari
+0 0 13 * 5 | 2026-11-06T00:00:00+07:00 2026-11-13T00:00:00+07:00 2026-11-20T00:00:00+07:00 2026-11-27T00:00:00+07:00
+0 0 */2 * 5 | 2026-11-13T00:00:00+07:00 2026-11-27T00:00:00+07:00 2026-12-11T00:00:00+07:00
+0 0 29 2 * | 2028-02-29T00:00:00+07:00
+== offset
+cron 0 6 * * * (+07:00) -> 2026-08-17T23:00:00Z
+cron 0 6 * * * (+08:00) -> 2026-08-17T22:00:00Z
+cron 0 6 * * * (+09:00) -> 2026-08-17T21:00:00Z
+cron 0 6 * * * (+00:00) -> 2026-08-17T06:00:00Z
+cron 0 6 * * * (-03:30) -> 2026-08-17T09:30:00Z
+== Setiap dan Sekali
+2026-12-31T23:00:00+07:00 2027-01-01T00:00:00+07:00 2027-01-01T01:00:00+07:00
+2026-01-01T00:01:30Z 2026-01-01T00:03:00Z 2026-01-01T00:04:30Z
+2026-03-01T02:30:00+07:00 2026-03-02T02:30:00+07:00
+2026-03-02T02:30:00+07:00 setiap 86400 detik
+2027-01-01T00:00:00+07:00 habis sekali 2027-01-01T00:00:00+07:00
+9998-12-31T23:59:00Z habis
+== ditolak
+cron "* * * *" tidak sah: harus 5 field (menit jam tanggal bulan hari), bukan 4
+cron "60 * * * *" tidak sah: field menit: 60 di luar rentang 0-59
+cron "* 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+cron "* * 0 * *" tidak sah: field tanggal: 0 di luar rentang 1-31
+cron "* * * 13 *" tidak sah: field bulan: 13 di luar rentang 1-12
+cron "* * * * 8" tidak sah: field hari: 8 di luar rentang 0-7
+cron "5-1 * * * *" tidak sah: field menit: rentang 5-1 terbalik
+cron "*/0 * * * *" tidak sah: field menit: langkah 0 di luar rentang 1-59
+cron "*/60 * * * *" tidak sah: field menit: langkah 60 di luar rentang 1-59
+cron "5/15 * * * *" tidak sah: field menit: langkah hanya untuk '*' atau rentang; tulis "5-59/15"
+cron "1,,2 * * * *" tidak sah: field menit: ada anggota daftar yang kosong
+cron "1-2-3 * * * *" tidak sah: field menit: rentang "1-2-3" harus berbentuk a-b
+cron "*/2/3 * * * *" tidak sah: field menit: lebih dari satu '/' pada "*/2/3"
+cron "-1 * * * *" tidak sah: field menit: rentang "-1" harus berbentuk a-b
+cron "* * * * SEN" tidak sah: field hari: "SEN" bukan angka
+cron "@daily" tidak sah: harus 5 field (menit jam tanggal bulan hari), bukan 1
+cron "99999999999999999999 * * * *" tidak sah: field menit: "99999999999999999999" bukan angka
+cron "0 0 30 2 *" tidak sah: tanggal itu tidak pernah ada pada bulan yang dipilih
+cron "0 0 31 4,6,9,11 *" tidak sah: tanggal itu tidak pernah ada pada bulan yang dipilih
+cron "" tidak sah: harus 5 field (menit jam tanggal bulan hari), bukan 0
+cron memerlukan offset, mis. "+07:00" atau penjadwal.WIB
+offset tidak sah: "WIB"
+ekspresi cron harus teks, bukan angka
+selang 0 di luar rentang 1-3155760000
+selang harus bilangan bulat, bukan 1.5
+kapan harus ber-offset, mis. "2027-01-01T00:00:00+07:00"
+kapan: bukan tanggal ISO 8601 yang sah: "besok" (tahun harus 4 digit)
+kapan harus TanggalWaktu atau teks ISO 8601, bukan angka
+kapan harus sebelum tahun 9999
