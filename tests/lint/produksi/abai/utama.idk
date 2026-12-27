@@ -1,0 +1,18 @@
+impor json  # periksa: abai
+# periksa: abai -- dipanggil aplikasi C lewat indk.h
+fungsi dari_host() { kembalikan pembantu_host() }
+fungsi pembantu_host() { kembalikan 1 }
+# periksa: abai
+
+fungsi berjarak() { kembalikan 1 }
+fungsi di_ujung() { kembalikan 1 }  # periksa: abai (nanti)
+fungsi tetap_dilaporkan() { kembalikan 1 }
+# periksa: abaikan
+fungsi salah_eja() { kembalikan 1 }
+kelas Cadangan { }  # periksa: abai
+variabel KUNCI = 1  # periksa: abai
+fungsi hitung(a, b) {  # periksa: abai
+    variabel sisa = 1  # periksa: abai
+    kembalikan a
+}
+cetak(hitung(1, 2), "# periksa: abai")

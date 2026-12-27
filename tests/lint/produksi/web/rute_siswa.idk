@@ -1,0 +1,8 @@
+impor web
+fungsi pasang(app) {
+    app.rute("GET", "/siswa", daftar_siswa)
+    app.rute("GET", "/siswa/:id", satu_siswa)
+}
+fungsi daftar_siswa(req) { kembalikan web.teks("[]") }
+fungsi satu_siswa(req) { kembalikan web.teks("{}") }
+fungsi hapus_siswa(req) { kembalikan web.teks("") }

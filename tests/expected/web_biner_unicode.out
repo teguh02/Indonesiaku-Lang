@@ -1,0 +1,25 @@
+--- %XX adalah byte UTF-8 ---
+nama = "José ☕"
+rusak = "�"
+overlong = "��"
+bukan = "%zz"
+persen = "100%"
+--- multipart ---
+form ket = "teks --BATAS di tengah baris"
+berkas foto = a;b.png 89504e470d0a0d0aff0080
+HTTP/1.1 200 OK
+HTTP/1.1 400 Bad Request
+tanpa penutup: HTTP/1.1 400 Bad Request
+terpotong: HTTP/1.1 400 Bad Request
+HTTP/1.1 400 Bad Request
+--- kuki bolak-balik ---
+Set-Cookie: k=Jos%C3%A9%20a%2Bb%3Bc; Path=/
+"José a+b;c"
+--- header tambahan ---
+benar benar
+nama dan nilai header tidak boleh memuat baris baru
+nama dan nilai header tidak boleh memuat baris baru
+--- teks_cari dan teks_pisah ---
+6 -1 0 -1
+"é ☕" "" ""
+["é", "☕", "z"] ["abc"] ["", "a"]

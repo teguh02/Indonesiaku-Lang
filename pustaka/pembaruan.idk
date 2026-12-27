@@ -14,8 +14,10 @@
 # berjalan butuh hak root, perlu verifikasi tanda tangan, dan bisa
 # meninggalkan pasangan setengah jadi bila terputus di tengah jalan.
 
-impor "pustaka/teks.idk"
-impor "pustaka/json.idk"
+# Bentuk bernama, bukan `impor "pustaka/x.idk"`: bentuk berkas mencari di
+# direktori kerja lebih dulu, jadi proyek bisa menyisipkan kodenya ke sini.
+dari teks impor teks_pangkas, teks_cari, teks_pisah
+dari json impor json_urai
 impor proses
 
 variabel REPO = "teguh02/Indonesiaku-Lang"

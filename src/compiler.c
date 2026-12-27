@@ -83,6 +83,10 @@ void compilerSetLint(bool enabled) {
     if (enabled) lintCount = 0;   // reset when turning ON, never when turning off
 }
 int compilerLintCount(void) { return lintCount; }
+const char* compilerLintAt(int index, int* line) {
+    *line = lintFindings[index].line;
+    return lintFindings[index].name;
+}
 
 static void lintReportUnused(Token* name, int line) {
     if (!lintEnabled || lintCount >= LINT_MAX) return;
@@ -544,6 +548,12 @@ static void beginScope() {
     current->scopeDepth++;
 }
 
+// Drop one local from the stack. A captured one must be closed first, on EVERY
+// path out of its scope, or its closure keeps reading a reused stack slot.
+static void emitPopLocal(const Local* local) {
+    emitByte(local->isCaptured ? OP_CLOSE_UPVALUE : OP_POP);
+}
+
 static void endScope() {
     current->scopeDepth--;
 
@@ -554,11 +564,7 @@ static void endScope() {
         if (lintEnabled && dying->lintCheck && !dying->used && !dying->isCaptured) {
             lintReportUnused(&dying->name, dying->name.line);
         }
-        if (current->locals[current->localCount - 1].isCaptured) {
-            emitByte(OP_CLOSE_UPVALUE);
-        } else {
-            emitByte(OP_POP);
-        }
+        emitPopLocal(dying);
         current->localCount--;
     }
 }
@@ -2937,7 +2943,7 @@ static void endLoop() {
     currentLoop = currentLoop->enclosing;
 }
 
-// Emit OP_POP for each local declared deeper than the given scope depth, so
+// Drop each local declared deeper than the given scope depth, so
 // break/continue leave the operand stack balanced. Does not remove the
 // compiler's record of those locals (they remain in scope for the rest of
 // the body); endScope() handles the real cleanup.
@@ -2945,7 +2951,7 @@ static void popLocalsToDepth(int depth) {
     for (int i = current->localCount - 1;
          i >= 0 && current->locals[i].depth > depth;
          i--) {
-        emitByte(OP_POP);
+        emitPopLocal(&current->locals[i]);
     }
 }
 
