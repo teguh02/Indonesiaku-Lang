@@ -41,6 +41,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   pencarian berhalaman, dan unggah dokumen. Diuji lewat HTTP oleh
   `tests/administrasi_mahasiswa.sh`, termasuk uji negatif keamanan. Celah yang
   ditemukan dicatat di `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md`.
+- **Contoh `examples/api_perpustakaan/`: REST API lengkap.** Token Bearer yang
+  disimpan sebagai hash, tiga peran, CRUD buku dan peminjaman, halaman,
+  saringan dan urutan, galat JSON seragam, log JSON, `/metrics`, serta
+  berhenti anggun. SQL yang sama berjalan di SQLite dan PostgreSQL. Diuji lewat
+  HTTP oleh `tests/api_perpustakaan.sh`, termasuk rebutan antarproses dan
+  laporan beban singkat.
 - **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
   sudah jadi. Nama atau nilai berisi baris baru ditolak.
 - **Generator proyek `indk buat` (Fase 14, DX-01, V1).**

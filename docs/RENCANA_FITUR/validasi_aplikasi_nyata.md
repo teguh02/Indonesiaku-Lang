@@ -8,7 +8,7 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
 
 # Rencana Fitur: validasi aplikasi dunia nyata
 
-- **Status:** dikerjakan. Aplikasi 1 (administrasi mahasiswa SSR) selesai; aplikasi 2 (REST API) dan 3 (otomasi server) belum dimulai.
+- **Status:** dikerjakan. Aplikasi 1 (administrasi mahasiswa SSR) dan 2 (REST API perpustakaan) selesai; aplikasi 3 (otomasi server) belum dimulai.
 - **Target versi:** 1.9.0
 - **Pemilik:** milestone lintas fase di [ROADMAP](../ROADMAP.md)
 
@@ -100,10 +100,83 @@ bernomor di `tests/administrasi_mahasiswa.sh`.
 | Argon2id | tidak didukung | mbedTLS tidak menyediakannya; dipakai PBKDF2-SHA256 600.000 iterasi | Fase 18 |
 | TLS di sisi server | tidak didukung | pakai reverse proxy, `08_DEPLOYMENT.md` §8.7 | — |
 
-## 4. Aplikasi 2 dan 3
+## 4. Aplikasi 2: REST API perpustakaan
+
+`examples/api_perpustakaan/`, rencana dan keputusannya di
+[api_perpustakaan.md](selesai/api_perpustakaan.md). Bukti di bawah menunjuk
+bagian bernomor di `tests/api_perpustakaan.sh`, yang juga dijalankan terhadap
+PostgreSQL 16 oleh `tests/api_perpustakaan_pg.sh`.
+
+### Kebutuhan aplikasi
+
+| Kebutuhan | Status | Bukti |
+|---|---|---|
+| Token Bearer: disimpan sebagai hash, kedaluwarsa, bisa dicabut | tersedia | bagian 1 dan 5 |
+| Peran, pencabutan seketika, data milik orang lain dijawab 404 | tersedia | bagian 5 |
+| CRUD JSON dengan 201/`Location`, 204, 409, 422 | tersedia | bagian 2 dan 3 |
+| Halaman, saringan, dan urutan dari daftar izin; injeksi SQL | tersedia | bagian 4 |
+| Galat JSON yang seragam di semua jalur | sebagian | bagian 9; aplikasi harus menimpa `tangani()` |
+| Batas ukuran badan | tersedia | bagian 3 |
+| Log JSON dengan ID permintaan, `/metrics` berperan | tersedia | bagian 7 |
+| SQL yang sama di SQLite dan PostgreSQL | sebagian | kedua skrip; lapisan data mengubah `?` ke `$1` dan teks ke bilangan |
+| Dua server atas satu basis data tanpa stok minus atau PATCH yang hilang | tersedia | bagian 6 |
+| Sambungan PostgreSQL yang putus pulih sendiri | sebagian | bagian 6; ditulis aplikasi, bukan driver |
+| Berhenti anggun | sebagian | bagian 7; lewat rute admin, bukan SIGTERM |
+
+### Bug pustaka yang ditemukan
+
+| Bug | Status |
+|---|---|
+| `migrasi` selalu gagal di PostgreSQL | PR terpisah #177 |
+| `json_urai` dan `json_teks` kuadratik untuk teks non-ASCII | PR terpisah #176 |
+| `validasi` menaikkan galat untuk `1e30` di field `bulat`, jadi balasannya 500 | PR terpisah #178 |
+
+Aplikasinya jalan tanpa #176 dan #177. Tanpa #178, `{"buku_id": 1e30}` dijawab
+500, bukan 422.
+
+### Celah yang masih ada
+
+| Celah | Status | Reproduksi | Pemilik |
+|---|---|---|---|
+| `json_urai` menerima bita yang bukan UTF-8 | bug | berkas berisi `{"a":"\xE9"}` dibaca `baca_semua()` lalu diurai tanpa galat. Menolaknya mengubah perilaku `antrean` dan `redis`, jadi perlu keputusan | Fase 24 |
+| Galat sintaks di modul yang diimpor oleh modul lain tidak menyebut nama berkas | bug | `luar.idk` meng-`impor tengah`, `tengah.idk` meng-`impor dalaman`, `dalaman.idk` berisi `x = = 1` → hanya `[baris 1, kolom 5]` | Fase 14 |
+| Dua server yang menaikkan migrasi bersamaan di basis data kosong: salah satunya gagal `table ... already exists` | bug | jalankan `migrasi.naikkan_semua()` dari dua proses atas berkas baru; aplikasi mencoba ulang | Fase 10 |
+| Tidak ada kait untuk balasan 400/404/405/411/413 buatan `web` | belum | `curl -X POST /ada` ke rute GET → teks polos walau `app.galat()` terpasang | Fase 11 |
+| Balasan galat untuk `HEAD` berbadan; 204 membawa `Content-Type` | bug | `HEAD /tidak-ada` lewat soket mentah | Fase 11 |
+| Frasa status 202, 409, dan 422 | bug | `web.teks(202, "")` → `202 OK`; `web.teks(409, "")` → `409 Client Error` | Fase 11 |
+| `validasi` untuk PATCH dan penolakan field asing | belum | `periksa({"x": 1}, {"n": {"tipe": "bulat"}}).sah` → `benar` | Fase 13 |
+| `validasi` menerima `"5"` untuk `bulat` walau sumbernya JSON | belum | `periksa({"n": "5"}, {"n": {"tipe": "bulat"}}).nilai` → `{"n": 5}` | Fase 13 |
+| `konfigurasi` tanpa batas `min`/`maks` | belum | port `70000` lolos dari `muat()` | Fase 24 |
+| Galat basis data tanpa tipe dan kode yang seragam | belum | pelanggaran UNIQUE: `GalatNilai` di SQLite, `GalatPg` dengan kode di dalam teks di PostgreSQL | Fase 10 |
+| PostgreSQL mengembalikan semua tipe sebagai teks | belum | `k.ambil_satu("SELECT 1 AS n")["n"]` → `"1"` | Fase 10 |
+| *Pool* koneksi dan sambung ulang di driver | belum | matikan sambungan dengan `pg_terminate_backend`; aplikasi menyambung lagi sendiri | Fase 10 |
+| SIGTERM | belum | `kill PID` menghentikan proses tanpa log penutup | Fase 22 |
+| Zona waktu di log | belum | `"waktu":"2026-12-27T21:42:52"` tanpa offset | Fase 22 |
+| Pembatas laju per klien | belum | tidak ada di `web`; hanya kuncian percobaan masuk | Fase 13 |
+| `untuk a, b dalam ...` | belum | `untuk a, b dalam [[1, 2]] { cetak(a) }` → "Harapkan 'dalam'" | Fase 7 |
+
+### Uji beban singkat
+
+Bagian 8, 1.200 permintaan dari satu mesin (laptop, sesi lain ikut berjalan,
+2026-12-27). Ini gambaran satu kali jalan, bukan angka kapasitas, dan tidak
+menentukan lulus atau gagal.
+
+| Lingkungan | Satu buku p50 / p95 | Daftar 20 buku p50 / p95 | 8 koneksi p50 / p95 / maks | Memori awal → akhir |
+|---|---|---|---|---|
+| Windows 11, SQLite | 2,5 / 3,8 ms | 4,0 / 5,7 ms | 14,7 / 20,6 / 39 ms | 11,9 → 12,7 MB |
+| Linux (WSL 2), SQLite | 0,4 / 0,7 ms | 1,2 / 2,4 ms | 2,9 / 4,7 / 210 ms | 8,4 → 10,0 MB |
+| Linux (WSL 2), PostgreSQL 16 | 1,8 / 3,0 ms | 9,0 / 15,5 ms | 19,3 / 29,4 / 1361 ms | 7,6 → 8,8 MB |
+
+Tidak ada permintaan yang gagal. Server melayani satu klien pada satu waktu
+(Fase 20), jadi koneksi yang bersamaan mengantre: latensi p50-nya naik, dan
+sesekali satu permintaan menunggu sampai sekitar satu detik di Linux. Memori
+diukur sesudah 100 permintaan pemanasan; uji sesingkat ini tidak bisa
+membuktikan tidak ada kebocoran jangka panjang.
+
+## 4b. Aplikasi 3
 
 Matriksnya ditulis saat aplikasinya dibuat. Mengisinya sekarang hanya akan
-menebak. Aplikasi 2 (REST API) bisa berangkat dari `examples/api_siswa_pg.idk`.
+menebak.
 
 ## 5. Pengujian
 
@@ -111,9 +184,12 @@ menebak. Aplikasi 2 (REST API) bisa berangkat dari `examples/api_siswa_pg.idk`.
 - Golden `web_biner_unicode`, kasus `WEB-01` di `docs/TESTING/`.
 - Golden dan `tests/galat` di bawah ASan + UBSan + `DEBUG_STRESS_GC`, karena
   `src/native.c` dan `src/sistem.c` disentuh.
+- `tests/api_perpustakaan.sh` di Linux, macOS, dan Windows;
+  `tests/api_perpustakaan_pg.sh` di mesin dengan Docker.
 - Tampilan diperiksa di peramban pada lebar desktop dan 375 px.
 
-Uji beban dan pengukuran CPU/RAM (langkah 6 milestone) belum dilakukan.
+Langkah 6 milestone baru sebagian: latensi dan memori REST API sudah dilaporkan
+(§4), CPU dan uji beban panjang belum.
 
 ## 6. Risiko
 

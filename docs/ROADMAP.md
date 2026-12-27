@@ -1185,12 +1185,12 @@ kalkulator-indonesiaku/
 
 ### Milestone lintas fase — Validasi aplikasi dunia nyata (wajib sebelum klaim production-ready)
 
-**Status:** 🟨 sebagian (aplikasi 1 dari 3). **Bukan otomatis Fase 26 dan bukan tag rilis tersendiri.** Milestone ini harus dilakukan bertahap ketika dependensi masing-masing aplikasi siap, lalu dinilai lagi sebelum menyebut ekosistem siap dipakai produksi.
+**Status:** 🟨 sebagian (aplikasi 1 dan 2 dari 3). **Bukan otomatis Fase 26 dan bukan tag rilis tersendiri.** Milestone ini harus dilakukan bertahap ketika dependensi masing-masing aplikasi siap, lalu dinilai lagi sebelum menyebut ekosistem siap dipakai produksi.
 
 1. [x] **Sistem administrasi mahasiswa SSR:** login/logout, session dan CSRF, CRUD siswa, database SQL dengan query berparameter, validasi form, upload file, template auto-escaping, authorization serta tes browser/HTTP. Fokus dependensi Fase 10–13, 18, 23. *(`examples/administrasi_mahasiswa/`; tes HTTP otomatis `tests/administrasi_mahasiswa.sh` di Linux, macOS, dan Windows. Tampilan diperiksa manual di peramban, belum ada tes browser otomatis.)*
-2. [ ] **REST API server:** CRUD JSON, autentikasi, paging/filter, PostgreSQL/MySQL/SQLite sesuai skenario, logging terstruktur, validasi input, tes integrasi dan beban, graceful shutdown. Fokus dependensi Fase 10–11, 13, 20–22.
+2. [x] **REST API server:** CRUD JSON, autentikasi, paging/filter, PostgreSQL/MySQL/SQLite sesuai skenario, logging terstruktur, validasi input, tes integrasi dan beban, graceful shutdown. Fokus dependensi Fase 10–11, 13, 20–22. *(`examples/api_perpustakaan/`; `tests/api_perpustakaan.sh` di SQLite, `tests/api_perpustakaan_pg.sh` di PostgreSQL. MySQL tidak dicakup, berhenti anggun lewat rute admin karena SIGTERM belum ada, dan uji bebannya singkat.)*
 3. [ ] **Otomasi server:** copy/backup arsip, download HTTPS dengan verifikasi hash, SSH/SFTP dengan host-key verification, scheduler, enkripsi data, retry/error recovery dan observability. Fokus Fase 17–18, 21–23.
-4. [ ] Tulis `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md` dan matriks gap untuk setiap aplikasi: **tersedia**, **sebagian**, **belum**, **bug**, **tidak didukung**. Setiap gap harus mempunyai tes reproduksi dan owner/issue, bukan hanya uraian aspiratif. *(Sebagian: [rencana dan matriks](RENCANA_FITUR/validasi_aplikasi_nyata.md) aplikasi SSR sudah ada; matriks REST API dan otomasi server ditulis bersama aplikasinya.)*
+4. [ ] Tulis `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md` dan matriks gap untuk setiap aplikasi: **tersedia**, **sebagian**, **belum**, **bug**, **tidak didukung**. Setiap gap harus mempunyai tes reproduksi dan owner/issue, bukan hanya uraian aspiratif. *(Sebagian: [rencana dan matriks](RENCANA_FITUR/validasi_aplikasi_nyata.md) aplikasi SSR dan REST API sudah ada; matriks otomasi server ditulis bersama aplikasinya.)*
 5. [ ] Tetapkan acceptance tests: semua alur penting selesai tanpa runtime Python/PHP/Node.js, kecuali browser asset/tooling opsional yang terdokumentasi; tidak ada bypass keamanan; deployment dilakukan pada lingkungan terisolasi dengan rollback dan backup; seluruh contoh dan CI lulus.
 6. [ ] Ukur resource CPU/RAM, latensi dan failure rate, error message, pengalaman onboarding developer, dokumentasi, packaging, observability dan kompatibilitas lintas platform. Publikasikan batas hasil serta faktor eksternal.
 7. [ ] Gunakan hasil validasi untuk **memperbaiki atau menunda fitur**; jangan menambah fase sekadar meniru semua API bahasa lain. Bila API/semantik perlu breaking change, rencanakan deprecation/migration guide dan pertimbangkan `v2.0.0` sesuai kebijakan SemVer.
@@ -1235,7 +1235,7 @@ kalkulator-indonesiaku/
 | 23 | Byte/buffer, streaming, ZIP/TAR/gzip dan keamanan arsip | 🟨 sebagian — V1 gzip/zlib + TAR/TAR.GZ/ZIP dengan ekstraksi aman; tipe `bita`/stream belum |
 | 24 | Unicode, i18n, konfigurasi, YAML/TOML dan serialisasi | 🟨 sebagian — modul `konfigurasi` (.env/INI/TOML), `toml` (TOML 1.0, baca dan tulis) dan `unicode` (huruf besar/kecil/lipat Latin-Yunani-Sirilik) V1 selesai; **YAML belum ada**
 | 25 | CLI framework, HTTP test client, MQTT/RabbitMQ opsional | 🟨 sebagian — V1: `cli` (sub-perintah, bantuan, validasi, kode keluar, autocomplete Bash) dan `uji_http` (klien uji in-process + asersi, terpadu `indk uji`); broker MQTT/AMQP ditunda |
-| Lintas fase | Validasi 3 aplikasi nyata (SSR, REST API, otomasi server) | 🟨 sebagian — aplikasi SSR selesai; REST API dan otomasi server belum |
+| Lintas fase | Validasi 3 aplikasi nyata (SSR, REST API, otomasi server) | 🟨 sebagian — aplikasi SSR dan REST API selesai; otomasi server belum |
 
 ## Standar branch dan kontribusi
 
