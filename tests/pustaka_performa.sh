@@ -109,7 +109,17 @@ untuk i dalam rentang(0, n) { tambah(bagian, f"[t{i}]\nnama = \"kafé {i}\"\nang
 cetak(panjang(toml.bentuk(toml.urai(teks_gabung(bagian, "")))))
 EOF
 
+# yaml: teks polos, alir, kutip, dan blok, dengan karakter non-ASCII.
+cat > "$TMP/ukur_yaml.idk" <<'EOF'
+impor yaml
+variabel n = ke_bulat(ambil_lingkungan("N"))
+variabel bagian = daftar()
+untuk i dalam rentang(0, n) { tambah(bagian, f"t{i}:\n  nama: kafé {i}\n  angka: [1, 2.5, \"é\\n\"]\n  isi: |\n    baris é\n\n    dua\n") }
+cetak(panjang(yaml.ke_yaml(yaml.urai(teks_gabung(bagian, "")))))
+EOF
+
 periksa "toml urai+bentuk"  "$TMP/ukur_toml.idk"        2000
+periksa "yaml urai+ke_yaml" "$TMP/ukur_yaml.idk"        2000
 periksa "json_teks(daftar)" "$TMP/json_daftar.idk" 20000
 periksa "json_escape"       "$TMP/json_escape.idk" 20000
 periksa "bita.ke_teks"      "$TMP/bita_teks.idk"   40000

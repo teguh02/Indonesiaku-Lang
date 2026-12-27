@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# konfigurasi.muat() dari berkas YAML: pemetaan diratakan menjadi
+# "bagian.kunci", nilai sudah bertipe, dan lingkungan tetap menang.
+
+impor konfigurasi
+dari konfigurasi impor GalatKonfigurasi
+
+BERKAS = "_contoh_konfigurasi.yaml"
+
+tulis_semua(BERKAS, """
+judul: Toko
+negara: no            # teks, bukan logika
+server:
+  port: 8080
+  tls: false
+  batas:
+    detik: 2.5
+    asal: [a.id, b.id]
+catatan:
+pengguna:
+- nama: budi
+  sandi: s3cret
+""")
+
+konf = konfigurasi.muat(
+    berkas = BERKAS,
+    awalan_lingkungan = "APP_",
+    isi_lingkungan = {"APP_SERVER_PORT": "9000"},
+    skema = {"server.port": "bulat", "server.tls": "logika", "server.batas.detik": "desimal",
+             "server.batas.asal": "daftar"}
+)
+untuk k dalam konf {
+    cetak(k, "=", repr(konf.samarkan()[k]), "<-", konf.sumber(k))
+}
+cetak("asli:", konf["pengguna"][0]["sandi"])
+
+fungsi tolak(isi, berkas = BERKAS, skema = kosong) {
+    tulis_semua(berkas, isi)
+    coba {
+        cetak("diterima:", konfigurasi.muat(berkas = berkas, skema = skema))
+    } kecuali GalatKonfigurasi sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+tolak("a: 1\nsandi: s3cret: x\n")
+tolak("\"a.b\": 1\na:\n  b: 2\n")
+tolak("- a\n- b\n")
+tolak("kode:\n  200: ok\n")
+tolak("port: x\nbatas: .inf\n", skema = {"port": "bulat", "batas": "bulat"})
+hapus_berkas(BERKAS)
+
+# Berkas kosong berarti tanpa kunci; .yml sama dengan .yaml.
+tolak("# belum diisi\n", "_contoh_konfigurasi.yml")
+hapus_berkas("_contoh_konfigurasi.yml")

@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# YAML di luar subset aman ditolak dengan lokasi, bukan ditebak, dan nilai (yang
+# bisa jadi sandi) tidak pernah dikutip di pesan galat.
+
+impor yaml
+dari yaml impor GalatYAML
+
+fungsi tolak(isi) {
+    coba {
+        cetak("TIDAK DITOLAK:", repr(isi), "->", repr(yaml.urai(isi, "app.yaml")))
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+fungsi keamanan() {
+    # "Billion laughs" butuh anchor dan alias; keduanya ditolak di awal.
+    tolak("a: &a [x, x]\nb: [*a, *a]")
+    tolak("b: *a")
+    tolak("dasar: 1\n<<: {a: 1}")
+    tolak("!!python/object/apply:os.system [ls]")
+    tolak("a: !!str 1")
+    tolak("a: !kustom {b: 1}")
+    tolak("%YAML 1.1\n---\na: 1")
+    tolak("a: 1\n---\nb: 2")
+    tolak("a: 1\n...\nb: 2")
+    tolak("--- a\n--- b")
+}
+
+fungsi kunci_ganda() {
+    tolak("a: 1\nb: 2\na: 3")
+    tolak("{a: 1, \"a\": 2}")
+    tolak("1: a\n0x1: b")
+}
+
+fungsi kunci_ditolak() {
+    tolak("? a\n: b")
+    tolak("[a]: b")
+    tolak("{a: 1}: b")
+    tolak("{[a]: b}")
+    tolak("3.10: versi")
+    tolak("null: x")
+    tolak(": x")
+    tolak("\"a\n  b\": 1")
+    tolak("k" * 1025 + ": 1")
+}
+
+fungsi ambigu() {
+    tolak("telepon: 0812345678")
+    tolak("a: -007")
+    tolak("a: 9223372036854775808")
+    tolak("a: 0x8000000000000000")
+    tolak("a: 1e999")
+    tolak("[a: 1]")
+    tolak("{a}")
+    tolak("{a:1}")
+    tolak("a: @x")
+    tolak("a: `x`")
+    tolak("a: %x")
+    tolak("a: [x,#y\n]")
+}
+
+fungsi struktur() {
+    tolak("a: b: c")
+    tolak("a: - b")
+    tolak("--- a: 1")
+    tolak("a: 1\n b: 2")
+    tolak("a:\n    b: 1\n  c: 2")
+    tolak("- a\n  - b: 1")
+    tolak("- a\nb: 1")
+    tolak("a: 1\n- b")
+    tolak("a: 1\nSandiSalahTempel")
+    tolak("a:\n\tb: 1")
+    tolak("-\ta: 1")
+    tolak("a: 'x' y")
+    tolak("a: \"x\"#y")
+    tolak("a: x # y\n  z")
+}
+
+fungsi teks() {
+    tolak("sandi: \"rahasia123")
+    tolak("a: 'x\n\nb: 1")
+    tolak("a: \"x\ny\"")
+    tolak("a: \"\\q\"")
+    tolak("a: \"\\x4\"")
+    tolak("a: \"\\ud83d\"")
+    tolak("a: \"\\U00110000\"")
+    tolak("a: |x\n  b")
+    tolak("a: |0\n  b")
+    tolak("a: |\n    \n  b")
+    tolak("a: [|\n  b]")
+    tolak("a: x" + chr(1))
+    tolak("# " + chr(127))
+    tolak("a: x" + chr(65279))
+}
+
+fungsi alir() {
+    tolak("a: [1, 2")
+    tolak("a: [1, 2}")
+    tolak("a: [1,, 2]")
+    tolak("a: {b: 1")
+    tolak("a: [\"x\" \"y\"]")
+    tolak("a: [1] 2")
+    tolak("a: [- 1]")
+    tolak("a: [1, 2]\n]")
+}
+
+fungsi batas() {
+    tolak("[" * 5000)
+    tolak("- " * 5000)
+    coba {
+        yaml.urai("a: 12345", "besar.yaml", batas_ukuran = 7)
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan, "|", e.alasan, "|", e.sumber, e.baris)
+    }
+    coba {
+        yaml.baca("_tidak_ada.yaml")
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+keamanan()
+kunci_ganda()
+kunci_ditolak()
+ambigu()
+struktur()
+teks()
+alir()
+batas()

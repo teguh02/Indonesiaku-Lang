@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# yaml.ke_yaml(): urai(ke_yaml(x)) == x, dan teks yang mirip tipe lain dikutip.
+
+impor yaml
+dari yaml impor GalatYAML
+
+fungsi dokumen() {
+    variabel data = {
+        "nama": "Toko Kopi é",
+        "url": "https://toko.id/a?b=1",
+        "aktif": benar,
+        "diskon": kosong,
+        "harga": [7500, 1.5, 1e16, -2.0],
+        "db": {"host": "localhost", "opsi": {}, "cadangan": []},
+        "pengguna": [{"nama": "budi", "peran": ["admin", "kasir"]}, [1, [2]], []],
+        "catatan": "baris satu\n  menjorok\n\nakhir\n",
+        "tanpa_akhir": "a\nb",
+        200: "ok",
+        benar: "ya"
+    }
+    cetak(yaml.ke_yaml(data))
+    cetak("bolak-balik:", yaml.urai(yaml.ke_yaml(data)) == data)
+}
+
+# Setiap teks harus kembali persis sama, sebagai nilai, kunci, elemen, dan akar.
+fungsi teks_sulit() {
+    variabel semua = ["", " ", " a", "a ", "no", "Yes", "null", "~", "123", "1.5", "0x1F", "2026-12-27", "12:30",
+                      ".inf", "- a", "-a", "? a", "a: b", "a:", "a:b", "a #b", "a#b", "#a", "&a", "*a", "!a", "%a",
+                      "@a", "`a", "|", ">", "[a]", "{a}", "a, b", "'", "\"", "\\", "it's", "---", "...", "<<", "=",
+                      "a\n", "\na", "a\n\n", "a\n \nb", "a\n\tb", " a\nb", "a\r\nb", "\t", chr(0), chr(27), chr(127),
+                      chr(133), chr(160), chr(8232), chr(65279), chr(128512), "日本\n語\n", "a\n---\nb"]
+    variabel beda = [t untuk t dalam semua jika yaml.urai(yaml.ke_yaml(t)) != t atau yaml.urai(yaml.ke_yaml({"k": [t]})) != {"k": [t]}]
+    variabel peta = kamus()
+    untuk t dalam semua {
+        peta[t] = {"isi": t}
+    }
+    cetak("teks beda:", beda, "| sebagai kunci:", yaml.urai(yaml.ke_yaml(peta)) == peta)
+    untuk t dalam ["no", "123", "2026-12-27", "a: b", "a\n\n", chr(0) + chr(133), "日本", "a,b (c) = 100%"] {
+        cetak(yaml.ke_yaml(t)[:-1])
+    }
+}
+
+fungsi angka() {
+    variabel semua = [0, -1, 9223372036854775807, -9223372036854775807 - 1, 0.1, 1e16, 1.5e300, 1e-7, 100.0]
+    variabel kembali = yaml.urai(yaml.ke_yaml(semua))
+    cetak(kembali == semua, [kembali[i] adalah semua[i] untuk i dalam rentang(0, panjang(semua))])
+    cetak(yaml.ke_yaml([ke_desimal("inf"), ke_desimal("-inf"), ke_desimal("nan"), 1e16]))
+}
+
+fungsi tolak(nilai) {
+    coba {
+        cetak("TIDAK DITOLAK:", yaml.ke_yaml(nilai))
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+fungsi ditolak() {
+    tolak({"a": [1, himpunan([1])]})
+    tolak({"peta": {1.5: "x"}})
+    tolak({(1, 2): "x"})
+    tolak({"x": {kosong: 1}})
+    tolak([{"b": tolak}])
+    variabel lingkaran = [1]
+    tambah(lingkaran, lingkaran)
+    tolak(lingkaran)
+    variabel kunci_panjang = kamus()
+    kunci_panjang["k" * 1025] = 1
+    tolak(kunci_panjang)
+}
+
+dokumen()
+teks_sulit()
+angka()
+# Tupel menjadi daftar.
+cetak(yaml.urai(yaml.ke_yaml((1, (2, 3)))))
+ditolak()

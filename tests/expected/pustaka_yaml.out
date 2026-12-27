@@ -1,0 +1,30 @@
+nama = "Toko Kopi é 日本"
+alamat = "http://toko.id/a#b?x=1:2"
+db = {"host": "localhost", "port": 5432}
+menu = ["kopi", {"nama": "teh", "harga": 7500}, [1, 2]]
+kosong_eksplisit = kosong
+kosong_tersirat = kosong
+["yes", "no", "on", "off", "y", "N", benar, salah, kosong, kosong, "nULL"]
+["2026-12-27", "12:30:45", "1_000", "0b11", "1.2.3", "0x", "0o9", ".", "e3", "+"]
+[0, -7, 7, 31, 15, 9223372036854775807, -9223372036854775808]
+[1.0, 0.5, 5.0, -1000.0, 6.02e+23, 1e-07, 1.1]
+takhingga -takhingga benar
+{1: "bulat", benar: "logika", "1": "teks"}
+{"a": "it's # bukan komentar", "b": "tab\t é A 😀 😀 /"}
+{"a": "polos yang dilipat\ndua kali", "b": 1}
+"dilipat juga\ndi sini"
+"disambungtanpa spasi  satu"
+["-5a", "a:b", "a#b", "?x", ":x", "x - y"]
+"satu\n  dua\n\ntiga\n"
+{"a": "tanpa akhir", "b": "semua akhir\n\n", "c": 1}
+{"a": "dilipat jadi satu\nalinea\n  menjorok\ntetap\n"}
+{"a": " spasi awal\n", "b": " x\n y"}
+{"a": "# bukan komentar\n", "b": "", "c": "\n\n", "d": 1}
+{"a": 1, "b": ["x", "y"], "c": {}, "d": kosong, "e": []}
+{"a": [1, 2], "b": {"x": "teks polos dua baris"}}
+{"json": [benar, kosong, 1500.0, "\"\\"], "b": {}}
+{"a": "x\ny\n", "b": 1}
+kosong
+kosong
+"akar teks"
+["a", kosong, {"b": ["c"]}]

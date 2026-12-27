@@ -1,0 +1,5 @@
+aplikasi.yaml: akar dokumen harus pemetaan (kunci: nilai)
+[baris 325, kolom 86] dalam urai_yaml()
+    …n harus pemetaan (kunci: nilai)", sumber)
+                                             ^
+[baris 3, kolom 52] dalam skrip

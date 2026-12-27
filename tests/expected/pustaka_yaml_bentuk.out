@@ -1,0 +1,56 @@
+nama: Toko Kopi é
+url: https://toko.id/a?b=1
+aktif: true
+diskon: null
+harga:
+  - 7500
+  - 1.5
+  - 1.0e+16
+  - -2.0
+db:
+  host: localhost
+  opsi: {}
+  cadangan: []
+pengguna:
+  - nama: budi
+    peran:
+      - admin
+      - kasir
+  - - 1
+    - - 2
+  - []
+catatan: |
+  baris satu
+    menjorok
+
+  akhir
+tanpa_akhir: |-
+  a
+  b
+200: ok
+true: ya
+
+bolak-balik: benar
+teks beda: [] | sebagai kunci: benar
+"no"
+"123"
+"2026-12-27"
+"a: b"
+"a\n\n"
+"\0\u0085"
+日本
+a,b (c) = 100%
+benar [benar, benar, benar, benar, benar, benar, benar, benar, benar]
+- .inf
+- -.inf
+- .nan
+- 1.0e+16
+
+[1, [2, 3]]
+tidak bisa ditulis sebagai YAML: a[1]: tipe 'himpunan' tidak didukung
+tidak bisa ditulis sebagai YAML: peta: kunci harus teks, bilangan bulat, atau logika, bukan desimal
+tidak bisa ditulis sebagai YAML: kunci harus teks, bilangan bulat, atau logika, bukan tupel
+tidak bisa ditulis sebagai YAML: x: kunci harus teks, bilangan bulat, atau logika, bukan kosong
+tidak bisa ditulis sebagai YAML: [0].b: tipe 'fungsi' tidak didukung
+tidak bisa ditulis sebagai YAML: kedalaman melebihi batas 100 (atau data memuat dirinya sendiri)
+tidak bisa ditulis sebagai YAML: kunci melebihi 1024 karakter
