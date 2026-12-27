@@ -119,6 +119,25 @@ asinkron.jalankan(fungsi() {
     coba {
         asinkron.batas_waktu(0.02, fungsi() { soket_terima(server) })
     } kecuali GalatBatasWaktu { cetak("soket_terima dibatalkan") }
+    # Dua penerima pada satu server bergantian; tidak ada yang kelaparan.
+    asinkron.kelompok(fungsi(k) {
+        dapat = [0, 0]
+        fungsi penerima(n) {
+            kembalikan fungsi() {
+                untuk i dalam rentang(3) {
+                    soket_tutup(soket_terima(server))
+                    dapat[n] = dapat[n] + 1
+                }
+            }
+        }
+        k.mulai(penerima(0))
+        k.mulai(penerima(1))
+        untuk i dalam rentang(6) {
+            henti(0.02)
+            soket_tutup(soket_sambung("127.0.0.1", port))
+            jika i == 3 { henti(0.02); cetak("penerima", dapat) }
+        }
+    })
     # Soket yang ditutup tugas lain membangunkan penunggunya.
     asinkron.kelompok(fungsi(k) {
         s = soket_sambung("127.0.0.1", port)

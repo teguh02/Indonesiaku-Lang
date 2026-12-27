@@ -2221,7 +2221,7 @@ static int bacaSoket(ObjSocket* sock, char* buf, int n) {
     bool belumSiap;
     int hasil = terimaTanpaTunggu((indk_socket_t)sock->fd, buf, n, &belumSiap);
     if (hasil >= 0) {
-        vm.tugas->habis = false;   // ada kemajuan: batas waktu mulai lagi
+        tugasAdaKemajuan();
         return hasil;
     }
     if (!belumSiap) return SOKET_GAGAL;
@@ -2251,7 +2251,7 @@ static bool sambungTanpaTunggu(indk_socket_t* hasil) {
 #else
             int siap = poll(&p, 1, 0);
 #endif
-            if (siap == 0) {
+            if (siap <= 0) {   // negatif: poll gagal, belum tentu tersambung
                 menunggu = true;
             } else {
                 int galat = 0;
@@ -2884,7 +2884,7 @@ Value nativeFnSoketTulis(int argCount, Value* args) {
                                         length - (int)tugas->terkirim, &belumSiap);
             if (sent > 0) {
                 tugas->terkirim += (size_t)sent;
-                tugas->habis = false;   // ada kemajuan: batas waktu mulai lagi
+                tugasAdaKemajuan();
                 continue;
             }
             bool habis = false;

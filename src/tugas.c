@@ -124,6 +124,7 @@ static void tunda(ObjTugas* tugas, long long fd, short minat, double tenggat) {
 void tugasSelesaiOperasi(ObjTugas* tugas) {
     tugas->bangun = false;
     tugas->habis = false;
+    tugas->tenggatSoket = 0;
     tugas->buntu = false;
     tugas->parkir = false;
     tugas->terkirim = 0;
@@ -177,9 +178,21 @@ void tugasTidur(double detik) {
 }
 
 bool tugasTungguSoket(long long fd, short minat, double batas) {
-    if (vm.tugas->habis) return false;
-    tunda(vm.tugas, fd, minat, batas > 0 ? jamMonoton() + batas : INFINITY);
+    ObjTugas* tugas = vm.tugas;
+    if (tugas->habis) return false;
+    // Once per operation: a wake that finds nothing (another task took the
+    // connection) must not push the deadline further away.
+    if (tugas->tenggatSoket == 0) {
+        tugas->tenggatSoket = batas > 0 ? jamMonoton() + batas : INFINITY;
+        tugas->antreSoket = ++nomorGiliran;
+    }
+    tunda(tugas, fd, minat, tugas->tenggatSoket);
     return true;
+}
+
+void tugasAdaKemajuan(void) {
+    vm.tugas->habis = false;
+    vm.tugas->tenggatSoket = 0;
 }
 
 void tugasSoketDitutup(long long fd) {
@@ -312,6 +325,11 @@ static int menurutTenggat(const void* a, const void* b) {
     return menurutGiliran(a, b);
 }
 
+static int menurutAntreSoket(const void* a, const void* b) {
+    int64_t x = (*(ObjTugas* const*)a)->antreSoket, y = (*(ObjTugas* const*)b)->antreSoket;
+    return (x > y) - (x < y);
+}
+
 // Wait until `tenggat` (INFINITY = no limit) or until a socket is ready.
 static int tungguSoket(PollFd* fds, int jumlah, double tenggat) {
     int ms = POLL_MAKS_MS;
@@ -392,14 +410,18 @@ static bool putaran(Kerja* kerja) {
     qsort(kerja->siap, (size_t)nSiap, sizeof(ObjTugas*), menurutGiliran);
 
     if (nFd > 0 || nSiap == 0) {
+        int awalSoket = nSiap;
         int hasil = tungguSoket(kerja->fds, nFd, nSiap > 0 ? 0 : dekat);
         for (int i = 0; i < nFd; i++) {
             // A failed poll wakes everyone: each native retries its own
             // operation and reports what is wrong with its own socket.
             if (hasil >= 0 && kerja->fds[i].revents == 0) continue;
-            siapkan(kerja->pemilikFd[i]);
             kerja->siap[nSiap++] = kerja->pemilikFd[i];
         }
+        // Longest-waiting first, so two tasks on one listener take turns.
+        qsort(kerja->siap + awalSoket, (size_t)(nSiap - awalSoket), sizeof(ObjTugas*),
+              menurutAntreSoket);
+        for (int i = awalSoket; i < nSiap; i++) siapkan(kerja->siap[i]);
     }
 
     double kini = jamMonoton();

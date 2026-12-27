@@ -4753,7 +4753,7 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
                          vm.konteks.framesMax);
         return -1;
     }
-    if (vm.konteks.stackTop + gen->slotCount + 1 >= vm.konteks.stackLimit) {
+    if (vm.konteks.stackTop + gen->slotCount + UINT8_COUNT > vm.konteks.stackLimit) {
         nativeRaiseKelas(vm.galatRekursi, "Stack penuh saat melanjutkan generator.");
         return -1;
     }

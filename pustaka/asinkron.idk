@@ -159,7 +159,13 @@ kelas Kelompok {
     # Galat pertama membatalkan yang lain, termasuk badan kelompok.
     _catat(e) {
         jika diri._ada_galat {
-            tambah(diri.galat_lain, e)
+            # Kelompok yang dibatalkan dari luar, lalu pembersihan anaknya
+            # gagal: galat itu yang harus terlihat, bukan pembatalannya.
+            jika adalah_instansi(diri._galat, GalatDibatalkan) dan tidak adalah_instansi(e, GalatDibatalkan) {
+                diri._galat = e
+            } selain {
+                tambah(diri.galat_lain, e)
+            }
             kembalikan
         }
         diri._ada_galat = benar

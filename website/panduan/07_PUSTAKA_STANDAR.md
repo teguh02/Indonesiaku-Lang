@@ -5065,7 +5065,9 @@ Selain `jalankan()`, semuanya hanya berlaku di dalam `asinkron.jalankan()`.
 **Galat.** Galat pertama yang lolos dari sebuah tugas membatalkan tugas lain di
 kelompoknya. `kelompok()` menunggu semuanya bersih, lalu menaikkan galat itu.
 Menangkapnya di `t.tunggu()` tidak mencegah pembatalan: bila satu kegagalan
-boleh terjadi, tangkap **di dalam** tugasnya.
+boleh terjadi, tangkap **di dalam** tugasnya. Tugas yang dibatalkan bukan
+kegagalan: kelompoknya tetap sukses, termasuk bila tugas itu berhenti karena
+`tunggu()` pada tugas lain yang dibatalkan.
 
 ```indonesiaku
 impor asinkron

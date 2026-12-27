@@ -15,6 +15,7 @@ server menerima 1280000
 [kosong]
 == pembatalan
 soket_terima dibatalkan
+penerima [2, 2]
 soket_baca() pada soket yang sudah tertutup
 timer tetap jalan
 == sambungan ditolak

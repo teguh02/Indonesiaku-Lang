@@ -57,6 +57,8 @@ struct ObjTugas {
     // Cleared by tugasSelesaiOperasi() once that native really returns.
     bool bangun;               // timer expired or unparked
     bool habis;                // socket timeout expired
+    double tenggatSoket;       // when it expires, 0 = not waiting yet
+    int64_t antreSoket;        // when this operation started waiting, in turns
     bool buntu;
     char* buf;                 // malloc'd: bytes being sent or headers read
     size_t bufLen;
@@ -90,6 +92,8 @@ void tugasTidur(double detik);
 // The socket was not ready. Returns true when suspended, false when `batas`
 // seconds (0 = none) have already passed.
 bool tugasTungguSoket(long long fd, short minat, double batas);
+// Bytes moved: the socket timeout starts over, as SO_RCVTIMEO does per recv().
+void tugasAdaKemajuan(void);
 void tugasSelesaiOperasi(ObjTugas* tugas);
 // Wake whoever waits for a socket that is being closed: its number may be
 // reused for an unrelated connection before the next poll.

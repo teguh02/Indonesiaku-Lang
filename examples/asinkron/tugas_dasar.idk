@@ -281,6 +281,16 @@ fungsi tenggat() {
                 })
             })
         } kecuali GalatBatasWaktu { cetak("kelompok habis waktu") }
+        # Pembersihan yang gagal saat dibatalkan tidak tertutup pembatalannya.
+        coba {
+            asinkron.batas_waktu(0.01, fungsi() {
+                asinkron.kelompok(fungsi(k) {
+                    k.mulai(fungsi() {
+                        coba { henti(60) } akhirnya { naikkan GalatNilai("COMMIT gagal") }
+                    })
+                })
+            })
+        } kecuali Galat sebagai e { cetak(e.pesan) }
         # lindungi(): pembersihan ber-I/O tetap jalan saat dibatalkan.
         asinkron.kelompok(fungsi(k) {
             t = k.mulai(fungsi() {
