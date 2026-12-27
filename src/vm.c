@@ -20,6 +20,7 @@
 #include "memory.h"
 #include "vm.h"
 #include "native.h"
+#include "scanner.h"
 #include "arsip.h"
 #include "kompres.h"
 #include "pola.h"
@@ -29,6 +30,8 @@
 VM vm;
 
 static void closeUpvalues(Value* last);
+static void suspendFrameState(ObjGenerator* gen, CallFrame* frame);
+static InterpretResult runWithHandlers(void);
 static ObjInstance* newError(ObjClass* klass, const char* message);
 
 // Magic method names (K19), indexed by MagicKind. Interned into vm.magicNames
@@ -626,6 +629,34 @@ static bool awakutuPeriksa(CallFrame* frame) {
     return jalan;
 }
 
+// _jenis_nama(teks) -> "kata_kunci", "bawaan" (a builtin or built-in class),
+// "pengenal" (free to use as a name), or kosong when it is not an identifier.
+// Asks the real scanner and the real builtin table, so `indk buat` needs no
+// second list of reserved names. Lives here, not in native.c: scanner.h
+// clashes with windows.h (TokenType).
+static Value nativeJenisNama(int argCount, Value* args) {
+    if (argCount != 1 || !IS_STRING(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_jenis_nama() memerlukan 1 teks");
+        return KOSONG_VAL;
+    }
+    ObjString* teks = AS_STRING(args[0]);
+    char awal = teks->length > 0 ? teks->chars[0] : '\0';
+    bool huruf = (awal >= 'a' && awal <= 'z') || (awal >= 'A' && awal <= 'Z') || awal == '_';
+    if (!huruf) return KOSONG_VAL;
+
+    ScannerState sebelum = saveScanner();
+    initScanner(teks->chars);
+    Token token = scanToken();
+    restoreScanner(sebelum);
+
+    if (token.type == TOKEN_ERROR || token.type == TOKEN_FSTRING ||
+        token.length != teks->length) return KOSONG_VAL;
+    if (token.type != TOKEN_IDENTIFIER) return OBJ_VAL(copyString("kata_kunci", 10));
+    Value ada;
+    if (tableGet(&vm.globals, teks, &ada)) return OBJ_VAL(copyString("bawaan", 6));
+    return OBJ_VAL(copyString("pengenal", 8));
+}
+
 void initVM() {
     resetStack();
     vm.objects = NULL;
@@ -759,6 +790,7 @@ void initVM() {
     defineNative("kunci", nativeFnKunci);
 
     defineNative("jenis", nativeFnJenis);
+    defineNative("_jenis_nama", nativeJenisNama);
     defineNative("input", nativeFnInput);
     defineNative("henti", nativeFnHenti);
 
@@ -766,6 +798,11 @@ void initVM() {
     defineNative("ke_desimal", nativeFnKeDesimal);
     defineNative("ke_teks", nativeFnKeTeks);
     defineNative("teks_gabung", nativeFnTeksGabung);
+    defineNative("_teks_cari", nativeFnTeksCari);
+    defineNative("_teks_pisah", nativeFnTeksPisah);
+    defineNative("_teks_pangkas", nativeFnTeksPangkas);
+    defineNative("_teks_bita", nativeFnTeksBita);
+    defineNative("_dekode_persen", nativeFnDekodePersen);
     defineNative("format", nativeFnFormat);
     defineNative("acak_bulat", nativeFnAcakBulat);
 
@@ -1758,12 +1795,62 @@ static bool findInSearchPath(const char* rel, char* out, size_t outSize) {
 // nearest directory, from the importer upward, that holds indonesiaku.toml;
 // only ITS .indk_paket counts. Outside a project packages are never used, so
 // a stray /tmp/.indk_paket planted by another user is not picked up by a
-// script that merely runs under /tmp. Walking up with "../" instead of
-// realpath keeps it free of platform calls: past the filesystem root ".."
-// stays at the root, so the extra levels only repeat the last candidate.
+// script that merely runs under /tmp.
+//
+// The walk goes up by TEXT (parentDir), not by appending "../": the resulting
+// path is the module cache key, and `tests/../x.idk` next to `x.idk` would
+// load one file as two modules, with two copies of its classes and globals.
 #define PAKET_DIR ".indk_paket"
 #define PAKET_MANIFEST "indonesiaku.toml"
 #define PAKET_MAX_NAIK 32
+
+static bool isDirSep(char c) { return c == '/' || c == '\\'; }
+
+// `dir` + `rel` into `out`; true when that file exists. "" is the working
+// directory.
+static bool joinExisting(const char* dir, const char* rel, char* out, size_t outSize) {
+    size_t len = strlen(dir);
+    int n = len == 0 || isDirSep(dir[len - 1])
+                ? snprintf(out, outSize, "%s%s", dir, rel)
+                : snprintf(out, outSize, "%s%c%s", dir, INDK_DIR_SEP, rel);
+    return n > 0 && n < (int)outSize && fileExists(out);
+}
+
+// Replace `dir` with its parent, textually: "a/b" -> "a" -> "" -> ".." ->
+// "../..". False at a filesystem root ("/", "C:", "//server/share").
+static bool parentDir(char* dir, size_t size) {
+    size_t len = strlen(dir);
+    for (;;) {                                  // drop "/" and "/." endings
+        if (len > 1 && isDirSep(dir[len - 1])) len--;
+        else if (len > 2 && dir[len - 1] == '.' && isDirSep(dir[len - 2])) len -= 2;
+        else break;
+    }
+    dir[len] = '\0';
+    if (len == 0 || strcmp(dir, ".") == 0) {
+        snprintf(dir, size, "..");
+        return true;
+    }
+    size_t start = len;                         // start of the last component
+    while (start > 0 && !isDirSep(dir[start - 1])) start--;
+    if (strcmp(dir + start, "..") == 0) {
+        if (len + 4 > size) return false;
+        dir[len] = INDK_DIR_SEP;
+        memcpy(dir + len + 1, "..", 3);
+        return true;
+    }
+    if (start == len || dir[len - 1] == ':') return false;   // "/" or "C:"
+    if (start == 0) {
+        dir[0] = '\0';
+        return true;
+    }
+    if (start > 1 && isDirSep(dir[0]) && isDirSep(dir[1])) {
+        int components = 0;
+        for (size_t i = 2; i < start; i++) components += isDirSep(dir[i]);
+        if (components < 2) return false;       // "//server/share"
+    }
+    dir[start == 1 ? 1 : start - 1] = '\0';     // keep the "/" of "/a"
+    return true;
+}
 
 static bool findInPackages(const char* name, const char* rel, const char* importerDir,
                            char* out, size_t outSize) {
@@ -1811,30 +1898,20 @@ static bool findInPackages(const char* name, const char* rel, const char* import
         }
     }
 
-    char naik[3 * PAKET_MAX_NAIK + 1] = "";
+    char akar[512] = "";
+    if (adaImporter && snprintf(akar, sizeof akar, "%s", importerDir) >= (int)sizeof akar) return false;
     for (int level = 0; level <= PAKET_MAX_NAIK; level++) {
-        int n;
-        if (adaImporter) {
-            n = snprintf(out, outSize, "%s%c%s%s", importerDir, s, naik, PAKET_MANIFEST);
-        } else {
-            n = snprintf(out, outSize, "%s%s", naik, PAKET_MANIFEST);
+        if (joinExisting(akar, PAKET_MANIFEST, out, outSize)) {
+            // Project root found: its .indk_paket first, then the project's
+            // own modules, so tests/uji_x.idk can `impor x` (the entry file
+            // `indk paket` requires at the root). The root comes last: a
+            // project file never shadows an installed package or the stdlib.
+            char paket[sizeof inside + sizeof PAKET_DIR + 1];
+            snprintf(paket, sizeof paket, "%s%c%s", PAKET_DIR, s, inside);
+            return joinExisting(akar, paket, out, outSize) ||
+                   joinExisting(akar, rel, out, outSize);
         }
-        if (n > 0 && n < (int)outSize && fileExists(out)) {
-            // Project root found: its .indk_paket is the only candidate.
-            if (adaImporter) {
-                n = snprintf(out, outSize, "%s%c%s%s%c%s", importerDir, s, naik, PAKET_DIR, s, inside);
-            } else {
-                n = snprintf(out, outSize, "%s%s%c%s", naik, PAKET_DIR, s, inside);
-            }
-            return n > 0 && n < (int)outSize && fileExists(out);
-        }
-        if (level < PAKET_MAX_NAIK) {
-            size_t len = strlen(naik);
-            naik[len] = '.';
-            naik[len + 1] = '.';
-            naik[len + 2] = s;
-            naik[len + 3] = '\0';
-        }
+        if (!parentDir(akar, sizeof akar)) return false;
     }
     return false;
 }
@@ -1879,7 +1956,8 @@ static bool findInInterpreterRoots(const char* rel, char* out, size_t outSize) {
 // "pustaka/" relative to the working directory, then the standard library
 // next to the interpreter (findInInterpreterRoots). The first three are the
 // original order, so only imports that used to FAIL can resolve differently.
-// Installed packages (.indk_paket/, see findInPackages) are the last step.
+// The project itself is the last step (findInPackages): installed packages in
+// .indk_paket/, then modules at the project root.
 static bool resolveModulePath(const char* name, const char* importerDir,
                               char* out, size_t outSize) {
     char rel[512];
@@ -1911,6 +1989,22 @@ static bool resolveModulePath(const char* name, const char* importerDir,
 
 bool vmCariPustakaInterpreter(const char* rel, char* out, size_t outSize) {
     return findInInterpreterRoots(rel, out, outSize);
+}
+
+bool vmCariModul(const char* name, const char* importerDir, char* out, size_t outSize) {
+    return resolveModulePath(name, importerDir, out, outSize);
+}
+
+char* vmBacaSumber(const char* path) { return readModuleSource(path); }
+
+// `impor "pustaka/x.idk"` from outside the repo: when the path does not
+// exist as written, look for x.idk in INDK_PATH and next to the
+// interpreter, like a named import.
+bool vmCariBerkasImpor(const char* path, char* out, size_t outSize) {
+    if (fileExists(path)) return snprintf(out, outSize, "%s", path) < (int)outSize;
+    if (strncmp(path, "pustaka/", 8) != 0 && strncmp(path, "pustaka\\", 8) != 0) return false;
+    return findInSearchPath(path + 8, out, outSize) ||
+           findInInterpreterRoots(path + 8, out, outSize);
 }
 
 // Load `name` as a module and leave it on the stack. Cached by resolved path,
@@ -2017,18 +2111,10 @@ static bool importModule(ObjString* path, ObjModule* into) {
         return true;
     }
 
-    // `impor "pustaka/x.idk"` from outside the repo: when the path does not
-    // exist as written, look for x.idk in INDK_PATH and next to the
-    // interpreter, like a named import. The cache key stays the path as
-    // written.
+    // The cache key stays the path as written.
     const char* file = path->chars;
     char alternatif[600];
-    if (!fileExists(file) && (strncmp(file, "pustaka/", 8) == 0 || strncmp(file, "pustaka\\", 8) == 0)) {
-        if (findInSearchPath(file + 8, alternatif, sizeof alternatif) ||
-            findInInterpreterRoots(file + 8, alternatif, sizeof alternatif)) {
-            file = alternatif;
-        }
-    }
+    if (vmCariBerkasImpor(file, alternatif, sizeof alternatif)) file = alternatif;
 
     char* source = readModuleSource(file);
     if (source == NULL) {
@@ -2062,8 +2148,7 @@ static bool importModule(ObjString* path, ObjModule* into) {
 // Handlers registered *below* vm.exitFrame belong to a frame that is waiting
 // on a C stack frame (a native running a callback) and must not be unwound
 // to directly — the native converts the error and re-raises it instead.
-static bool throwValue(Value error) {
-    (void)error;
+static bool throwValue(void) {
     if (vm.tryCount == 0) return false;
     if (vm.tryHandlers[vm.tryCount - 1].frameCount <= vm.exitFrame) return false;
 
@@ -2090,7 +2175,7 @@ static int resolveNativeError() {
     Value error = vm.nativeErrorValue;
     vm.nativeErrorValue = KOSONG_VAL;
 
-    if (!throwValue(error)) {
+    if (!throwValue()) {
         if (vm.nativeCallDepth > 0) {
             // Inside a callback invoked from C: let the outer native see it.
             vm.nativeErrorValue = error;
@@ -4251,7 +4336,7 @@ static InterpretResult run() {
                 break;
             case OP_THROW: {
                 Value error = pop();
-                if (!throwValue(error)) {
+                if (!throwValue()) {
                     if (vm.nativeCallDepth > 0) {
                         // Inside a callback invoked from C: hand the value
                         // back to the native, which re-raises it.
@@ -4307,7 +4392,7 @@ static InterpretResult run() {
                 }
                 pop();                        // drop the message expression
                 Value raised = OBJ_VAL(error);
-                if (!throwValue(raised)) {
+                if (!throwValue()) {
                     if (vm.nativeCallDepth > 0) {
                         vm.nativeErrorValue = raised;
                         vm.nativeErrorPending = true;
@@ -4352,7 +4437,12 @@ static InterpretResult run() {
             case OP_IMPORT_MODULE: {
                 ObjString* name = READ_STRING();
                 Value module;
-                if (!loadModule(name, &module)) return INTERPRET_RUNTIME_ERROR;
+                if (!loadModule(name, &module)) {
+                    // The module's own body raised: that error is pending as
+                    // a native error, catchable here like any other.
+                    RESOLVE_MAGIC_ERROR();
+                    return INTERPRET_RUNTIME_ERROR;
+                }
                 push(module);
                 frame = &vm.frames[vm.frameCount - 1];
                 break;
@@ -4404,16 +4494,14 @@ static InterpretResult run() {
                     runtimeError("'hasilkan' dijalankan di luar generator.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                Value yielded = pop();
-                int live = (int)(vm.stackTop - frame->slots);
+                Value yielded = peek(0);  // rooted: saving handlers allocates
+                int live = (int)(vm.stackTop - frame->slots) - 1;
                 if (live > GEN_SLOTS_MAX) {
                     runtimeError("Generator memakai terlalu banyak slot (%d > %d) saat 'hasilkan'.",
                                  live, GEN_SLOTS_MAX);
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                // An upvalue closed over a slot we are about to copy away must
-                // be closed now, or it would point into reusable stack space.
-                closeUpvalues(frame->slots);
+                suspendFrameState(gen, frame);
                 for (int i = 0; i < live; i++) gen->slots[i] = frame->slots[i];
                 gen->slotCount = live;
                 gen->ip = frame->ip;
@@ -4464,6 +4552,105 @@ static InterpretResult run() {
 #undef RESOLVE_MAGIC_ERROR
 }
 
+// run() plus the second half of a caught runtimeError(): inside 'coba' it stops
+// run() with only a recorded message, so unwind to the handler, hand it the
+// error and keep running. EVERY entry into run() must go through here, or a
+// 'coba' in that code silently stops catching VM errors. Handlers at or below
+// vm.exitFrame belong to whoever called us through C; those errors stay
+// pending and abortNested() passes them on.
+static InterpretResult runWithHandlers(void) {
+    InterpretResult result = run();
+    while (result == INTERPRET_RUNTIME_ERROR && vm.runtimeErrorPending &&
+           throwValue()) {
+        vm.runtimeErrorPending = false;
+        vm.hadError = false;
+        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
+        vm.runtimeErrorClass = NULL;
+        push(OBJ_VAL(newError(klass, vm.runtimeErrorMessage)));
+        result = run();
+    }
+    return result;
+}
+
+// Code entered from C (callback or generator body) failed: turn a recorded
+// runtimeError() into a pending native error and drop every trace of the
+// aborted frames, so the C caller finds the stack exactly as it left it.
+static void abortNested(int frameBefore, Value* base) {
+    // Before stackTop drops: a closure that outlives the aborted frame must
+    // keep its variables, not point into stack space about to be reused.
+    closeUpvalues(base);
+    if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
+    while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
+        vm.tryCount--;
+    }
+    vm.stackTop = base;
+    if (vm.runtimeErrorPending) {
+        vm.runtimeErrorPending = false;
+        vm.hadError = false;
+        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
+        vm.runtimeErrorClass = NULL;
+        vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
+        vm.nativeErrorPending = true;
+    }
+}
+
+// Move the running frame's captured variables and 'coba' handlers into the
+// generator being suspended.
+static void suspendFrameState(ObjGenerator* gen, CallFrame* frame) {
+    // Count first: growing the array may collect garbage, which must still
+    // see the upvalues on vm.openUpvalues and the slots on the stack.
+    int first = vm.tryCount;
+    while (first > 0 && vm.tryHandlers[first - 1].frameCount >= vm.frameCount) first--;
+    int count = vm.tryCount - first;
+    if (count > gen->handlerCapacity) {
+        gen->handlers = GROW_ARRAY(GeneratorHandler, gen->handlers, gen->handlerCapacity, count);
+        gen->handlerCapacity = count;
+    }
+    for (int i = 0; i < count; i++) {
+        TryHandler* handler = &vm.tryHandlers[first + i];
+        gen->handlers[i].handlerIp = handler->handlerIp;
+        gen->handlers[i].stackOffset = (int)(handler->stackTop - frame->slots);
+    }
+    gen->handlerCount = count;
+    vm.tryCount = first;
+
+    gen->upvalues = NULL;
+    ObjUpvalue** tail = &gen->upvalues;
+    while (vm.openUpvalues != NULL && vm.openUpvalues->location >= frame->slots) {
+        ObjUpvalue* upvalue = vm.openUpvalues;
+        vm.openUpvalues = upvalue->next;
+        upvalue->slot = (int)(upvalue->location - frame->slots);
+        upvalue->closed = *upvalue->location;
+        upvalue->location = &upvalue->closed;
+        upvalue->next = NULL;
+        *tail = upvalue;
+        tail = &upvalue->next;
+    }
+}
+
+// Inverse of suspendFrameState(), once the slots are back on the stack. The
+// frame sits above every open upvalue, so the whole list goes in front.
+static void resumeFrameState(ObjGenerator* gen, CallFrame* frame) {
+    for (int i = 0; i < gen->handlerCount; i++) {
+        TryHandler* handler = &vm.tryHandlers[vm.tryCount++];
+        handler->handlerIp = gen->handlers[i].handlerIp;
+        handler->frameCount = vm.frameCount;
+        handler->stackTop = frame->slots + gen->handlers[i].stackOffset;
+    }
+    gen->handlerCount = 0;
+
+    ObjUpvalue** tail = &gen->upvalues;
+    while (*tail != NULL) {
+        ObjUpvalue* upvalue = *tail;
+        upvalue->location = frame->slots + upvalue->slot;
+        *upvalue->location = upvalue->closed;
+        tail = &upvalue->next;
+    }
+    *tail = vm.openUpvalues;
+    vm.openUpvalues = gen->upvalues;
+    gen->upvalues = NULL;
+}
+
 // Advance a generator by one step. Returns:
 //   1  with *result set to the yielded value
 //   0  the generator finished (exhausted); *result is kosong
@@ -4489,6 +4676,11 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
         return -1;
     }
 
+    if (vm.tryCount + gen->handlerCount > TRY_MAX) {
+        nativeRaiseKelas(vm.galatRekursi, "Terlalu banyak blok 'coba' bersarang.");
+        return -1;
+    }
+
     Value* base = vm.stackTop;
     for (int i = 0; i < gen->slotCount; i++) push(gen->slots[i]);
 
@@ -4496,6 +4688,7 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
     frame->closure = gen->closure;
     frame->ip = gen->state == GEN_BELUM_MULAI ? gen->closure->function->chunk.code : gen->ip;
     frame->slots = base;
+    resumeFrameState(gen, frame);
 
     int frameBefore = vm.frameCount - 1;
     int savedExit = vm.exitFrame;
@@ -4507,39 +4700,18 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
     // then converted to a catchable native error below.
     vm.nativeCallDepth++;
 
-    InterpretResult ir = run();
+    InterpretResult ir = runWithHandlers();
 
     vm.nativeCallDepth--;
     vm.exitFrame = savedExit;
     vm.currentGenerator = savedGen;
 
-    if (ir != INTERPRET_OK) {
+    if (ir != INTERPRET_OK || vm.nativeErrorPending) {
         // The body raised. The generator is dead; unwind whatever is left of
         // its frame so the caller's stack is exactly as it was.
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
         gen->state = GEN_SELESAI;
         gen->slotCount = 0;
-        if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
-        // Drop any try handlers the dead frame registered.
-        while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
-            vm.tryCount--;
-        }
-        vm.stackTop = base;
-        return -1;
-    }
-
-    if (vm.nativeErrorPending) {   // raised and already converted inside
-        gen->state = GEN_SELESAI;
-        gen->slotCount = 0;
-        if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
-        vm.stackTop = base;
+        abortNested(frameBefore, base);
         return -1;
     }
 
@@ -4581,17 +4753,7 @@ bool callFromNative(int argCount, Value* result) {
 
     if (!callValue(callee, argCount, NULL)) {
         vm.nativeCallDepth--;
-        // callValue already raised via runtimeError; it was only recorded
-        // (nativeCallDepth/tryCount), convert it to a native error below.
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
-        vm.stackTop = calleeSlot;
+        abortNested(frameBefore, calleeSlot);
         return false;
     }
 
@@ -4605,25 +4767,12 @@ bool callFromNative(int argCount, Value* result) {
 
     int savedExit = vm.exitFrame;
     vm.exitFrame = frameBefore;
-    InterpretResult r = run();
+    InterpretResult r = runWithHandlers();
     vm.nativeCallDepth--;
     vm.exitFrame = savedExit;
 
     if (r != INTERPRET_OK) {
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
-        // Drop any frames and handlers the aborted callback left behind.
-        vm.frameCount = frameBefore;
-        while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
-            vm.tryCount--;
-        }
-        vm.stackTop = calleeSlot;
+        abortNested(frameBefore, calleeSlot);
         return false;
     }
 
@@ -4746,21 +4895,5 @@ InterpretResult interpret(const char* source) {
     push(OBJ_VAL(closure));
     call(closure, 0, NULL);
 
-    InterpretResult result = run();
-    // A runtimeError() inside 'coba' stops run() with a pending error:
-    // unwind to the handler, hand it the message, and keep running.
-    while (result == INTERPRET_RUNTIME_ERROR && vm.runtimeErrorPending) {
-        vm.runtimeErrorPending = false;
-        vm.hadError = false;
-        if (!throwValue(KOSONG_VAL)) {  // unreachable: a handler existed
-            reportError(vm.runtimeErrorMessage);
-            break;
-        }
-        const char* message = vm.runtimeErrorMessage;
-        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-        vm.runtimeErrorClass = NULL;
-        push(OBJ_VAL(newError(klass, message)));
-        result = run();
-    }
-    return result;
+    return runWithHandlers();
 }

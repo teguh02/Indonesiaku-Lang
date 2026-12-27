@@ -1,0 +1,37 @@
+# Positif
+kelas Mati { init() { diri.x = 1 } }
+kelas IndukMati { sapa() { kembalikan 1 } }
+kelas AnakMati < IndukMati { sapa() { kembalikan 2 } }
+
+# Negatif: induk, mixin, galat, anotasi, metode ajaib, override, atribut kelas
+kelas Induk {
+    kerja(cara) { kembalikan 0 }
+}
+kelas Mixin { bantu() { kembalikan 1 } }
+kelas Anak < Induk, Mixin {
+    WARNA = Warna()
+    kerja(cara) { kembalikan super.kerja(cara) + 1 }
+    _teks_() { kembalikan "anak" }
+    _tambah_(lain) { kembalikan 5 }
+    tidak_dipanggil() { kembalikan 1 }
+    @properti
+    luas() { kembalikan 3 }
+}
+kelas Warna { }
+kelas GalatKhusus < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+kelas HanyaDitangkap < Galat { }
+kelas HanyaAnotasi { }
+
+fungsi terima(x: HanyaAnotasi) { kembalikan x }
+
+a = Anak()
+cetak(a, a + 1, a.kerja(1), a.luas, terima(2))
+coba {
+    naikkan GalatKhusus("x")
+} kecuali HanyaDitangkap sebagai e {
+    cetak("tidak")
+} kecuali GalatKhusus sebagai e {
+    cetak(e.pesan)
+}

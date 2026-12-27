@@ -177,6 +177,12 @@ InterpretResult interpret(const char* source);
 // to the interpreter, skipping the working directory and .indk_paket. Used
 // by CLI subcommands written in Indonesiaku so a project cannot replace them.
 bool vmCariPustakaInterpreter(const char* rel, char* out, size_t outSize);
+// Import resolution without running anything (`indk periksa --produksi`):
+// `impor nama` seen from importerDir, `impor "path"`, and the source text as
+// the loader reads it (free it; NULL when unreadable).
+bool vmCariModul(const char* name, const char* importerDir, char* out, size_t outSize);
+bool vmCariBerkasImpor(const char* path, char* out, size_t outSize);
+char* vmBacaSumber(const char* path);
 
 // Mendaftarkan builtin dari C. Dipakai initVM() sendiri dan API embedding
 // (src/indk_api.c); lihat src/indk.h.

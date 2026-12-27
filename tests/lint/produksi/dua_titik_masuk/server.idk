@@ -1,0 +1,2 @@
+impor umum
+cetak(umum.waktu_kini())

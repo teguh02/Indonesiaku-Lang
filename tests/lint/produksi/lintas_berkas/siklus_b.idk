@@ -1,0 +1,5 @@
+impor siklus_a
+fungsi lanjut_b(n) {
+    jika n == 0 { kembalikan siklus_a.selesai() }
+    kembalikan siklus_a.mulai(n - 1)
+}

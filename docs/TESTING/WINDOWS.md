@@ -107,12 +107,16 @@ Siapkan berkas pendukungnya lebih dulu (isi ada di kolom "Persiapan").
 | CLI-08 | `k.idk`: `keluar(3)` | `indk k.idk` | Tanpa keluaran, kode keluar 3 |
 | CLI-09 | berkas apa saja, mis. SIN-01 | `indk --dis SIN-01.idk` lalu `indk --dis` | Pertama: `== <skrip utama> ==` dan baris `OP_...`, kode 0. Kedua: `Penggunaan: indk --dis <skrip.idk>`, kode 64 |
 | CLI-10 | `lint.idk`: fungsi dengan `variabel sementara = a * b` yang tak dipakai | `indk periksa lint.idk` | `lint.idk:3  variabel lokal 'sementara' tidak pernah dipakai`, `1 temuan`, kode keluar 1 |
+| LNT-01 | `harga.idk`: `fungsi total(n) { kembalikan n * 1000 }` / `fungsi diskon(n) { kembalikan n * 900 }`; `toko.idk`: `impor json` / `impor harga` / baris kosong / `fungsi lama(n) { kembalikan harga.diskon(n) }` / baris kosong / `cetak(harga.total(3))` | `indk periksa --produksi toko.idk`, lalu `indk periksa toko.idk` | Pertama, stderr: `harga.idk:2  peringatan: fungsi 'diskon' hanya dipakai kode yang juga tidak terpakai; hapus, atau tandai '# periksa: abai'`, `toko.idk:1  peringatan: impor 'json' tidak pernah dipakai; hapus, atau beri alias berawalan '_'`, `toko.idk:4  peringatan: fungsi 'lama' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'`, `3 temuan`, kode keluar 1. Kedua: `0 temuan`, kode keluar 0 |
 | CLI-11 | berkas berisi `uji_tambah` (lulus) dan `uji_gagal` (`pastikan tambah(2, 2) == 5, "2 + 2 bukan 5"`) | `indk uji berkas.idk` | `GAGAL  uji_gagal: 2 + 2 bukan 5`, `LULUS  uji_tambah`, `1/2 uji lulus`, kode keluar 1 |
 | CLI-12 | `rp.idk`: `fungsi  f( a,b ){` / `kembalikan a+b` / `}` | `indk rapikan --periksa rp.idk`, `indk rapikan --tulis rp.idk`, lalu `--periksa` lagi | `rp.idk belum rapi` (kode 1); berkas menjadi `fungsi f(a, b) {` + `    kembalikan a + b` + `}`; pemeriksaan kedua kode 0 |
 | CLI-13 | butuh internet | `indk --periksa-pembaruan` | `Versi terpasang : <versi>`, `Versi terbaru   : v<versi>`; pada rilis terbaru: `Versi Anda sudah yang terbaru.` |
 | CLI-14 | `impor_lokasi.idk`: `impor pola`, `impor "pustaka/json.idk"`, `cetak(pola.cocok("a+", "aaa").grup(), json_teks([1]))` | `indk impor_lokasi.idk` dari folder tanpa `pustaka/` | `aaa [1]` |
 | CLI-15 | folder `kalkulator/` berisi `kalkulator.idk`: `fungsi tambah(a, b) {` / `    kembalikan a + b` / `}`; folder kosong `toko/` di sebelahnya | di `toko/`: `indk paket mulai`, `indk paket tambah kalkulator --path ../kalkulator`, lalu `main.idk` berisi `impor kalkulator` / `cetak(kalkulator.tambah(2, 3))` dijalankan dengan `indk main.idk` | `dibuat indonesiaku.toml untuk proyek 'toko'`; `  kalkulator  path ../kalkulator` + `1 paket terpasang di .indk_paket/`; lalu `5`; ketiganya kode keluar 0, dan `indonesiaku.lock` berisi `checksum = "sha256:..."` |
 | CLI-16 | proyek CLI-15 | `indk paket tambah json --path ../kalkulator` | stderr `galat: nama paket 'json' sudah dipakai modul pustaka standar`, kode keluar 1; `indonesiaku.toml` tidak berubah |
+| CLI-17 | folder kosong | `indk buat pustaka sapa`, lalu di `sapa/`: `indk examples/penggunaan.idk`, `indk uji tests/uji_sapa.idk`, `indk periksa sapa.idk` | `dibuat pustaka 'sapa' di ./sapa` dan tiga perintah lanjutan; `Halo, Budi!`; `3/3 uji lulus`; `0 temuan`; semuanya kode keluar 0 |
+| CLI-18 | folder CLI-17 | `indk buat pustaka sapa`, `indk buat pustaka jika`, `indk buat pustaka ../luar`, `indk buat` | stderr `galat: './sapa' sudah ada; tidak ada yang diubah`; `galat: nama 'jika' adalah kata kunci bahasa, jadi tidak bisa diimpor`; `galat: nama paket '../luar' harus diawali huruf kecil atau '_'`; `galat: sub-perintah wajib diberikan (pilih dari aplikasi, pustaka, plugin)`. Kode keluar 1, 1, 1, 2; tidak ada berkas baru |
+| CLI-19 | folder CLI-17 | `indk buat aplikasi toko`, lalu di `toko/`: `indk uji tests/uji_aplikasi.idk`; `indk utama.idk` dan dari terminal lain buka `http://127.0.0.1:8080/health` | `6/6 uji lulus`, kode keluar 0; server menjawab 200 |
 
 ## 4. Katalog kasus bahasa
 
@@ -1652,6 +1656,63 @@ dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
 Satu bit tag yang dibalik harus menghentikan program (gagal tertutup);
 nomor baris pada jejak menunjuk `pustaka/kripto.idk`.
 
+#### GALAT-06 — `coba` dan closure di dalam generator dan panggilan balik `peta`
+
+Berkas `GALAT-06.idk`:
+
+```indonesiaku
+# coba dan closure di dalam generator serta panggilan balik
+fungsi g_vm() {
+    coba { x = 1 // 0 } kecuali e { cetak("generator:", e) }
+    hasilkan 7
+}
+untuk x dalam g_vm() { cetak(x) }
+fungsi aman(n) {
+    coba { kembalikan 10 // n } kecuali e { kembalikan "galat" }
+}
+cetak(peta(aman, [2, 0, 5]))
+
+fungsi g_tunda() {
+    coba {
+        hasilkan 1
+        naikkan "dari badan"
+    } kecuali e { cetak("badan menangkap:", e) }
+    hasilkan 2
+}
+fungsi pakai() { untuk x dalam g_tunda() { naikkan "dari pemanggil" } }
+coba { pakai() } kecuali e { cetak("pemanggil menangkap:", e) }
+untuk x dalam g_tunda() { cetak(x) }
+
+fungsi g_closure() {
+    n = 0
+    fungsi naik() { nonlokal n  n += 1  kembalikan n }
+    hasilkan naik
+    hasilkan n
+}
+it = iter(g_closure())
+naik = lanjutkan(it)
+naik()
+naik()
+cetak(lanjutkan(it))
+```
+
+Jalankan `indk GALAT-06.idk`. **Kode keluar: `0`.** Sampai 1.8.0 program ini
+berhenti dengan kode 70 di pembagian pertama.
+
+stdout yang diharapkan:
+
+```text
+generator: Pembagian dengan nol.
+7
+[5, "galat", 2]
+pemanggil menangkap: dari pemanggil
+1
+badan menangkap: dari badan
+2
+2
+```
+
+
 ### ARS — Kompresi dan arsip (Fase 23)
 
 #### ARS-01 — `kompres`: gzip/zlib, NUL di tengah data, bom dekompresi dibatasi
@@ -2058,6 +2119,41 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+#### BRK-04 — `jaringan.unduh(lanjutkan=benar)`: argumen, dan gagal tersambung tidak meninggalkan berkas
+
+Berkas `BRK-04.idk`:
+
+```indonesiaku
+# lanjutkan=benar: header Range tidak boleh diatur sendiri, dan gagal
+# tersambung tidak meninggalkan berkas apa pun
+impor jaringan
+coba {
+    jaringan.unduh("http://127.0.0.1:1/a", "brk04.bin", lanjutkan=benar, kepala={"Range": "bytes=5-"})
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+coba {
+    jaringan.unduh("http://127.0.0.1:1/a", "brk04.bin", lanjutkan=benar)
+} kecuali GalatOS sebagai e {
+    cetak(e.pesan)
+}
+cetak([n untuk n dalam isi_direktori(".") jika "brk04" dalam n])
+```
+
+Jalankan `indk BRK-04.idk`. **Kode keluar: `0`.** Tidak butuh internet.
+
+stdout yang diharapkan:
+
+```text
+unduh(): header Range diatur sendiri oleh lanjutkan=benar
+soket_sambung(): tidak dapat tersambung ke 127.0.0.1:1
+[]
+```
+
+stderr kosong. Melanjutkan sungguhan (206, ETag berubah, `Content-Range`
+keliru, 416, putus dua kali, antarproses) diuji otomatis oleh
+`tests/unduh_server.sh`.
+
 #### SRL-01 — Modul `surel`: menyusun email dan amplop
 
 Berkas `SRL-01.idk`:
@@ -2438,6 +2534,55 @@ status selesai
 
 Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
 
+### WEB — Aplikasi web (validasi aplikasi nyata)
+
+#### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
+
+Berkas `WEB-01.idk`:
+
+```indonesiaku
+# Badan request biner dan non-ASCII sampai utuh; badan rusak dijawab 400
+impor web
+impor bita
+app = web.Aplikasi()
+app.rute("POST", "/unggah", fungsi(req) {
+    b = req["berkas"]["foto"]
+    cetak(req["form"]["ket"], b["nama_berkas"], bita.ke_heksa(bita.ke_bita(b["isi"])))
+    kembalikan web.tambah_header(web.teks(201, "ok"), "X-Uji", "ya")
+})
+app.rute("POST", "/form", fungsi(req) {
+    kembalikan web.teks(200, req["form"]["nama"])
+})
+fungsi kirim(jalan, tipe, badan, panjang_badan = kosong) {
+    n = panjang_byte(badan) jika panjang_badan adalah kosong selain panjang_badan
+    cetak(repr(app.tangani("POST " + jalan + " HTTP/1.1\r\nContent-Type: " + tipe
+        + "\r\nContent-Length: " + ke_teks(n) + "\r\n\r\n" + badan)))
+}
+bita.tulis_berkas("awal.png", [137, 80, 78, 71, 13, 10, 26, 10, 255, 0])
+png = baca_semua("awal.png")
+hapus_berkas("awal.png")
+mp = "multipart/form-data; boundary=B"
+awal = "--B\r\nContent-Disposition: form-data; name=\"ket\"\r\n\r\nKopi ☕\r\n--B\r\nContent-Disposition: form-data; name=\"foto\"; filename=\"a;b.png\"\r\n\r\n" + png
+kirim("/unggah", mp, awal + "\r\n--B--\r\n")
+kirim("/unggah", mp, awal)
+kirim("/form", "application/x-www-form-urlencoded", "nama=Jos%C3%A9+%E2%98%95")
+kirim("/form", "application/x-www-form-urlencoded", "nama=Jo", 99)
+```
+
+Jalankan `indk WEB-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+Kopi ☕ a;b.png 89504e470d0a1a0aff00
+"HTTP/1.1 201 Created\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 2\r\nConnection: close\r\nX-Uji: ya\r\n\r\nok"
+"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 19\r\nConnection: close\r\n\r\nmultipart tidak sah"
+"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 9\r\nConnection: close\r\n\r\nJosé ☕"
+"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 26\r\nConnection: close\r\n\r\nBadan permintaan terpotong"
+```
+
+Byte pertama PNG (`89`) sering hilang di versi lama, dan `é` pernah menjadi `Ã©`.
+
 #### FTP-01 — Modul `ftp`: bawaan aman dan validasi (tanpa server)
 
 Berkas `FTP-01.idk`:
@@ -2545,6 +2690,9 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-13 | `web_cors.sh` | `SEMUA LULUS` — CORS hanya untuk asal terdaftar, preflight 204, X-Forwarded-For hanya dari proxy tepercaya |
 | OTO-14 | `keamanan_app.sh` | Semua baris `ok` — `ID sesi diputar saat login`, `muatan XSS ter-escape`, `budi hapus catatan admin -> 403`, `sandi benar saat terkunci -> 429` |
 | OTO-15 | `test_paket.sh` (atau `tests\test_paket.ps1` di PowerShell) | `PAKET: semua lulus` — git lokal dengan tag, kunci menahan tag yang bergeser, pasang ulang byte-identik, pasang tanpa jaringan dari cache, checksum rusak ditolak, transitif, konflik, dan penolakan url/nama |
+| OTO-16 | `administrasi_mahasiswa.sh` | `administrasi_mahasiswa.sh: SEMUA LULUS` — aplikasi SSR lengkap: masuk, peran, CRUD, cari, unggah, serta uji negatif keamanannya |
+| OTO-17 | `web_statis_server.sh` | `Semua tes statis web lulus.` — berkas statis, traversal, dan tautan keluar akar |
+| OTO-19 | `test_buat.sh` (atau `tests\test_buat.ps1` di PowerShell) | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
 
 ## 6. Uji khusus Windows
 
@@ -2572,6 +2720,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-20 | Ikon pemasang dan pintasan | Lihat ikon berkas `Indonesiaku-Setup-<versi>.exe` di Explorer, ikon pojok kanan atas jendela wizard, ikon pintasan Start Menu, dan ikon entri "Indonesiaku" di Apps & features | Semuanya memakai logo `idk` persegi (latar gelap, teks `idk`, garis merah-putih). Bukan ikon kardus bawaan Inno Setup |
 | WIN-21 | Argumen ke berkas `.bat`/`.cmd` (T-W6) | Jalankan `tests\test_proses_batch.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `PROSES BATCH: semua lulus`; tidak ada berkas penanda `terbobol.txt` |
 | WIN-22 | Modul `berkas`: junction dan jalur non-ASCII (Fase 17) | Jalankan `tests\test_berkas_windows.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `berkas Windows: lulus`; isi target junction tidak terhapus |
+| WIN-26 | `jaringan.unduh` ke tujuan ber-backslash | Git Bash: `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo. Skenario "jalur OS" memakai tujuan seperti `C:\Users\…\w.bin` | `ok   jaringan.unduh() terhadap server lokal` |
 | WIN-23 | Modul `surel` terhadap server SMTP lokal (Fase 21) | Git Bash: `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 | WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
 | WIN-25 | Modul `ftp` terhadap server FTP/FTPS lokal (Fase 17) | Git Bash: `bash tests/ftp_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   ftp terhadap server FTP/FTPS lokal` |

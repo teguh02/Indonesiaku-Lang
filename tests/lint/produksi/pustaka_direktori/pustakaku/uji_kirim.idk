@@ -1,0 +1,5 @@
+impor kirim
+fungsi uji_kirim() { pastikan kirim.kirim("a", 1) != kosong }
+fungsi uji_kedua() { pastikan bantu() == 1 }
+fungsi bantu() { kembalikan 1 }
+fungsi bantu_mati() { kembalikan 2 }

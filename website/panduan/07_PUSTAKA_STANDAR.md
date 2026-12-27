@@ -1365,11 +1365,15 @@ app.rute("POST", "/simpan", fungsi(req) {
 
 app.rute("POST", "/unggah", fungsi(req) {
     variabel b = req["berkas"]["foto"]
-    kembalikan web.teks(200, b["nama_berkas"] + " " + ke_teks(panjang(b["isi"])))
+    kembalikan web.teks(200, b["nama_berkas"] + " " + ke_teks(panjang_byte(b["isi"])))
 })
 ```
 
-Tiap entri `req["berkas"]` adalah kamus berisi `nama_berkas` dan `isi`.
+Tiap entri `req["berkas"]` adalah kamus berisi `nama_berkas` dan `isi`. Isi
+berkas biner utuh byte demi byte; hitung ukurannya dengan `panjang_byte()`,
+karena `panjang()` menghitung karakter. `nama_berkas` ditulis klien: jangan
+pernah memakainya sebagai jalur, dan tentukan jenis berkas dari isinya.
+`examples/administrasi_mahasiswa/unggahan.idk` menunjukkan caranya.
 
 **Batas ukuran.** `web.Aplikasi(maks_badan)` membatasi badan request; bawaan
 **1 MB**. Badan yang melebihi batas dijawab **413** berdasarkan
@@ -1387,8 +1391,28 @@ soket_tulis(klien, app.tangani(mentah))
 ```
 
 **Yang ditolak terang-terangan:** `Transfer-Encoding: chunked` dijawab
-**411**, JSON rusak dan `Content-Length` tidak sah dijawab **400** (salah
-klien, bukan 500). Berkas unggahan ditahan di memori, bukan ditulis ke disk.
+**411**. JSON rusak, `Content-Length` tidak sah, badan yang lebih pendek dari
+`Content-Length`, dan multipart tanpa pemisah penutup dijawab **400** (salah
+klien, bukan 500). Kepala permintaan di atas 64 KB menutup koneksi. Berkas unggahan ditahan di memori, bukan ditulis ke disk.
+
+#### Header tambahan
+
+`web.tambah_header(res, nama, nilai)` menambahkan satu header ke respons yang
+sudah jadi dan mengembalikan respons baru, misalnya dari middleware:
+
+```indonesiaku
+impor web
+
+variabel app = web.Aplikasi()
+app.gunakan(fungsi(req, teruskan) {
+    kembalikan web.tambah_header(teruskan(req), "X-Frame-Options", "DENY")
+})
+app.rute("GET", "/", fungsi(req) { kembalikan web.teks(200, "hai") })
+cetak("X-Frame-Options: DENY" dalam app.tangani("GET / HTTP/1.1\r\n\r\n"))   # benar
+```
+
+Nama atau nilai yang memuat baris baru menaikkan `GalatWeb`, begitu juga tujuan
+`web.alihkan()`: tanpa itu, masukan pengguna dapat menyisipkan header sendiri.
 
 #### Kuki dan sesi
 
@@ -1741,6 +1765,23 @@ Empat hal yang mudah terlewat, dan karena itu ditulis eksplisit di sana:
 fixation, CSRF lintas situs, penghapusan milik pengguna lain, XSS tersimpan,
 SQL injection, enumerasi nama pengguna, dan kuncian brute force.
 
+#### Contoh lebih besar: `examples/administrasi_mahasiswa/`
+
+Administrasi mahasiswa dengan tiga peran, formulir tervalidasi, pencarian
+berhalaman, dan unggah dokumen. Tidak ada akun bawaan; buat dulu satu admin,
+sandinya dibaca dari masukan standar:
+
+```
+indk examples/administrasi_mahasiswa/utama.idk buat-pengguna budi admin
+indk examples/administrasi_mahasiswa/utama.idk jalankan 8095
+```
+
+Di belakang reverse proxy TLS, isi `ADMINISTRASI_HTTPS=1` (kuki `Secure`) dan
+`ADMINISTRASI_PROXY=127.0.0.1` (alamat proxy). Tanpa yang kedua, semua
+pengunjung tampak beralamat sama, jadi lima sandi salah dari satu orang
+mengunci akun itu untuk semua. Sesi disimpan di memori dan hilang saat server
+dimulai ulang.
+
 
 Digunakan oleh `examples/todo_server.idk` — REST API Todo-list berbasis HTTP
 di atas soket TCP.
@@ -1798,6 +1839,12 @@ sampai lima lompatan. `303` selalu dilanjutkan dengan `GET` tanpa badan;
 `307`/`308` mempertahankan metode dan badan. `301`/`302` juga mempertahankan
 metode — peramban mengubahnya menjadi `GET`, tetapi itu kekeliruan historis
 yang justru melahirkan `307`/`308`.
+
+Header `Authorization`, `Cookie`, dan `Proxy-Authorization` hanya ikut selama
+skema, host, dan port tujuannya sama; begitu berpindah, ketiganya dibuang untuk
+sisa rantai. Header rahasia dengan nama lain (mis. `X-Api-Key`) tetap ikut:
+pakai `maks_pengalihan=0` bila Anda mengirimnya. Penurunan dari `https` ke
+`http` selalu ditolak.
 
 `.url` pada hasil berisi URL **terakhir**, bukan yang diminta:
 
@@ -2306,7 +2353,7 @@ coba {
 
 | Nama | Deskripsi |
 |------|-----------|
-| `ke_bita(teks)` | Daftar byte UTF-8 dari teks |
+| `ke_bita(teks)` | Daftar byte dari teks apa adanya: UTF-8 untuk teks biasa, byte asli untuk isi biner (mis. berkas unggahan) |
 | `ke_teks(data)` | Teks dari daftar byte UTF-8; `GalatBita` bila urutannya tidak sah menurut RFC 3629, seperti `bytes.decode("utf-8")`: byte lanjutan menggantung atau salah, urutan terpotong, bentuk *overlong* (`C0 80`), surrogate `D800..DFFF`, atau kode di atas `U+10FFFF` |
 | `ke_heksa(data)` | Teks heksa huruf kecil (`bytes.hex()`) |
 | `dari_heksa(teks)` | Daftar byte dari teks heksa (panjang harus genap; `bytes.fromhex`) |
@@ -3063,8 +3110,8 @@ keduanya (fungsi menerima satu baris tanpa `"\n"`).
 Opsi milik perintah induk ditulis **sebelum** nama sub-perintah
 (`siswa -r tambah ...`, seperti `git -C dir status`). `-h`/`--versi` dilayani
 walau argumen wajib belum diisi. Galat lain dari penangan (bug) tidak
-ditelan. Belum tersedia: autocomplete zsh/fish/PowerShell, konfigurasi dari
-berkas/lingkungan, dan generator proyek `indk buat`.
+ditelan. Belum tersedia: autocomplete zsh/fish/PowerShell dan konfigurasi dari
+berkas/lingkungan.
 
 ### 2.29 `pustaka/uji_http.idk` — klien uji untuk aplikasi `web`
 
@@ -3451,7 +3498,9 @@ Jaminan:
   byte demi byte, apa adanya.
 - **TLS selalu diverifikasi** (sama seperti `http_ambil`), dan pengalihan
   diikuti dengan aturan yang sama: paling banyak `maks_pengalihan` lompatan
-  (bawaan 5, `0` = tidak diikuti), penurunan `https` → `http` ditolak,
+  (bawaan 5, `0` = tidak diikuti), `Authorization`/`Cookie`/
+  `Proxy-Authorization` tidak ikut ke host atau port lain, penurunan `https` →
+  `http` ditolak,
   putaran ditolak.
 - **Tujuan yang sudah ada** ditolak sebelum koneksi dibuka kecuali
   `timpa=benar`. Hanya `http://` dan `https://` yang diterima.
@@ -3468,13 +3517,48 @@ Jaminan:
 | `kemajuan` | `kosong` | `fungsi(diterima, total)`; `salah` = batal |
 | `maks_pengalihan` | `5` | Lompatan pengalihan maksimum |
 | `kepala` | `kosong` | Kamus header tambahan, mis. `{"Authorization": "Bearer ..."}` |
+| `lanjutkan` | `salah` | Simpan yang sudah diterima bila koneksi putus, teruskan pada panggilan berikut |
 
 Hasilnya kamus `{"jalur", "url" (URL terakhir setelah pengalihan), "ukuran",
-"sha256", "tipe" (Content-Type atau kosong)}`. `GalatUnduhan` adalah turunan
+"sha256", "tipe" (Content-Type atau kosong), "dilanjutkan_dari" (byte yang
+dipakai ulang, 0 = dari awal)}`. `GalatUnduhan` adalah turunan
 `GalatJaringan` → `GalatOS`, jadi penangan `GalatOS` yang sudah ada ikut
 menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 
-> **Belum tersedia:** melanjutkan unduhan (`Range`), batas waktu untuk
+**Melanjutkan unduhan yang putus** (sejak rilis sesudah 1.8.0). Panggil lagi
+dengan argumen yang sama; hanya byte yang belum ada yang diminta:
+
+```indonesiaku-takjalan
+impor jaringan
+dari jaringan impor GalatJaringan
+
+untuk percobaan dalam rentang(5) {
+    coba {
+        h = jaringan.unduh("https://contoh.invalid/data.tar", "data.tar",
+                           lanjutkan=benar, timpa=benar)
+        cetak("selesai, dilanjutkan dari bita", h["dilanjutkan_dari"])
+        hentikan
+    } kecuali Galat sebagai e {
+        cetak("putus:", e.pesan)
+        henti(2 ** percobaan)
+    }
+}
+```
+
+- Yang sudah diterima disimpan di `.data.tar.unduh-parsial` (dan
+  `.unduh-parsial.info`) di samping tujuan, bertahan walau program dihentikan
+  dengan Ctrl+C. Keduanya hilang begitu unduhan selesai; hapus sendiri bila
+  Anda tidak jadi melanjutkan.
+- Diteruskan **hanya** bila server memberi `ETag` kuat atau `Last-Modified`
+  yang lebih lama dari `Date`, lalu menjawab `206` dengan `Content-Range` dan
+  validator yang cocok. Berkas di server berubah, server tidak mendukung
+  `Range`, atau jawabannya janggal → diulang dari awal, bukan disambung.
+- `sha256`, `maks_ukuran`, dan `kemajuan` menghitung **seluruh** berkas. Bila
+  checksum salah, parsialnya dibuang supaya panggilan berikut mulai bersih.
+- Dua proses yang mengunduh ke tujuan yang sama: yang datang belakangan
+  mengambil alih, yang lama berhenti dengan `GalatUnduhan`.
+
+> **Belum tersedia:** batas waktu untuk
 > *membuka* koneksi dan batas waktu total (yang ada adalah batas per operasi
 > baca/tulis), serta HTTP/1.1 *chunked* (permintaan dikirim sebagai HTTP/1.0,
 > jadi server tidak boleh memakainya). SSH dan SFTP direncanakan

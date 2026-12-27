@@ -39,6 +39,9 @@ coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a", "a", maks_ukuran
 coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a", "a", maks_pengalihan=-1) })
 cetak("kemajuan bukan fungsi:")
 coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a", "a", kemajuan=5) })
+cetak("lanjutkan:")
+coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a", "a", lanjutkan=1) })
+coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a", "a", lanjutkan=benar, kepala={"range": "bytes=5-"}) })
 cetak("header menyusup:")
 coba_unduh(fungsi() { jaringan.unduh("http://contoh.invalid/a\r\nX: 1", "a") })
 
