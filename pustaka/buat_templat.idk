@@ -1,0 +1,773 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/buat_templat.idk - isi berkas yang ditulis `indk buat`.
+#
+# Hanya teks: pemeriksaan nama, penulisan, dan CLI ada di pustaka/buat.idk.
+# Hasilnya milik pengguna, jadi templat di bawah sengaja TIDAK memuat
+# pemberitahuan hak cipta Indonesiaku.
+#
+# Penanda yang diganti saat ditulis: @NAMA@, @VERSI_INDK@, @TAHUN@,
+# @META@ (baris penulis/lisensi di manifest), @LISENSI@ (bagian README), dan
+# @PENULIS@. Bukan {{...}} karena bentuk itu dipakai GitHub Actions.
+#
+# Setiap .idk di sini harus lolos `indk rapikan --periksa` dan
+# `indk periksa`; tests/buat_cli.idk menjalankan semuanya.
+
+# ------------------------------------------------------------ dipakai bersama
+
+variabel _MANIFEST = """# Manifest proyek, dibaca oleh `indk paket`.
+[paket]
+nama = "@NAMA@"
+versi = "0.1.0"
+@META@interpreter_minimum = "@VERSI_INDK@"
+
+[dependensi]
+# Tambahkan lewat `indk paket tambah <nama> --git <url> --tag <tag>`.
+"""
+
+variabel _GITATTRIBUTES = """# Akhir baris LF di semua OS: checksum `indk paket` dan keluaran harapan
+# di tests/ tidak bergantung pada komputer yang mengambil proyek ini.
+* text=auto eol=lf
+"""
+
+variabel _GITIGNORE_PAKET = """.indk_paket/
+"""
+
+variabel _LICENSE_MIT = """MIT License
+
+Copyright (c) @TAHUN@ @PENULIS@
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+variabel _CI = """name: Uji
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Versi interpreter yang dipakai CI; samakan dengan interpreter_minimum.
+  INDK_VERSI: "@VERSI_INDK@"
+
+jobs:
+  uji:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arsip: indk-linux.tar.gz
+          - os: macos-latest
+            arsip: indk-macos.tar.gz
+          - os: windows-latest
+            arsip: indk-windows.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang Indonesiaku
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARSIP: ${{ matrix.arsip }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/indk"
+          cd "$RUNNER_TEMP/indk"
+          gh release download "v$INDK_VERSI" --repo teguh02/Indonesiaku-Lang --pattern "$ARSIP"
+          case "$ARSIP" in
+            *.zip) unzip -q "$ARSIP" ;;
+            *) tar -xzf "$ARSIP" ;;
+          esac
+          echo "$RUNNER_TEMP/indk/${ARSIP%%.*}" >> "$GITHUB_PATH"
+
+      - name: Pasang dependensi
+        run: indk paket pasang
+
+      - name: Periksa kode
+        run: |
+          git ls-files '*.idk' | while read -r berkas; do
+            indk periksa "$berkas"
+            indk rapikan --periksa "$berkas"
+          done
+
+      - name: Uji
+        run: |
+          for berkas in tests/uji_*.idk; do
+            indk uji "$berkas"
+          done
+"""
+
+# ------------------------------------------------------------------- aplikasi
+
+variabel _APL_UTAMA = """# Titik masuk @NAMA@. Jalankan dari direktori ini:
+#
+#     indk utama.idk
+
+impor modul.basis_data
+impor modul.pengaturan
+impor modul.rute
+
+variabel atur = pengaturan.muat()
+variabel kon = basis_data.buka(atur["APP_BASIS_DATA"])
+variabel app = rute.buat(kon)
+
+cetak("@NAMA@ berjalan di http://127.0.0.1:" + ke_teks(atur["APP_PORT"]) + "/catatan")
+app.jalankan(atur["APP_PORT"], alamat = atur["APP_ALAMAT"])
+"""
+
+variabel _APL_PENGATURAN = """# Konfigurasi aplikasi. Urutan prioritas: bawaan di SKEMA, lalu berkas .env,
+# lalu variabel lingkungan. Nilai yang salah tipe ditolak saat mulai.
+
+impor konfigurasi
+
+variabel SKEMA = {
+    "APP_ALAMAT": {"tipe": "teks", "bawaan": "127.0.0.1", "pilihan": ["127.0.0.1", "0.0.0.0"]},
+    "APP_PORT": {"tipe": "bulat", "bawaan": 8080},
+    "APP_BASIS_DATA": {"tipe": "teks", "bawaan": "@NAMA@.db"}
+}
+
+# muat(berkas, isi_lingkungan) -> Konfigurasi. `isi_lingkungan` menggantikan
+# lingkungan OS, dipakai oleh tes.
+fungsi muat(berkas = ".env", isi_lingkungan = kosong) {
+    kembalikan konfigurasi.muat(skema = SKEMA, berkas = berkas, berkas_opsional = benar,
+        awalan_lingkungan = "", isi_lingkungan = isi_lingkungan)
+}
+"""
+
+variabel _APL_BASIS_DATA = """# Sambungan basis data dan skemanya.
+
+impor db
+impor migrasi
+
+fungsi _001_naik(kon) {
+    kon.eksekusi("CREATE TABLE catatan (id INTEGER PRIMARY KEY AUTOINCREMENT, isi TEXT NOT NULL)")
+}
+
+fungsi _001_turun(kon) {
+    kon.eksekusi("DROP TABLE catatan")
+}
+
+# Untuk mengubah skema, tambahkan langkah BARU di akhir. Langkah yang sudah
+# pernah dijalankan tidak dijalankan ulang, jadi jangan menyuntingnya.
+variabel LANGKAH = [
+    migrasi.langkah("001", "buat tabel catatan", _001_naik, _001_turun)
+]
+
+# buka(berkas) -> koneksi dengan skema terbaru. ":memory:" untuk tes.
+fungsi buka(berkas) {
+    variabel kon = db.sambung({"jenis": "sqlite", "berkas": berkas})
+    migrasi.naikkan_semua(kon, LANGKAH)
+    kembalikan kon
+}
+"""
+
+variabel _APL_CATATAN = """# Data catatan: validasi dan query. Modul ini tidak mengenal HTTP.
+
+variabel PANJANG_MAKS = 500
+
+kelas GalatCatatan < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+fungsi ambil_semua(kon) {
+    kembalikan kon.ambil_semua("SELECT id, isi FROM catatan ORDER BY id")
+}
+
+# ambil_satu(kon, id) -> kamus, atau kosong bila tidak ada.
+fungsi ambil_satu(kon, id) {
+    kembalikan kon.ambil_satu("SELECT id, isi FROM catatan WHERE id = ?", [id])
+}
+
+# buat(kon, data) -> catatan baru. `data` adalah badan JSON dari klien.
+fungsi buat(kon, data) {
+    jika jenis(data) != "kamus" atau jenis(ambil(data, "isi", kosong)) != "teks" {
+        naikkan GalatCatatan("butuh isi (teks)")
+    }
+    variabel isi = data["isi"]
+    jika isi == "" atau panjang(isi) > PANJANG_MAKS {
+        naikkan GalatCatatan("isi harus 1 sampai " + ke_teks(PANJANG_MAKS) + " karakter")
+    }
+    # Nilai dikirim sebagai parameter, tidak pernah dirangkai ke teks SQL.
+    kon.eksekusi("INSERT INTO catatan (isi) VALUES (?)", [isi])
+    kembalikan {"id": kon.id_terakhir(), "isi": isi}
+}
+
+# hapus_satu(kon, id) -> benar bila catatannya ada.
+fungsi hapus_satu(kon, id) {
+    kembalikan kon.eksekusi("DELETE FROM catatan WHERE id = ?", [id]) > 0
+}
+"""
+
+variabel _APL_RUTE = """# Rute HTTP: menerjemahkan permintaan ke modul data, dan hasilnya ke JSON.
+
+impor catatan
+impor json
+impor web
+dari catatan impor GalatCatatan
+
+fungsi _json(kode, nilai) {
+    kembalikan web.json(kode, json.json_teks(nilai))
+}
+
+fungsi _tidak_ada() {
+    kembalikan _json(404, {"galat": "catatan tidak ditemukan"})
+}
+
+# buat(kon) -> web.Aplikasi. Tidak membuka port, jadi tes bisa memakainya
+# langsung lewat uji_http.
+fungsi buat(kon) {
+    variabel app = web.Aplikasi()
+
+    # GET /health dan GET /ready untuk pemantau dan load balancer.
+    app.pantau(metrik = kosong, periksa_siap = fungsi() {
+            kembalikan kon.ambil_satu("SELECT 1 AS siap")["siap"] == 1
+        })
+
+    app.rute("GET", "/catatan", fungsi(req) {
+            kembalikan _json(200, catatan.ambil_semua(kon))
+        })
+
+    app.rute("POST", "/catatan", fungsi(req) {
+            coba {
+                kembalikan _json(201, catatan.buat(kon, req["json"]))
+            } kecuali GalatCatatan sebagai e {
+                kembalikan _json(400, {"galat": e.pesan})
+            }
+        })
+
+    app.rute("GET", "/catatan/:id", fungsi(req) {
+            variabel ditemukan = catatan.ambil_satu(kon, req["params"]["id"])
+            jika ditemukan == kosong {
+                kembalikan _tidak_ada()
+            }
+            kembalikan _json(200, ditemukan)
+        })
+
+    app.rute("DELETE", "/catatan/:id", fungsi(req) {
+            jika catatan.hapus_satu(kon, req["params"]["id"]) {
+                kembalikan _json(200, {"dihapus": benar})
+            }
+            kembalikan _tidak_ada()
+        })
+
+    kembalikan app
+}
+"""
+
+variabel _APL_UJI = """# Uji @NAMA@. Jalankan dari akar proyek:
+#
+#     indk uji tests/uji_aplikasi.idk
+#
+# Tidak ada port yang dibuka, dan setiap uji memakai SQLite di memori
+# miliknya sendiri.
+
+impor modul.basis_data
+impor modul.pengaturan
+impor modul.rute
+impor uji_http
+dari konfigurasi impor GalatKonfigurasi
+
+fungsi _klien() {
+    kembalikan uji_http.klien(rute.buat(basis_data.buka(":memory:")))
+}
+
+fungsi uji_kesehatan() {
+    _klien().ambil("/health").pastikan_status(200)
+    _klien().ambil("/ready").pastikan_status(200)
+}
+
+fungsi uji_buat_ambil_hapus() {
+    variabel klien = _klien()
+    klien.ambil("/catatan").pastikan_status(200).pastikan_json([])
+    klien.kirim("/catatan", json = {"isi": "beli kopi"}).pastikan_status(201)
+    klien.ambil("/catatan/1").pastikan_status(200).pastikan_json({"id": 1, "isi": "beli kopi"})
+    klien.hapus("/catatan/1").pastikan_status(200)
+    klien.ambil("/catatan/1").pastikan_status(404)
+}
+
+fungsi uji_isi_tidak_sah_ditolak() {
+    variabel klien = _klien()
+    klien.kirim("/catatan", json = {"isi": ""}).pastikan_status(400)
+    klien.kirim("/catatan", json = {"judul": "x"}).pastikan_status(400)
+    klien.kirim("/catatan", json = [1, 2]).pastikan_status(400)
+    klien.ambil("/catatan").pastikan_json([])
+}
+
+fungsi uji_id_tidak_ada() {
+    _klien().ambil("/catatan/99").pastikan_status(404)
+    _klien().hapus("/catatan/99").pastikan_status(404)
+}
+
+fungsi uji_pengaturan_dari_lingkungan() {
+    pastikan pengaturan.muat(kosong, {"APP_PORT": "9000"})["APP_PORT"] == 9000
+    pastikan pengaturan.muat(kosong, {"APP_LAIN": "x"})["APP_PORT"] == 8080
+}
+
+fungsi uji_port_bukan_angka_ditolak() {
+    coba {
+        pengaturan.muat(kosong, {"APP_PORT": "abc"})
+    } kecuali GalatKonfigurasi sebagai e {
+        pastikan "APP_PORT" dalam e.pesan
+        kembalikan
+    }
+    pastikan salah, "APP_PORT=abc seharusnya ditolak"
+}
+"""
+
+variabel _APL_ENV = """# Salin menjadi .env lalu sesuaikan. .env tidak ikut masuk git.
+# Variabel lingkungan bernama sama menimpa isi berkas ini.
+
+# 127.0.0.1 = hanya komputer ini; 0.0.0.0 = semua antarmuka jaringan.
+APP_ALAMAT=127.0.0.1
+APP_PORT=8080
+APP_BASIS_DATA=@NAMA@.db
+"""
+
+variabel _APL_GITIGNORE = """.indk_paket/
+.env
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+"""
+
+variabel _APL_README = """# @NAMA@
+
+Aplikasi REST dengan Indonesiaku dan SQLite. Butuh Indonesiaku @VERSI_INDK@ atau
+lebih baru.
+
+## Menjalankan
+
+```bash
+indk utama.idk
+```
+
+Dari terminal lain:
+
+```bash
+curl http://127.0.0.1:8080/catatan
+curl -X POST -H "Content-Type: application/json" -d '{"isi": "beli kopi"}' http://127.0.0.1:8080/catatan
+```
+
+| Metode | Jalur | Hasil |
+|---|---|---|
+| GET | `/catatan` | semua catatan |
+| POST | `/catatan` | buat dari `{"isi": "..."}`; 400 bila tidak sah |
+| GET | `/catatan/:id` | satu catatan, atau 404 |
+| DELETE | `/catatan/:id` | hapus, atau 404 |
+| GET | `/health`, `/ready` | proses hidup; basis data siap |
+
+## Konfigurasi
+
+Salin `.env.contoh` menjadi `.env`, atau atur variabel lingkungan bernama sama.
+
+| Nama | Bawaan | Arti |
+|---|---|---|
+| `APP_ALAMAT` | `127.0.0.1` | alamat dengar (`0.0.0.0` untuk semua antarmuka) |
+| `APP_PORT` | `8080` | port |
+| `APP_BASIS_DATA` | `@NAMA@.db` | berkas SQLite, relatif terhadap direktori kerja |
+
+## Struktur
+
+| Berkas | Isi |
+|---|---|
+| `utama.idk` | titik masuk |
+| `modul/pengaturan.idk` | skema konfigurasi |
+| `modul/basis_data.idk` | koneksi dan migrasi skema |
+| `modul/catatan.idk` | validasi dan query |
+| `modul/rute.idk` | rute HTTP |
+| `tests/` | uji, tanpa membuka port |
+
+## Menguji
+
+```bash
+indk uji tests/uji_aplikasi.idk
+indk periksa modul/rute.idk
+```
+
+Aplikasi ini belum punya autentikasi. Sebelum dipublikasikan, tambahkan
+autentikasi dan taruh di belakang reverse proxy dengan TLS.
+@LISENSI@"""
+
+# ------------------------------------------------------- pustaka dan plugin
+
+variabel _CHANGELOG = """# Changelog
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan
+versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
+
+## [Belum dirilis]
+
+### Ditambahkan
+
+- Versi awal.
+"""
+
+variabel _CONTRIBUTING = """# Berkontribusi ke @NAMA@
+
+1. Buat branch dari cabang utama, satu perubahan per pull request.
+2. Tulis uji untuk perilaku baru di `tests/uji_@NAMA@.idk`.
+3. Pastikan semuanya lulus dari akar proyek:
+
+   ```bash
+   indk uji tests/uji_@NAMA@.idk
+   indk periksa @NAMA@.idk
+   indk rapikan --periksa @NAMA@.idk
+   ```
+
+4. Catat perubahan yang terlihat pengguna di `CHANGELOG.md`, dan perbarui
+   referensi API di `README.md`.
+
+## Merilis
+
+Naikkan `versi` di `indonesiaku.toml`, pindahkan isi "Belum dirilis" di
+`CHANGELOG.md` ke versi itu, lalu buat tag git `v<versi>`. Pemakai memasang
+paket ini berdasarkan tag tersebut.
+"""
+
+variabel _README_PASANG = """## Memasang
+
+Dari repositori git:
+
+```bash
+indk paket tambah @NAMA@ --git <url-repositori> --tag v0.1.0
+```
+
+Atau dari direktori lokal:
+
+```bash
+indk paket tambah @NAMA@ --path ../@NAMA@
+```
+"""
+
+variabel _README_UJI = """## Menguji
+
+```bash
+indk uji tests/uji_@NAMA@.idk
+```
+
+Lihat [CONTRIBUTING.md](CONTRIBUTING.md) untuk cara berkontribusi.
+@LISENSI@"""
+
+variabel _PUS_MASUK = """# @NAMA@ - tuliskan kegunaan pustaka ini dalam satu baris.
+#
+#     impor @NAMA@
+#     cetak(@NAMA@.salam("Budi"))      # Halo, Budi!
+#
+# Berkas ini yang dimuat oleh `impor @NAMA@`. Nama berawalan "_" adalah detail
+# internal, bukan bagian dari API.
+
+# Kelas galat sendiri, supaya pemakai bisa menangkapnya secara khusus.
+kelas GalatMasukan < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# salam(nama, sapaan) -> teks sapaan.
+fungsi salam(nama, sapaan = "Halo") {
+    jika jenis(nama) != "teks" atau nama == "" {
+        naikkan GalatMasukan("nama harus teks yang tidak kosong")
+    }
+    kembalikan sapaan + ", " + nama + "!"
+}
+"""
+
+variabel _PUS_CONTOH = """# Contoh pemakaian @NAMA@. Jalankan: indk examples/penggunaan.idk
+
+impor @NAMA@
+dari @NAMA@ impor GalatMasukan
+
+cetak(@NAMA@.salam("Budi"))
+cetak(@NAMA@.salam("Siti", sapaan = "Selamat pagi"))
+
+coba {
+    @NAMA@.salam("")
+} kecuali GalatMasukan sebagai e {
+    cetak("ditolak:", e.pesan)
+}
+"""
+
+variabel _PUS_HARAPAN = """Halo, Budi!
+Selamat pagi, Siti!
+ditolak: nama harus teks yang tidak kosong
+"""
+
+variabel _PUS_UJI = """# Uji @NAMA@. Jalankan dari akar proyek:
+#
+#     indk uji tests/uji_@NAMA@.idk
+#
+# Setiap fungsi berawalan `uji_` dijalankan; `pastikan` yang gagal membuat uji
+# itu GAGAL.
+
+impor proses
+impor @NAMA@
+dari @NAMA@ impor GalatMasukan
+
+fungsi uji_salam() {
+    pastikan @NAMA@.salam("Budi") == "Halo, Budi!"
+    pastikan @NAMA@.salam("Siti", sapaan = "Hai") == "Hai, Siti!"
+}
+
+fungsi _ditolak(masukan) {
+    coba {
+        @NAMA@.salam(masukan)
+    } kecuali GalatMasukan sebagai e {
+        kembalikan e.pesan
+    }
+    kembalikan kosong
+}
+
+fungsi uji_masukan_salah_ditolak() {
+    untuk masukan dalam ["", 42, kosong] {
+        pastikan _ditolak(masukan) == "nama harus teks yang tidak kosong"
+    }
+}
+
+# Contoh di examples/ dijalankan sungguhan dan keluarannya dibandingkan.
+fungsi uji_contoh_sesuai_harapan() {
+    variabel hasil = proses.jalankan([jalur_indk(), "examples/penggunaan.idk"])
+    pastikan hasil.kode_keluar == 0, hasil.galat
+    pastikan hasil.keluaran == baca_semua("tests/harapan/penggunaan.txt")
+}
+"""
+
+variabel _PUS_README = """# @NAMA@
+
+Tuliskan kegunaan pustaka ini dalam satu paragraf. Butuh Indonesiaku
+@VERSI_INDK@ atau lebih baru.
+
+""" + _README_PASANG + """
+## Pemakaian
+
+```
+impor @NAMA@
+
+cetak(@NAMA@.salam("Budi"))      # Halo, Budi!
+```
+
+Contoh yang bisa dijalankan ada di [examples/penggunaan.idk](examples/penggunaan.idk).
+
+## Referensi API
+
+### `salam(nama, sapaan = "Halo")`
+
+Mengembalikan teks sapaan. `nama` harus teks yang tidak kosong; selain itu
+menaikkan `GalatMasukan`.
+
+### `GalatMasukan`
+
+Turunan `Galat`. Pesannya ada di `.pesan`.
+
+""" + _README_UJI
+
+variabel _PLG_MASUK = """# @NAMA@ - plugin untuk aplikasi web Indonesiaku.
+#
+#     impor web
+#     impor @NAMA@
+#     variabel app = web.Aplikasi()
+#     @NAMA@.pasang(app)
+#
+# Plugin adalah paket biasa yang diimpor aplikasi. Kontraknya satu fungsi:
+# pasang(app, ...) menerima web.Aplikasi, menambahkan perilaku lewat titik kait
+# yang disediakan web.idk, lalu mengembalikan app:
+#
+#     app.gunakan(fungsi(req, teruskan) { ... })   middleware setiap permintaan
+#     app.rute(metode, pola, fungsi(req) { ... })  rute baru
+#
+# Contoh di bawah menghitung permintaan dan melaporkannya di satu rute.
+
+impor json
+impor web
+
+kelas GalatPlugin < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# pasang(app, jalur) -> app. `jalur` adalah rute laporan. Konfigurasi
+# diperiksa di sini supaya kesalahan terlihat saat aplikasi mulai.
+fungsi pasang(app, jalur = "/@NAMA@") {
+    jika jenis(jalur) != "teks" atau jalur == "" atau jalur[0] != "/" {
+        naikkan GalatPlugin("jalur harus teks yang diawali '/'")
+    }
+    variabel jumlah = 0
+
+    app.gunakan(fungsi(req, teruskan) {
+            nonlokal jumlah
+            jumlah = jumlah + 1
+            kembalikan teruskan(req)
+        })
+
+    app.rute("GET", jalur, fungsi(req) {
+            kembalikan web.json(200, json.json_teks({"permintaan": jumlah}))
+        })
+
+    kembalikan app
+}
+"""
+
+variabel _PLG_CONTOH = """# Aplikasi contoh yang memakai plugin @NAMA@.
+#
+#     indk examples/aplikasi.idk
+#     curl http://127.0.0.1:8080/@NAMA@
+
+impor web
+impor @NAMA@
+
+fungsi buat() {
+    variabel app = web.Aplikasi()
+    app.rute("GET", "/", fungsi(req) {
+            kembalikan web.teks(200, "Halo dari aplikasi contoh")
+        })
+    kembalikan @NAMA@.pasang(app)
+}
+
+# Hanya bila berkas ini dijalankan langsung, bukan saat diimpor oleh tes.
+jika __nama__ == "__utama__" {
+    cetak("Buka http://127.0.0.1:8080/@NAMA@")
+    buat().jalankan(8080)
+}
+"""
+
+variabel _PLG_UJI = """# Uji plugin @NAMA@. Jalankan dari akar proyek:
+#
+#     indk uji tests/uji_@NAMA@.idk
+#
+# Plugin dipasang ke aplikasi sungguhan, tetapi tidak ada port yang dibuka.
+
+impor examples.aplikasi sebagai contoh
+impor uji_http
+impor web
+impor @NAMA@
+dari @NAMA@ impor GalatPlugin
+
+fungsi uji_menghitung_permintaan() {
+    variabel klien = uji_http.klien(contoh.buat())
+    klien.ambil("/").pastikan_status(200).pastikan_badan_berisi("Halo")
+    klien.ambil("/tidak-ada").pastikan_status(404)
+    klien.ambil("/@NAMA@").pastikan_status(200).pastikan_json({"permintaan": 3})
+}
+
+fungsi uji_jalur_bisa_diatur() {
+    variabel klien = uji_http.klien(@NAMA@.pasang(web.Aplikasi(), jalur = "/jalur-lain"))
+    klien.ambil("/jalur-lain").pastikan_status(200)
+    klien.ambil("/@NAMA@").pastikan_status(404)
+}
+
+fungsi uji_jalur_salah_ditolak() {
+    coba {
+        @NAMA@.pasang(web.Aplikasi(), jalur = "laporan")
+    } kecuali GalatPlugin sebagai e {
+        pastikan e.pesan == "jalur harus teks yang diawali '/'"
+        kembalikan
+    }
+    pastikan salah, "jalur tanpa '/' seharusnya ditolak"
+}
+"""
+
+variabel _PLG_README = """# @NAMA@
+
+Plugin untuk aplikasi `web.Aplikasi` Indonesiaku. Tuliskan kegunaannya di sini.
+Butuh Indonesiaku @VERSI_INDK@ atau lebih baru.
+
+Plugin ini paket `.idk` biasa yang diimpor aplikasi, bukan ekstensi native.
+
+""" + _README_PASANG + """
+## Pemakaian
+
+```
+impor web
+impor @NAMA@
+
+variabel app = web.Aplikasi()
+@NAMA@.pasang(app)
+app.jalankan(8080)
+```
+
+Contoh yang bisa dijalankan ada di [examples/aplikasi.idk](examples/aplikasi.idk).
+
+## Referensi API
+
+### `pasang(app, jalur = "/@NAMA@")`
+
+Menghitung setiap permintaan yang diterima `app` dan melaporkannya sebagai
+`{"permintaan": n}` di `GET <jalur>`. Mengembalikan `app`. Pasang sebelum
+middleware yang bisa menghentikan permintaan supaya semuanya terhitung.
+
+`jalur` harus teks yang diawali `/`; selain itu menaikkan `GalatPlugin`.
+
+""" + _README_UJI
+
+# ----------------------------------------------------------------- susunan
+
+variabel LISENSI_MIT = _LICENSE_MIT
+
+# Berkas untuk paket (pustaka dan plugin). `khusus`: daftar [jalur, isi].
+fungsi _paket(masuk, uji, readme, khusus) {
+    kembalikan khusus + [
+        ["indonesiaku.toml", _MANIFEST],
+        ["@NAMA@.idk", masuk],
+        ["tests/uji_@NAMA@.idk", uji],
+        ["README.md", readme],
+        ["CHANGELOG.md", _CHANGELOG],
+        ["CONTRIBUTING.md", _CONTRIBUTING],
+        [".gitignore", _GITIGNORE_PAKET],
+        [".gitattributes", _GITATTRIBUTES],
+        [".github/workflows/uji.yml", _CI]
+    ]
+}
+
+# SUSUNAN[jenis] = daftar [jalur relatif, isi]. Jalur juga memakai @NAMA@.
+variabel SUSUNAN = {
+    "aplikasi": [
+        ["indonesiaku.toml", _MANIFEST],
+        ["utama.idk", _APL_UTAMA],
+        ["modul/pengaturan.idk", _APL_PENGATURAN],
+        ["modul/basis_data.idk", _APL_BASIS_DATA],
+        ["modul/catatan.idk", _APL_CATATAN],
+        ["modul/rute.idk", _APL_RUTE],
+        ["tests/uji_aplikasi.idk", _APL_UJI],
+        [".env.contoh", _APL_ENV],
+        ["README.md", _APL_README],
+        [".gitignore", _APL_GITIGNORE],
+        [".gitattributes", _GITATTRIBUTES],
+        [".github/workflows/uji.yml", _CI]
+    ],
+    "pustaka": _paket(_PUS_MASUK, _PUS_UJI, _PUS_README, [
+        ["examples/penggunaan.idk", _PUS_CONTOH],
+        ["tests/harapan/penggunaan.txt", _PUS_HARAPAN]
+    ]),
+    "plugin": _paket(_PLG_MASUK, _PLG_UJI, _PLG_README, [
+        ["examples/aplikasi.idk", _PLG_CONTOH]
+    ])
+}

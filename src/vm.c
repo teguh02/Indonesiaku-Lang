@@ -20,6 +20,7 @@
 #include "memory.h"
 #include "vm.h"
 #include "native.h"
+#include "scanner.h"
 #include "arsip.h"
 #include "kompres.h"
 #include "pola.h"
@@ -626,6 +627,34 @@ static bool awakutuPeriksa(CallFrame* frame) {
     return jalan;
 }
 
+// _jenis_nama(teks) -> "kata_kunci", "bawaan" (a builtin or built-in class),
+// "pengenal" (free to use as a name), or kosong when it is not an identifier.
+// Asks the real scanner and the real builtin table, so `indk buat` needs no
+// second list of reserved names. Lives here, not in native.c: scanner.h
+// clashes with windows.h (TokenType).
+static Value nativeJenisNama(int argCount, Value* args) {
+    if (argCount != 1 || !IS_STRING(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_jenis_nama() memerlukan 1 teks");
+        return KOSONG_VAL;
+    }
+    ObjString* teks = AS_STRING(args[0]);
+    char awal = teks->length > 0 ? teks->chars[0] : '\0';
+    bool huruf = (awal >= 'a' && awal <= 'z') || (awal >= 'A' && awal <= 'Z') || awal == '_';
+    if (!huruf) return KOSONG_VAL;
+
+    ScannerState sebelum = saveScanner();
+    initScanner(teks->chars);
+    Token token = scanToken();
+    restoreScanner(sebelum);
+
+    if (token.type == TOKEN_ERROR || token.type == TOKEN_FSTRING ||
+        token.length != teks->length) return KOSONG_VAL;
+    if (token.type != TOKEN_IDENTIFIER) return OBJ_VAL(copyString("kata_kunci", 10));
+    Value ada;
+    if (tableGet(&vm.globals, teks, &ada)) return OBJ_VAL(copyString("bawaan", 6));
+    return OBJ_VAL(copyString("pengenal", 8));
+}
+
 void initVM() {
     resetStack();
     vm.objects = NULL;
@@ -759,6 +788,7 @@ void initVM() {
     defineNative("kunci", nativeFnKunci);
 
     defineNative("jenis", nativeFnJenis);
+    defineNative("_jenis_nama", nativeJenisNama);
     defineNative("input", nativeFnInput);
     defineNative("henti", nativeFnHenti);
 
@@ -1755,12 +1785,62 @@ static bool findInSearchPath(const char* rel, char* out, size_t outSize) {
 // nearest directory, from the importer upward, that holds indonesiaku.toml;
 // only ITS .indk_paket counts. Outside a project packages are never used, so
 // a stray /tmp/.indk_paket planted by another user is not picked up by a
-// script that merely runs under /tmp. Walking up with "../" instead of
-// realpath keeps it free of platform calls: past the filesystem root ".."
-// stays at the root, so the extra levels only repeat the last candidate.
+// script that merely runs under /tmp.
+//
+// The walk goes up by TEXT (parentDir), not by appending "../": the resulting
+// path is the module cache key, and `tests/../x.idk` next to `x.idk` would
+// load one file as two modules, with two copies of its classes and globals.
 #define PAKET_DIR ".indk_paket"
 #define PAKET_MANIFEST "indonesiaku.toml"
 #define PAKET_MAX_NAIK 32
+
+static bool isDirSep(char c) { return c == '/' || c == '\\'; }
+
+// `dir` + `rel` into `out`; true when that file exists. "" is the working
+// directory.
+static bool joinExisting(const char* dir, const char* rel, char* out, size_t outSize) {
+    size_t len = strlen(dir);
+    int n = len == 0 || isDirSep(dir[len - 1])
+                ? snprintf(out, outSize, "%s%s", dir, rel)
+                : snprintf(out, outSize, "%s%c%s", dir, INDK_DIR_SEP, rel);
+    return n > 0 && n < (int)outSize && fileExists(out);
+}
+
+// Replace `dir` with its parent, textually: "a/b" -> "a" -> "" -> ".." ->
+// "../..". False at a filesystem root ("/", "C:", "//server/share").
+static bool parentDir(char* dir, size_t size) {
+    size_t len = strlen(dir);
+    for (;;) {                                  // drop "/" and "/." endings
+        if (len > 1 && isDirSep(dir[len - 1])) len--;
+        else if (len > 2 && dir[len - 1] == '.' && isDirSep(dir[len - 2])) len -= 2;
+        else break;
+    }
+    dir[len] = '\0';
+    if (len == 0 || strcmp(dir, ".") == 0) {
+        snprintf(dir, size, "..");
+        return true;
+    }
+    size_t start = len;                         // start of the last component
+    while (start > 0 && !isDirSep(dir[start - 1])) start--;
+    if (strcmp(dir + start, "..") == 0) {
+        if (len + 4 > size) return false;
+        dir[len] = INDK_DIR_SEP;
+        memcpy(dir + len + 1, "..", 3);
+        return true;
+    }
+    if (start == len || dir[len - 1] == ':') return false;   // "/" or "C:"
+    if (start == 0) {
+        dir[0] = '\0';
+        return true;
+    }
+    if (start > 1 && isDirSep(dir[0]) && isDirSep(dir[1])) {
+        int components = 0;
+        for (size_t i = 2; i < start; i++) components += isDirSep(dir[i]);
+        if (components < 2) return false;       // "//server/share"
+    }
+    dir[start == 1 ? 1 : start - 1] = '\0';     // keep the "/" of "/a"
+    return true;
+}
 
 static bool findInPackages(const char* name, const char* rel, const char* importerDir,
                            char* out, size_t outSize) {
@@ -1808,30 +1888,20 @@ static bool findInPackages(const char* name, const char* rel, const char* import
         }
     }
 
-    char naik[3 * PAKET_MAX_NAIK + 1] = "";
+    char akar[512] = "";
+    if (adaImporter && snprintf(akar, sizeof akar, "%s", importerDir) >= (int)sizeof akar) return false;
     for (int level = 0; level <= PAKET_MAX_NAIK; level++) {
-        int n;
-        if (adaImporter) {
-            n = snprintf(out, outSize, "%s%c%s%s", importerDir, s, naik, PAKET_MANIFEST);
-        } else {
-            n = snprintf(out, outSize, "%s%s", naik, PAKET_MANIFEST);
+        if (joinExisting(akar, PAKET_MANIFEST, out, outSize)) {
+            // Project root found: its .indk_paket first, then the project's
+            // own modules, so tests/uji_x.idk can `impor x` (the entry file
+            // `indk paket` requires at the root). The root comes last: a
+            // project file never shadows an installed package or the stdlib.
+            char paket[sizeof inside + sizeof PAKET_DIR + 1];
+            snprintf(paket, sizeof paket, "%s%c%s", PAKET_DIR, s, inside);
+            return joinExisting(akar, paket, out, outSize) ||
+                   joinExisting(akar, rel, out, outSize);
         }
-        if (n > 0 && n < (int)outSize && fileExists(out)) {
-            // Project root found: its .indk_paket is the only candidate.
-            if (adaImporter) {
-                n = snprintf(out, outSize, "%s%c%s%s%c%s", importerDir, s, naik, PAKET_DIR, s, inside);
-            } else {
-                n = snprintf(out, outSize, "%s%s%c%s", naik, PAKET_DIR, s, inside);
-            }
-            return n > 0 && n < (int)outSize && fileExists(out);
-        }
-        if (level < PAKET_MAX_NAIK) {
-            size_t len = strlen(naik);
-            naik[len] = '.';
-            naik[len + 1] = '.';
-            naik[len + 2] = s;
-            naik[len + 3] = '\0';
-        }
+        if (!parentDir(akar, sizeof akar)) return false;
     }
     return false;
 }
@@ -1876,7 +1946,8 @@ static bool findInInterpreterRoots(const char* rel, char* out, size_t outSize) {
 // "pustaka/" relative to the working directory, then the standard library
 // next to the interpreter (findInInterpreterRoots). The first three are the
 // original order, so only imports that used to FAIL can resolve differently.
-// Installed packages (.indk_paket/, see findInPackages) are the last step.
+// The project itself is the last step (findInPackages): installed packages in
+// .indk_paket/, then modules at the project root.
 static bool resolveModulePath(const char* name, const char* importerDir,
                               char* out, size_t outSize) {
     char rel[512];
