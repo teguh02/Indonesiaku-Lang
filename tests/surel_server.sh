@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
 # SPDX-License-Identifier: MIT
-# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
 # https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
-# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
-#
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
 # Modul `surel` terhadap server SMTP palsu di 127.0.0.1 (tanpa internet):
 # TLS implisit, STARTTLS, AUTH, penolakan penurunan ke polos, sertifikat
 # salah, server yang putus/diam/menetes, dan sandi yang tidak pernah bocor.
