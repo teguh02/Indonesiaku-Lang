@@ -80,6 +80,16 @@ untuk i dalam rentang(0, n) { tambah(bagian, "a\"b\\c") }
 cetak(panjang(json_teks(teks_gabung(bagian, ""))))
 EOF
 
+# json_urai dan json_escape atas teks non-ASCII: s[i] di sana O(n) per akses,
+# jadi badan permintaan berisi "é" dulu kuadratik padahal versi ASCII-nya tidak.
+cat > "$TMP/json_unicode.idk" <<'EOF'
+impor "pustaka/json.idk"
+variabel n = ke_bulat(ambil_lingkungan("N"))
+variabel t = teks_gabung(["é" * (n // 10)] * 10, "")
+variabel j = json_teks({"a": t})
+untuk i dalam rentang(3) { pastikan json_urai(j)["a"] == t dan json_teks({"a": t}) == j }
+EOF
+
 # bita.ke_teks: mendekode UTF-8 yang datang dari soket.
 cat > "$TMP/bita_teks.idk" <<'EOF'
 impor bita
@@ -112,6 +122,7 @@ EOF
 periksa "toml urai+bentuk"  "$TMP/ukur_toml.idk"        2000
 periksa "json_teks(daftar)" "$TMP/json_daftar.idk" 20000
 periksa "json_escape"       "$TMP/json_escape.idk" 20000
+periksa "json non-ASCII"    "$TMP/json_unicode.idk" 30000
 periksa "bita.ke_teks"      "$TMP/bita_teks.idk"   40000
 periksa "base64.enkode"     "$TMP/b64.idk"         40000
 
