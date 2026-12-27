@@ -620,6 +620,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   (`sistemAbaikanSigpipe` via `indkEnsureWinsock`), otherwise writing to a closed peer
   kills the process (exit 141) before `kecuali` runs. Any new code that creates a
   socket must call it; child processes get `SIG_DFL` back in `src/sistem.c`.
+- **`pustaka/redis.idk` keeps one invariant: one command, one fully-read
+  reply.** Any error during an exchange closes the socket, so decode problems
+  (non-UTF-8 text, `-ERR` replies) must be RETURNED as objects from
+  `Pembaca.baca()` and raised only after the whole reply is consumed. Commands
+  that change the reply stream (`SUBSCRIBE`, `HELLO`, ...) stay in `_DILARANG`.
 - **`kecuali` takes a bare class name only**: `kecuali pola.GalatPola` is a compile error, so modules tell users to `dari pola impor GalatPola`. And `jenis()` returns `"angka"` for both bulat and desimal -- check for a whole number with `ke_bulat(x) adalah x` (identity distinguishes `1` from `1.0`).
 - **Fase 6 standard-library modules are namespace modules in `pustaka/`** (`koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`), used as `impor koleksi` / `dari koleksi impor Penghitung`, and deliberately **unprefixed** — unlike the older `pustaka/*.idk` files (`mat_`, `teks_`) that exist only for the shared-namespace `impor "..."` form. Both styles coexist; do not convert the old ones without checking every `examples/pustaka_*.idk`. `test_panduan.sh` runs every ```indonesiaku block, so a new module needs a runnable guide section.
 

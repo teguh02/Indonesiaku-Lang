@@ -2183,6 +2183,57 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 
 Nomor baris pada jejak menunjuk `pustaka/surel_pesan.idk`.
 
+### RDS — Redis (Fase 21)
+
+#### RDS-01 — Modul `redis`: codec, batas balasan, konfigurasi (tanpa server)
+
+Berkas `RDS-01.idk`:
+
+```indonesiaku
+# Modul redis tanpa server: codec RESP2, batas, dan konfigurasi
+impor redis
+impor bita
+dari redis impor GalatRedis
+fungsi sumber(data) {
+    pos = [0]
+    kembalikan fungsi() {
+        variabel i = pos[0]
+        pos[0] = i + 1
+        kembalikan data[i:i + 1]
+    }
+}
+cetak(repr(redis.enkode(["SET", "kota", "é\r\nFLUSHALL"])))
+p = redis.Pembaca(sumber(bita.ke_bita("*3\r\n$3\r\né!\r\n:-7\r\n$-1\r\n-WRONGTYPE salah\r\n")))
+cetak(p.baca())
+g = p.baca()
+cetak(g.kode, "|", g.pesan)
+coba {
+    redis.Pembaca(sumber(bita.ke_bita("$1000001\r\n")), 1000000).baca()
+} kecuali GalatRedis sebagai e {
+    cetak("ditolak:", e.pesan)
+}
+coba {
+    redis.sambung({"password": "x"})
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+```
+
+Jalankan `indk RDS-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+"*3\r\n$3\r\nSET\r\n$4\r\nkota\r\n$12\r\né\r\nFLUSHALL\r\n"
+["é!", -7, kosong]
+WRONGTYPE | WRONGTYPE salah
+ditolak: balasan Redis melebihi batas 1000000 bita
+redis.sambung(): konfigurasi tidak dikenal: password
+```
+
+Panjang `$12` dihitung dalam bita dan mencakup `\r\nFLUSHALL`, jadi isinya
+tetap data. Perilaku terhadap server diuji `tests/redis_driver.sh` (bagian 5).
+
 ### JDW — Penjadwal (Fase 21)
 
 #### JDW-01 — Modul `penjadwal`: cron pada akhir bulan, kabisat, tahun baru, ekspresi tidak sah

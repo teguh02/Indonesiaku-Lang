@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# Klien uji terhadap tests/bantu/redis_server_palsu.py (lihat
+# tests/redis_driver.sh). Keluarannya dibandingkan utuh.
+impor redis
+dari redis impor GalatRedis, GalatKoneksiRedis, GalatProtokolRedis, GalatServerRedis
+
+port = ke_bulat(ambil_lingkungan("REDIS_PORT"))
+sandi = "rahasia-uji"
+
+fungsi buka(tambahan=kosong) {
+    k = {"port": port, "sandi": sandi, "batas_waktu": 0.7}
+    jika tambahan != kosong { untuk x dalam tambahan { k[x] = tambahan[x] } }
+    kembalikan redis.sambung(k)
+}
+
+fungsi golongan(e) {
+    jika adalah_instansi(e, GalatProtokolRedis) { kembalikan "protokol" }
+    jika adalah_instansi(e, GalatKoneksiRedis) { kembalikan "koneksi" }
+    jika adalah_instansi(e, GalatServerRedis) { kembalikan "server" }
+    kembalikan "lain"
+}
+
+# Perintah yang merusak koneksi: galatnya bertipe benar, soketnya ditutup,
+# perintah berikutnya ditolak, dan sambung_ulang() memberi aliran bersih.
+fungsi merusak(nama) {
+    r = buka()
+    coba { r.perintah(nama) cetak(nama, "TIDAK DITOLAK") } kecuali GalatRedis sebagai e {
+        cetak(nama + ":", golongan(e), "-", e.pesan)
+    }
+    coba { r.ping() cetak("  koneksi rusak DIPAKAI") } kecuali GalatKoneksiRedis sebagai e {
+        cetak("  sesudahnya:", r.hidup(), e.pesan)
+    }
+    r.sambung_ulang()
+    cetak("  pulih:", r.simpan("a", "1"), r.ambil("a"))
+    r.tutup()
+}
+
+r = buka({"basisdata": 2})
+cetak("terbelah:", r.perintah("PECAH"))
+besar = r.perintah("BESAR", [200000])
+cetak("besar:", panjang(besar), besar[0] + besar[-1])
+
+# Injeksi: CRLF di nilai dan kunci tetap data, tidak ada perintah tambahan.
+jahat = "x\r\n*1\r\n$8\r\nFLUSHALL\r\n"
+r.simpan(jahat, jahat)
+r.simpan("biner", [0, 13, 10, 255, 128])
+cetak("injeksi:", r.ambil(jahat) == jahat, r.perintah("JUMLAH"))
+cetak("biner:", r.ambil_bita("biner"))
+coba { r.ambil("biner") } kecuali GalatRedis sebagai e { cetak("dekode:", e.pesan) }
+cetak("tidak ada:", r.ambil("hantu"))
+
+coba { r.perintah("SALAH") } kecuali GalatServerRedis sebagai e {
+    cetak("galat server:", e.kode, "|", e.pesan, "|", r.hidup())
+}
+hasil = r.pipa([["SET", "p", 1], ["SALAH"], ["GET", "p"]])
+cetak("pipa:", hasil[0], hasil[1].kode, hasil[2])
+coba { r.perintah("GEMA", ["nilai", sandi]) } kecuali GalatServerRedis sebagai e {
+    cetak("gema:", e.pesan)
+}
+r.tutup()
+r.tutup()
+coba { r.ping() } kecuali GalatKoneksiRedis sebagai e { cetak("ditutup:", e.pesan) }
+
+merusak("PUTUS")
+merusak("RAKSASA")
+merusak("RUSAK")
+merusak("LAMBAT")
+
+# Balasan ekstra: perintah pertama wajar, yang kedua TIDAK boleh membaca sisa.
+r = buka()
+cetak("LEBIH:", r.perintah("LEBIH"))
+coba { cetak("BASI TERBACA:", r.perintah("PING")) } kecuali GalatProtokolRedis sebagai e {
+    cetak("  basi ditolak:", e.pesan, r.hidup())
+}
+
+coba { buka({"sandi": "SANDI-SALAH-XYZ"}) } kecuali GalatServerRedis sebagai e { cetak("auth:", e.pesan) }
+coba { buka({"basisdata": 9}) } kecuali GalatServerRedis sebagai e { cetak("select:", e.pesan) }
+
+# Tembolok toleran: Redis hilang di tengah jalan, aplikasi tetap menjawab,
+# lalu koneksi dipulihkan sendiri.
+r = buka()
+t = redis.Tembolok(r, "toko", toleran=benar)
+coba { r.perintah("PUTUS") } kecuali GalatKoneksiRedis { }
+cetak("toleran:", r.hidup(), t.ingat("k", fungsi() { kembalikan [1, 2] }), r.hidup(), t.ambil("k"))
+r.tutup()
