@@ -81,11 +81,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Diperbaiki
 
 - **Pekerja antrean tidak lagi mati "database is locked" saat disk sibuk.**
-  `db_batas_tunggu()` kini mengecek ulang kunci tiap 5 ms, bukan 100 ms:
+  `db_batas_tunggu()` kini mengecek ulang kunci tiap 1–5 ms, bukan 100 ms:
   proses yang terus menulis hanya melepas kunci beberapa milidetik, sehingga
   yang menunggu bisa selalu kalah sampai batasnya habis. Arti batas itu tidak
   berubah, dan semua pemakai `db_*` ikut mendapat manfaatnya. `antrean.Pekerja`
-  menunggu sampai 60 detik; `masukkan()` tetap 5 detik.
+  menunggu sampai 60 detik dan berhenti 10 ms sesudah setiap tugas supaya
+  proses lain kebagian; `masukkan()` tetap 5 detik.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.

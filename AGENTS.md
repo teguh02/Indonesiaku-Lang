@@ -313,6 +313,9 @@ agents alike:
   every 100 ms; a busy writer frees the lock for a few ms at a time, so waiters
   starved for the full timeout and queue workers died. Do not switch it back:
   part 3 of `tests/antrean_pekerja.sh` fails 10 out of 10 with the old handler.
+  Keep the poll interval random: a fixed 5 ms fell in step with a steady writer
+  and still starved on Alpine CI. Keep `_JEDA_GILIRAN` in `antrean.idk` longer
+  than `DB_POLL_MAX_MS`: no polling helps if the writer never leaves a gap.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.

@@ -4051,7 +4051,8 @@ tepat sesudah pekerjaannya selesai. Periksa `galat` sebelum memanggil
 
 **Menunggu kunci.** `masukkan()` menunggu kunci SQLite paling lama 5 detik.
 `Pekerja(q)` menaikkannya menjadi 60 detik untuk `q` itu, jadi beri pekerja
-`Antrean` sendiri bila `q` juga dipakai untuk menjawab permintaan web.
+`Antrean` sendiri bila `q` juga dipakai untuk menjawab permintaan web. Sesudah
+setiap tugas pekerja berhenti 10 ms supaya proses lain mendapat giliran menulis.
 
 **Transaksi di dalam penangan** harus dibatalkan (`db_batal`) sebelum galatnya
 diteruskan. Bila berkasnya sama dengan antrean, transaksi yang ditinggalkan

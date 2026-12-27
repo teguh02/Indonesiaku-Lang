@@ -35,12 +35,23 @@ hanya 0,3–6 ms sebelum mengambilnya lagi. Penunggu kalah di setiap pengecekan.
 
 | Bagian | Perubahan |
 |---|---|
-| `src/db.c` | `db_batas_tunggu()` memasang penunggu sendiri yang mengecek tiap 5 ms, bukan `sqlite3_busy_timeout()`. Arti batasnya tidak berubah. Berlaku untuk semua pemakai `db_*`, termasuk `masukkan()` dari server web |
-| `pustaka/antrean.idk` | `Pekerja` menunggu sampai 60 detik. `masukkan()` tetap 5 detik |
+| `src/db.c` | `db_batas_tunggu()` memasang penunggu sendiri yang mengecek tiap 1–5 ms secara acak, bukan `sqlite3_busy_timeout()`. Arti batasnya tidak berubah. Berlaku untuk semua pemakai `db_*`, termasuk `masukkan()` dari server web |
+| `pustaka/antrean.idk` | `Pekerja` menunggu sampai 60 detik dan berhenti 10 ms sesudah setiap tugas. `masukkan()` tetap 5 detik |
 
-Keduanya perlu. Pengecekan rapat saja masih gagal 1 dari 60 putaran, karena
+Semuanya perlu. Pengecekan rapat saja masih gagal 1 dari 60 putaran, karena
 disk yang tersendat bisa menghabiskan 5 detik. Batas panjang saja tidak menolong
 `masukkan()`, dan tidak cukup bila penangannya sangat cepat: celahnya 0,3 ms.
+
+**Mengapa acak.** Versi pertama mengecek tiap 5 ms tetap dan masih gagal di CI
+Alpine: 16 kali 5,07 ms hampir sama dengan periode pemegang kunci (81 ms), jadi
+pengecekan selalu jatuh di fase yang sama dan melewati celahnya. Simulasi dengan
+timer presisi: jeda tetap gagal sampai 78%, jeda acak 0%.
+
+**Mengapa pekerja berhenti sebentar.** Pengecekan serapat apa pun tidak menolong
+bila celahnya nyaris nol. Kunci 300 ms tanpa jeda membuat `Antrean(...)` pun
+gagal dibuka dalam 5 detik; dengan celah 10 ms, 0 gagal dari 20. Jedanya harus
+lebih lama daripada selang cek terpanjang. Harganya: satu pekerja paling banyak
+sekitar 100 tugas per detik, di atas batas V1 yang sudah tertulis.
 
 Lama tidur diukur, bukan dijumlahkan dari yang diminta, karena Windows
 membulatkan tidur 5 ms menjadi sekitar 15 ms. Jamnya jam dinding, jadi tiap
@@ -62,10 +73,14 @@ lalu mengulang di `antrean.idk`; melonggarkan ujinya.
 melepasnya 1 ms terus-menerus, sementara proses lain memasukkan 8 tugas. Tidak
 bergantung pada kecepatan disk.
 
+Jeda pekerja tidak punya tes otomatis: gejalanya hanya muncul di disk yang
+lambat. Angkanya di bagian 3 diukur dengan kunci buatan.
+
 Linux (WSL). "Beban" = empat salinan uji berjalan bersamaan ditambah dua proses
 yang menulis dengan `dsync`.
 
 | Uji | Sebelum | Sesudah |
 |---|---|---|
 | Bagian 1–2, beban | 7 gagal dari 40 | 0 gagal dari 120 |
-| Bagian 3 | 10 gagal dari 10 | 0 gagal dari 10 |
+| Bagian 3 | 10 gagal dari 10 | 0 gagal dari 100 (Alpine) |
+| Alpine (musl), batas dipersempit 1 detik, jeda tetap lawan acak | 14 gagal dari 360 | 2 gagal dari 360 |
