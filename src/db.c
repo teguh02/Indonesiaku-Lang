@@ -80,6 +80,37 @@ Value nativeFnDbTutup(int count, Value* args) {
     return KOSONG_VAL;
 }
 
+// SQLite has no queue of lock waiters: each one polls. Its own busy_timeout
+// handler polls every 100 ms, but a busy writer such as an antrean worker frees
+// the lock for only a few ms between two commits, so on a slow disk the other
+// process lost every poll for 5 seconds and died with "database is locked".
+#define DB_POLL_MS 5
+#define DB_POLL_COUNTED_MAX_MS 100
+
+static sqlite3_int64 dbClockMs(void) {
+    sqlite3_vfs* vfs = sqlite3_vfs_find(NULL);
+    sqlite3_int64 now = 0;
+    vfs->xCurrentTimeInt64(vfs, &now);
+    return now;
+}
+
+static int dbBusyHandler(void* data, int tries) {
+    ObjDb* db = (ObjDb*)data;
+    if (tries == 0) db->waited = 0;
+    int left = db->waitLimit - db->waited;
+    if (left <= 0) return 0;
+    int nap = left < DB_POLL_MS ? left : DB_POLL_MS;
+    // Measured, because Windows rounds a 5 ms sleep up to about 15 ms. The clock
+    // is wall time, so clamp each step: setting it must not end or extend a wait.
+    sqlite3_int64 start = dbClockMs();
+    sqlite3_sleep(nap);
+    sqlite3_int64 slept = dbClockMs() - start;
+    if (slept < nap) slept = nap;
+    if (slept > DB_POLL_COUNTED_MAX_MS) slept = DB_POLL_COUNTED_MAX_MS;
+    db->waited = slept < left ? db->waited + (int)slept : db->waitLimit;
+    return 1;
+}
+
 // SQLite's default busy timeout is 0: a lock held by another connection for
 // even a millisecond fails the write immediately. Let callers opt into
 // waiting. Deliberately a separate builtin, not an extra db_buka() argument,
@@ -92,14 +123,15 @@ Value nativeFnDbBatasTunggu(int count, Value* args) {
         return KOSONG_VAL;
     }
     int64_t ms = AS_INT(args[1]);
-    // sqlite3_busy_timeout takes a C int; narrowing silently would install a
-    // different timeout than the caller asked for.
+    // Stored as a C int; narrowing silently would install a different timeout
+    // than the caller asked for.
     if (ms < 0 || ms > INT_MAX) {
         nativeRaiseKelas(vm.galatNilai,
                          "db_batas_tunggu(): milidetik harus antara 0 dan %d", INT_MAX);
         return KOSONG_VAL;
     }
-    if (sqlite3_busy_timeout(db->db, (int)ms) != SQLITE_OK) return dbError(db->db);
+    db->waitLimit = (int)ms;
+    if (sqlite3_busy_handler(db->db, dbBusyHandler, db) != SQLITE_OK) return dbError(db->db);
     return KOSONG_VAL;
 }
 

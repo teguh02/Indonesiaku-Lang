@@ -10,6 +10,8 @@
 #   rebut <nama> : pekerja yang mencatat id tugas ke hasil.<nama>
 #   bunuh <nama> : pekerja yang tidak pernah selesai (akan dibunuh)
 #   ambil <nama> : pekerja pengganti; berhenti setelah satu tugas
+#   kuasai       : memegang kunci tulis 80 ms, melepasnya 1 ms, terus-menerus
+#   sela         : masukkan 8 tugas selagi "kuasai" berjalan
 impor antrean
 
 mode = argumen[0]
@@ -33,10 +35,30 @@ fungsi macet_selamanya(t) {
     henti(300)
 }
 
+fungsi kuasai() {
+    variabel d = db_buka("antrean.db")
+    db_batas_tunggu(d, 60000)
+    selagi tidak ada_berkas("lepas") {
+        db_eksekusi(d, "BEGIN IMMEDIATE")
+        jika tidak ada_berkas("dikuasai") { tulis_semua("dikuasai", "") }
+        henti(0.08)
+        db_komit(d)
+        henti(0.001)
+    }
+}
+
 jika mode == "isi" {
     untuk i dalam rentang(ke_bulat(nama)) { q.masukkan("hitung", i) }
 } jika_lain mode == "macet" {
     q.masukkan("macet", {"x": 1})
+} jika_lain mode == "kuasai" {
+    kuasai()
+} jika_lain mode == "sela" {
+    untuk i dalam rentang(8) {
+        q.masukkan("sela", i)
+        henti(0.2)      # biarkan "kuasai" merebut kuncinya lagi
+    }
+    cetak("8 tugas masuk")
 } jika_lain mode == "rebut" {
     rebut()
 } jika_lain mode == "bunuh" {

@@ -238,6 +238,8 @@ ObjFile* newFile(void* handle, ObjString* path) {
 ObjDb* newDb(void) {
     ObjDb* db = ALLOCATE_OBJ(ObjDb, OBJ_DB);
     db->db = NULL;
+    db->waitLimit = 0;
+    db->waited = 0;
     return db;
 }
 

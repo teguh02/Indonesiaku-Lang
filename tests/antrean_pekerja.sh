@@ -78,6 +78,18 @@ if tunggu diambil; then
     periksa "tugas pekerja yang dibunuh diambil lagi" "$(tr -d '\r' < keluar.y)" "$HARAP"
 fi
 
+# --- 3. Kunci tulis yang hanya bebas 1 ms dari setiap 81 ms, seperti pekerja
+# sibuk di disk lambat. Dengan penunggu bawaan SQLite (cek tiap 100 ms)
+# masukkan() menyerah setelah 5 detik: "database is locked".
+"$INDK" "$SKRIP" kuasai > keluar.k 2>&1 &
+PID=$!
+if tunggu dikuasai; then
+    periksa "tugas masuk di sela kunci yang sibuk" "$("$INDK" "$SKRIP" sela 2>&1 | tr -d '\r')" "8 tugas masuk"
+fi
+touch lepas
+wait "$PID" || { gagal "pemegang kunci keluar dengan kode $?"; cat keluar.k; }
+PID=""
+
 if [ "$GAGAL" -eq 0 ]; then
     echo "ANTREAN PEKERJA: semua lulus"
     exit 0
