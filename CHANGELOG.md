@@ -5,6 +5,22 @@ Semua perubahan penting pada proyek ini akan didokumentasikan dalam file ini.
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Belum dirilis]
+
+### Ditambahkan
+
+- **Klien Redis V1: modul `redis` (Fase 21).** Indonesiaku murni di atas
+  soket, tanpa hiredis: `redis.sambung()` (AUTH, SELECT, TLS terverifikasi,
+  batas waktu baca/tulis), teks/TTL/penghitung/hash/daftar, `perintah()` untuk
+  perintah apa pun, `pipa()`, dan cache-aside `Tembolok` dengan ruang nama,
+  TTL wajib dan mode `toleran`. Argumen hanya dikirim sebagai larik berawalan
+  panjang sehingga nilai tidak bisa menyuntikkan perintah; balasan aman untuk
+  data biner dan dibatasi ukuran serta sarangnya; koneksi yang putus atau
+  melewati batas waktu tidak dipakai lagi; sandi tidak muncul di pesan galat.
+  **Belum ada:** batas waktu membuka koneksi TCP, *pool*, session store.
+  Diuji golden `pustaka_redis`, tiga pasangan `tests/galat`, dan
+  `tests/redis_driver.sh` (server palsu, TLS, Redis 7 di Docker).
+
 ## [1.8.0] - 2026-11-21
 
 ### Ditambahkan
