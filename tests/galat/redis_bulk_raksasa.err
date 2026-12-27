@@ -1,0 +1,7 @@
+balasan Redis melebihi batas 16777216 bita
+[baris 180, kolom 89] dalam _hitung()
+    … Redis melebihi batas {diri._maks} bita")
+                                             ^
+[baris 281, kolom 27] dalam _nilai()
+[baris 167, kolom 45] dalam baca()
+[baris 4, kolom 79] dalam skrip
