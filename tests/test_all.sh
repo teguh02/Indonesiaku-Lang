@@ -622,6 +622,17 @@ if [ -f tests/https_klien.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Klien TLS 1.3 dan 1.2 terhadap server lokal; tidak butuh internet (T-W14).
+if [ -f tests/tls_lokal.sh ]; then
+    echo ""
+    if bash tests/tls_lokal.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES tls-lokal"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Gelung server bawaan pustaka (app.jalankan): batas waktu aktif tanpa
 # disetel pemakai, penangan yang meledak tidak mematikan server, dan
 # berhenti() melepas port setelah balasan terkirim.

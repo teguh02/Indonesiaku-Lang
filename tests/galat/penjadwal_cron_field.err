@@ -1,0 +1,8 @@
+cron "0 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+[baris 158, kolom 72] dalam _galat_cron()
+    …on {repr(ekspresi)} tidak sah: {alasan}")
+                                             ^
+[baris 210, kolom 81] dalam _bagian_cron()
+[baris 223, kolom 57] dalam _urai_field()
+[baris 260, kolom 58] dalam init()
+[baris 3, kolom 38] dalam skrip

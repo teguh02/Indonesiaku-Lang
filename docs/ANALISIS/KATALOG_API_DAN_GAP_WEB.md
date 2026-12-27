@@ -69,7 +69,8 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 | Header, status, CORS, berkas statis | ada | `pustaka/web.idk` | `web_cors`, `tests/web_statis_server.sh` |
 | JSON | ada | `pustaka/json.idk` | `json_pakai`, `json_ketat` |
 | CSV | ada | `pustaka/csv.idk` | `pustaka_csv` |
-| Konfigurasi `.env`/INI + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
+| TOML | ada | `pustaka/toml.idk` | `pustaka_toml*` |
+| Konfigurasi `.env`/INI/TOML + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
 | Exception bertipe, `akhirnya`, `dengan` | ada | VM | `kecuali_bertipe`, `coba_akhirnya` |
 | Log terstruktur | ada | `pustaka/log.idk` | `pustaka_log`, `log_json` |
 | Argumen CLI | ada | `pustaka/opsi.idk` | `pustaka_opsi` |

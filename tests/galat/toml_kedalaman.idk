@@ -1,0 +1,4 @@
+# Larik bersarang melewati batas ditolak sebelum menghabiskan tumpukan.
+impor toml
+toml.urai("a = " + "[" * 5000, batas_kedalaman = 3)
+cetak("TIDAK BOLEH TERCETAK")

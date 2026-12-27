@@ -12,16 +12,16 @@
 # versi tanpa menebak-nebak berkas mana yang dulu disalin. Jalankan:
 #
 #     bash tools/vendor_mbedtls.sh            # versi terkunci di bawah
-#     MBEDTLS_VERSI=3.6.3 bash tools/vendor_mbedtls.sh   # menaikkan versi
+#     MBEDTLS_VERSI=3.6.9 bash tools/vendor_mbedtls.sh   # menaikkan versi
 #
 # Sesudah menaikkan versi, WAJIB perbarui MBEDTLS_SHA256 di bawah dengan nilai
 # resmi dari halaman rilis mbedTLS -- jangan menyalin nilai yang dicetak skrip
 # ini, karena itu berarti mempercayai berkas yang baru saja diunduh.
 set -euo pipefail
 
-MBEDTLS_VERSI="${MBEDTLS_VERSI:-3.6.2}"
-# sha256 tarball rilis resmi mbedtls-3.6.2.tar.bz2
-MBEDTLS_SHA256="${MBEDTLS_SHA256:-8b54fb9bcf4d5a7078028e0520acddefb7900b3e66fec7f7175bb5b7d85ccdca}"
+MBEDTLS_VERSI="${MBEDTLS_VERSI:-3.6.8}"
+# sha256 tarball rilis resmi mbedtls-3.6.8.tar.bz2
+MBEDTLS_SHA256="${MBEDTLS_SHA256:-bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b}"
 
 akar="$(cd "$(dirname "$0")/.." && pwd)"
 tujuan="$akar/src/vendor/mbedtls"

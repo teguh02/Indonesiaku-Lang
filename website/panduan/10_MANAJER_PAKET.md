@@ -94,8 +94,10 @@ akan membayangi `impor json` tanpa terlihat, jadi ditolak sejak awal.
 
 Format manifest adalah bagian kecil dari TOML: komentar `#`, `[tabel]`,
 teks berkutip ganda, bulat, `true`/`false`, dan tabel sebaris. Hal lain
-(larik, teks berkutip tunggal, tabel bertitik) ditolak dengan nama berkas dan
-nomor baris, bukan ditebak.
+(larik, desimal, tanggal, teks berkutip tunggal atau multi-baris, kunci dan
+tabel bertitik) ditolak dengan nama berkas, baris, dan kolom, bukan ditebak:
+`tambah` dan `hapus` menyunting manifest per baris. Untuk membaca TOML lengkap
+di program Anda, pakai modul `toml` (§2.38 di `07_PUSTAKA_STANDAR.md`).
 
 ## 10.3 Perintah
 

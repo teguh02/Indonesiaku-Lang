@@ -2146,6 +2146,150 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 
 Nomor baris pada jejak menunjuk `pustaka/surel_pesan.idk`.
 
+### JDW — Penjadwal (Fase 21)
+
+#### JDW-01 — Modul `penjadwal`: cron pada akhir bulan, kabisat, tahun baru, ekspresi tidak sah
+
+Berkas `JDW-01.idk`:
+
+```indonesiaku
+# Modul penjadwal: jadwal cron berikutnya pada akhir bulan, kabisat, tahun baru
+impor penjadwal
+dari penjadwal impor Cron, Setiap, GalatPenjadwal
+w = "2026-12-31T23:59:30+07:00"
+untuk e dalam ["* * * * *", "0 0 31 * *", "0 0 29 2 *", "*/20 9 * * 1-5", "0 0 13 * 5"] {
+    cetak(e, "->", Cron(e, "+07:00").berikutnya(w))
+}
+cetak(Setiap(3600).berikutnya(w))
+untuk e dalam ["0 24 * * *", "5/15 * * * *", "0 0 30 2 *"] {
+    coba {
+        Cron(e, "+07:00")
+    } kecuali GalatPenjadwal sebagai g {
+        cetak(g.pesan)
+    }
+}
+```
+
+Jalankan `indk JDW-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+* * * * * -> 2027-01-01T00:00:00+07:00
+0 0 31 * * -> 2027-01-31T00:00:00+07:00
+0 0 29 2 * -> 2028-02-29T00:00:00+07:00
+*/20 9 * * 1-5 -> 2027-01-01T09:00:00+07:00
+0 0 13 * 5 -> 2027-01-01T00:00:00+07:00
+2027-01-01T00:00:00+07:00
+cron "0 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+cron "5/15 * * * *" tidak sah: field menit: langkah hanya untuk '*' atau rentang; tulis "5-59/15"
+cron "0 0 30 2 *" tidak sah: tanggal itu tidak pernah ada pada bulan yang dipilih
+```
+
+29 Februari berikutnya setelah 2026 ada di 2028. `0 0 13 * 5` cocok pada tanggal 13 atau hari Jumat; 1 Januari 2027 adalah Jumat. Hasil tidak bergantung pada jam atau zona waktu sistem.
+
+#### JDW-02 — Modul `penjadwal`: gelung dengan jam palsu, percobaan ulang, berhenti
+
+Berkas `JDW-02.idk`:
+
+```indonesiaku
+# Modul penjadwal: gelung dengan jam palsu, percobaan ulang, berhenti dari tugas
+impor penjadwal
+impor log
+log.ambil_pencatat("penjadwal").atur_ambang(100)
+kini = 0
+fungsi jam_palsu() {
+    kembalikan kini
+}
+fungsi tidur_palsu(n) {
+    global kini
+    kini += n
+}
+p = penjadwal.Penjadwal(jam = jam_palsu, tidur = tidur_palsu)
+fungsi rapuh() {
+    cetak(kini, "rapuh")
+    naikkan "layanan mati"
+}
+p.tambah("rapuh", penjadwal.Setiap(3600), rapuh, ulang = 2, jeda_ulang = 10)
+p.tambah("sehat", penjadwal.Setiap(20), fungsi() { cetak(kini, "sehat") })
+p.tambah("henti", penjadwal.Sekali("1970-01-01T00:00:40Z"), p.berhenti)
+p.jalankan()
+untuk t dalam p.daftar_tugas() {
+    cetak(t["nama"], t["sukses"], t["gagal"], t["galat_terakhir"])
+}
+```
+
+Jalankan `indk JDW-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+0 rapuh
+0 sehat
+10 rapuh
+20 sehat
+30 rapuh
+40 sehat
+rapuh 0 1 layanan mati
+sehat 3 0 kosong
+henti 1 0 kosong
+```
+
+Selesai seketika: jam hanya maju lewat `tidur_palsu`. Galat `rapuh` (mulai, +10 detik, +20 detik) tidak menahan `sehat`.
+
+### TML — TOML (Fase 24)
+
+#### TML-01 — Modul `toml`: tipe nilai, larik tabel, bolak-balik, dokumen rusak
+
+Berkas `TML-01.idk`:
+
+```indonesiaku
+# Modul toml: tipe nilai, larik tabel, bolak-balik, dokumen rusak ditolak
+impor toml
+dari toml impor GalatTOML
+d = toml.urai(chr(65279) + "judul = 'Kafe ☕'\r\nbuka = 07:30:00\r\nlibur = 2026-08-17\r\n[[menu]]\r\nharga = 12_500\r\nopsi = { gula = true, ukuran = [1.5, 0xFF] }\r\n[[menu]]\r\nnama = \"\\u00e9\"\r\n")
+cetak(d)
+cetak(toml.bentuk(d))
+cetak(toml.urai(toml.bentuk(d)) == d)
+untuk s dalam ["sandi = rahasia", "[a]\n[a]", "a = 01", "a = 2026-02-30", "a = " + "[" * 5000] {
+    coba {
+        toml.urai(s, "app.toml")
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk TML-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+{"judul": "Kafe ☕", "buka": WaktuLokal("07:30:00"), "libur": TanggalLokal("2026-08-17"), "menu": [{"harga": 12500, "opsi": {"gula": benar, "ukuran": [1.5, 255]}}, {"nama": "é"}]}
+judul = "Kafe ☕"
+buka = 07:30:00
+libur = 2026-08-17
+
+[[menu]]
+harga = 12500
+
+[menu.opsi]
+gula = true
+ukuran = [1.5, 255]
+
+[[menu]]
+nama = "é"
+
+benar
+app.toml:1:9: nilai tidak dikenal (teks harus berkutip)
+app.toml:2:1: tabel [a] didefinisikan dua kali
+app.toml:1:5: angka tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:105: kedalaman melebihi batas 100
+```
+
+BOM dan CRLF di masukan tidak mengubah hasil, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2215,6 +2359,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-21 | Argumen ke berkas `.bat`/`.cmd` (T-W6) | Jalankan `tests\test_proses_batch.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `PROSES BATCH: semua lulus`; tidak ada berkas penanda `terbobol.txt` |
 | WIN-22 | Modul `berkas`: junction dan jalur non-ASCII (Fase 17) | Jalankan `tests\test_berkas_windows.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `berkas Windows: lulus`; isi target junction tidak terhapus |
 | WIN-23 | Modul `surel` terhadap server SMTP lokal (Fase 21) | Git Bash: `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
+| WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
 
 ## 7. Hasil uji terakhir — `1.6.2`, 2026-11-11
 
@@ -2604,6 +2749,7 @@ sebagai bug hanya temuan terkonfirmasi.
 | T-W9 | Sedang | ✅ **Diperbaiki (1.6.0).** `ada_berkas()` memberi `salah` untuk berkas yang ada tetapi sedang dikunci proses lain (memakai `fopen`, bukan `stat`); `jalur.ada()` benar. Kini memakai metadata (`GetFileAttributesExW` / `stat`) yang sama dengan `jalur.ada()`; direktori dijawab `salah` di semua OS (dulu `benar` di Linux/macOS). Dijaga `tests/test_ada_berkas_terkunci.ps1` (sabotase: 2/4 merah) + `examples/ada_berkas.idk`, kasus WIN-17 dan PUS-06 |
 | T-W10 | Sedang | ✅ **Diperbaiki (1.6.0).** Jalur lebih dari 260 karakter tidak didukung: `ada_berkas` salah, `baca_semua` dan `isi_direktori` gagal, walau `LongPathsEnabled=1` (biner tanpa manifest `longPathAware`). Kini `keLebarJalur()` di `src/sistem.c` memberi awalan `\\?\` pada jalur yang bentuk absolutnya ≥ 248 karakter. Dijaga `tests/test_jalur_panjang.ps1` (sabotase per titik panggil: 6/6 merah), kasus WIN-18 |
 | T-W11 | Rendah | `jam()` mengukur waktu dinding di Windows, padahal dokumentasi menyebut waktu CPU (`clock()` di UCRT) |
+| T-W14 | Tinggi | **Diperbaiki di kode, menunggu uji paket rilis.** Handshake TLS 1.3 gagal dengan `SSL - Internal error` pada paket 1.6.2 yang terpasang (GCC 15.2 + mbedTLS 3.6.2); TLS 1.2 berhasil. Ditemukan CI saat menguji klien Redis dan SMTP. mbedTLS dinaikkan ke 3.6.8; regresi `tests/tls_lokal.sh` (WIN-24) |
 
 **Temuan tingkat tinggi yang tidak khas Windows** (bug bahasa, kemungkinan
 sama di macOS dan Linux). **Semuanya sudah diperbaiki.** Kolom Regresi menyebut

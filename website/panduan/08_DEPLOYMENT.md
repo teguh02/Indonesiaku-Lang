@@ -481,6 +481,45 @@ membuat ID sendiri.
 - Hasil uji beban. Belum ada angka kapasitas resmi; ukur sendiri sebelum
   mengandalkan server ini.
 
+## 8.11 Tugas terjadwal
+
+Modul `penjadwal` ([bab 7](07_PUSTAKA_STANDAR.md), §2.37) berjalan di proses
+sendiri, terpisah dari server web. Pilih **salah satu** cara.
+
+**A. Proses yang terus hidup.** Layanan kedua dari image yang sama:
+
+```yaml
+  penjadwal:
+    build: .
+    command: ["indk", "/app/tugas.idk"]     # memanggil p.jalankan()
+    restart: unless-stopped
+```
+
+Jangan menaikkan jumlah replikanya: tidak ada kunci antarproses, jadi dua
+replika menjalankan setiap tugas dua kali. `docker stop` memutus tugas yang
+sedang berjalan (SIGTERM belum ditangani), jadi tugas harus aman diulang.
+
+**B. Cron sistem, sekali per menit.** Tidak ada proses yang menetap:
+
+```indonesiaku-takjalan
+# tugas.idk
+impor penjadwal
+p = penjadwal.Penjadwal()
+p.tambah("laporan", penjadwal.Cron("0 6 * * *", "+07:00"), buat_laporan, ulang = 2)
+keluar(1 jika panjang(p.jalankan_jatuh_tempo()) > 0 selain 0)
+```
+
+```cron
+* * * * * flock -n /run/lock/tugas.lock indk /app/tugas.idk
+```
+
+`jalankan_jatuh_tempo()` menjalankan jadwal dalam 60 detik yang berakhir di
+awal menit ini, jadi cron harus memanggilnya **setiap menit**. Menit yang tidak
+terpanggil tidak dikejar, dan `misfire` tidak berlaku. `flock -n` mencegah dua
+proses berjalan bersamaan; akibatnya, jadwal pada menit saat proses
+sebelumnya masih bekerja terlewat. Bila ada tugas yang lebih lama dari satu
+menit, pakai cara A atau pisahkan ke skrip dan berkas kunci tersendiri.
+
 ---
 
 Bab sebelumnya: [7. Referensi Pustaka Standar](07_PUSTAKA_STANDAR.md)

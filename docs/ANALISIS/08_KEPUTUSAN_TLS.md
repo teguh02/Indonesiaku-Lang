@@ -140,6 +140,10 @@ dengan pesan yang menyebut cara menunjuk bundel CA.
 
 **Vendor mbedTLS 3.6.2 (LTS) ke `src/vendor/mbedtls/`, tautkan statis.**
 
+> **Pembaruan 2026-12-27:** versi yang di-vendor kini **3.6.8**. 3.6.2 gagal di
+> TLS 1.3 bila dibangun dengan GCC 15 (T-W14) dan tertinggal beberapa perbaikan
+> CVE. Angka ukuran dan pengujian di dokumen ini tetap hasil ukur 3.6.2.
+
 Alasannya, berurutan:
 
 1. **Sifat mandiri biner dipertahankan** — syarat yang membuat ini terblokir

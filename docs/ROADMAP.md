@@ -724,7 +724,7 @@ Bagian ini menyatukan rencana P1–P7, WDB-01–05, WEB-01–07, DX-01–02, SSR
    - **Model konkurensi ditulis apa adanya, bukan diklaim setara server produksi**: satu permintaan pada satu waktu. VM ini satu utas dan belum punya primitif thread, jadi worker/backpressure belum berlaku — lihat komentar `ponytail:` di `pustaka/web.idk`.
 2. [x] Perluas klien pustaka/http.idk sehingga http_ambil dapat menerima https:// (**P2**). Pilih TLS library yang terawat; aktifkan verifikasi CA dan hostname secara default; timeout dan redirect dibatasi; insecure-by-default dilarang.
    - Selesai 1.5.0: `http_ambil()` menerima `https://` lewat builtin
-     `tls_mulai(soket, host)`. Ditenagai **mbedTLS 3.6.2 (LTS)** yang di-vendor
+     `tls_mulai(soket, host)`. Ditenagai **mbedTLS (LTS, kini 3.6.8)** yang di-vendor
      di `src/vendor/mbedtls/` dan ditaut statis — biner tetap hanya menaut
      libc/libm, jadi sifat mandirinya terjaga. Dasar keputusan + angka
      pengukurannya ada di [`docs/ANALISIS/08_KEPUTUSAN_TLS.md`](ANALISIS/08_KEPUTUSAN_TLS.md).
@@ -1067,7 +1067,7 @@ kalkulator-indonesiaku/
 
 ### Fase 21 — Real-time, cache, komunikasi dan background processing
 
-**Status:** 🟨 sebagian (V1 email SMTP: `pustaka/surel.idk`). **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
+**Status:** 🟨 sebagian (V1 email SMTP: `pustaka/surel.idk`; V1 penjadwal; sisanya per langkah di bawah). **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
 
 **Tujuan:** aplikasi nyata memiliki WebSocket, Redis/cache, email, antrean tugas dan scheduler. Utamakan library `.idk` di atas primitive native yang sudah teruji; **tidak semua fitur harus dibuat di C atau menjadi keyword compiler**.
 
@@ -1078,7 +1078,7 @@ kalkulator-indonesiaku/
 3. [ ] **(prioritas 2)** Implementasikan **Redis** client beserta pooling yang terukur, timeout/TLS/auth, TTL, namespace key, cache-aside dan opsi session store. Hindari cache secrets sembarangan; uji gagal koneksi dan invalidasi.
 4. [x] **(prioritas 1 — selesai, V1)** Implementasikan **email SMTP** dengan STARTTLS/SMTP TLS, validasi sertifikat, auth aman, MIME/multipart, lampiran, batas ukuran, dan pencegahan header injection. Sediakan contoh notifikasi dan reset password tanpa menyimpan rahasia di kode. *(`pustaka/surel.idk`, rencana `docs/RENCANA_FITUR/selesai/smtp.md`; ditunda: OAuth2, `cid:`, DKIM, batas waktu connect)*
 5. [ ] Implementasikan **background job queue**: enqueue, worker, retry dengan exponential backoff, idempotency key, dead-letter/error handling, concurrency limit dan shutdown. Bedakan pengiriman *at least once* dari klaim *exactly once*; gunakan Redis/DB sebagai backend sesuai kebutuhan.
-6. [ ] **(prioritas 3)** Implementasikan **scheduler** untuk tugas sekali jalan/berulang, timezone dan DST, locking bila lebih dari satu worker, kebijakan misfire, retry serta graceful shutdown.
+6. [ ] **(prioritas 3)** Implementasikan **scheduler** untuk tugas sekali jalan/berulang, timezone dan DST, locking bila lebih dari satu worker, kebijakan misfire, retry serta graceful shutdown. *(🟨 sebagian — V1 `pustaka/penjadwal.idk`, `docs/RENCANA_FITUR/selesai/penjadwal.md`: sekali/selang/cron 5 field, offset tetap, misfire, percobaan ulang, berhenti dari tugas, `jalankan_jatuh_tempo()` untuk cron sistem. **Sisa:** zona IANA dan DST, kunci antarproses, berhenti lewat SIGTERM.)*
 7. [ ] Buat contoh teruji: chat WebSocket minimal, cache CRUD, email notifikasi, import data dalam job, dan backup terjadwal. Masukkan tes integrasi container terisolasi untuk Redis/SMTP serta negative/security tests.
 8. [ ] Dokumentasikan batas dukungan produksi, konfigurasi environment, deployment worker terpisah dari web server, monitoring antrean dan batas resource.
 
@@ -1138,7 +1138,7 @@ kalkulator-indonesiaku/
 
 ### Fase 24 — Unicode, i18n, konfigurasi dan format pertukaran data
 
-**Status:** 🟨 sebagian — V1: `pustaka/konfigurasi.idk` (`.env`/INI, prioritas sumber, skema, rahasia) dan `pustaka/unicode.idk` (case mapping Latin/Yunani/Sirilik, spasi Unicode); rencana di `docs/RENCANA_FITUR/selesai/unicode_i18n_konfigurasi.md`. TOML/YAML, normalisasi, locale belum. **Kandidat rilis rekomendasi:** `v1.19.0-rc.1`. **Rilis stabil rekomendasi:** `v1.19.0`. **Ketergantungan:** Fase 23 untuk encoding/binary, Fase 10–12 untuk aplikasi nyata, dan pustaka standar yang sudah ada.
+**Status:** 🟨 sebagian — V1: `pustaka/konfigurasi.idk` (`.env`/INI, prioritas sumber, skema, rahasia) dan `pustaka/unicode.idk` (case mapping Latin/Yunani/Sirilik, spasi Unicode); rencana di `docs/RENCANA_FITUR/selesai/unicode_i18n_konfigurasi.md`. `pustaka/toml.idk` (TOML 1.0, belum dirilis): `docs/RENCANA_FITUR/selesai/toml.md`. YAML, normalisasi, locale belum. **Kandidat rilis rekomendasi:** `v1.19.0-rc.1`. **Rilis stabil rekomendasi:** `v1.19.0`. **Ketergantungan:** Fase 23 untuk encoding/binary, Fase 10–12 untuk aplikasi nyata, dan pustaka standar yang sudah ada.
 
 **Tujuan:** memudahkan pengembangan aplikasi lintas bahasa/locale serta konfigurasi dan pertukaran data dengan format yang umum, tanpa mengubah sintaks inti Indonesiaku.
 
@@ -1147,13 +1147,13 @@ kalkulator-indonesiaku/
 1. [x] Buat `docs/RENCANA_FITUR/unicode_i18n_konfigurasi.md`; audit fungsi `teks`, `tanggal_waktu`, `jalur`, JSON, CSV, XML (Fase 19), serta `lingkungan` yang sudah ada; identifikasi kesenjangan dengan tes, bukan asumsi.
 2. [ ] *(sebagian: case mapping/case folding U+0000–U+052F dan whitespace di `unicode`; NFC/NFD/kategori/grapheme ditunda)* Definisikan operasi Unicode yang eksplisit: normalisasi NFC/NFD/NFKC/NFKD, case folding, kategori Unicode, whitespace, code point vs grapheme cluster; pertahankan semantik `panjang()` historis tanpa breaking change.
 3. [ ] Sediakan fasilitas locale/i18n yang teruji: format angka/mata uang/tanggal, pluralisasi, timezone data yang diperbarui, message catalog dan fallback; dokumentasikan dukungan locale OS yang berbeda.
-4. [ ] *(belum: TOML menunggu ekstraksi `urai_toml` dari `pustaka/paket.idk`; YAML ditunda, alasan di rencana fitur)* Tambahkan parser/serializer YAML dan TOML dengan batas ukuran/kedalaman, error lokasi, tipe yang terdefinisi dan keamanan; gunakan parser YAML **safe mode** secara default, tanpa konstruksi objek arbitrer.
-5. [ ] *(sebagian: `.env`/INI/lingkungan, prioritas dan skema selesai; sumber TOML/YAML menunggu butir 4)* Tambahkan loader konfigurasi terstruktur: environment variables, `.env` (opsional sesuai kebutuhan), berkas TOML/YAML/INI serta prioritas sumber dan validasi skema; jangan menulis secrets ke log atau memaksa konfigurasi global yang mengejutkan.
+4. [ ] *(sebagian: TOML selesai di `pustaka/toml.idk`, dipakai juga oleh `paket` dan `konfigurasi`; YAML ditunda, alasan di `docs/RENCANA_FITUR/selesai/toml.md` §7)* Tambahkan parser/serializer YAML dan TOML dengan batas ukuran/kedalaman, error lokasi, tipe yang terdefinisi dan keamanan; gunakan parser YAML **safe mode** secara default, tanpa konstruksi objek arbitrer.
+5. [ ] *(sebagian: `.env`/INI/TOML/lingkungan, prioritas dan skema selesai; sumber YAML menunggu butir 4)* Tambahkan loader konfigurasi terstruktur: environment variables, `.env` (opsional sesuai kebutuhan), berkas TOML/YAML/INI serta prioritas sumber dan validasi skema; jangan menulis secrets ke log atau memaksa konfigurasi global yang mengejutkan.
 6. [ ] Evaluasi MessagePack dan serialisasi biner lain sebagai paket opsional; tetapkan kebijakan kompatibilitas format, tipe/precision, dan keamanan deserialisasi tanpa eksekusi kode.
-7. [ ] *(sebagian: multilingual, emoji, combining mark, konfigurasi rusak, BOM/CRLF, batas ukuran, diferensial vs Python; DST/YAML/roundtrip belum)* Uji input multilingual, emoji, combining marks, kasus Turkish locale, DST, file konfigurasi rusak, YAML bombs/tags, serialisasi roundtrip, resource limits serta lintas platform.
+7. [ ] *(sebagian: multilingual, emoji, combining mark, konfigurasi rusak, BOM/CRLF, batas ukuran, diferensial vs Python, roundtrip TOML; DST/YAML belum)* Uji input multilingual, emoji, combining marks, kasus Turkish locale, DST, file konfigurasi rusak, YAML bombs/tags, serialisasi roundtrip, resource limits serta lintas platform.
 8. [ ] Buat contoh aplikasi multibahasa dan konfigurasi lingkungan dev/test/production; lengkapi dokumentasi referensi dan migrasi.
 
-**Contoh API ilustratif (belum tersedia):** `unicode.normalisasi("NFC", teks)`, `lokalisasi.format_tanggal(waktu, "id-ID")`, `konfigurasi.muat("aplikasi.toml")`.
+**Contoh API ilustratif (belum tersedia):** `unicode.normalisasi("NFC", teks)`, `lokalisasi.format_tanggal(waktu, "id-ID")`. **Sudah tersedia:** `konfigurasi.muat(berkas = "aplikasi.toml")`, `toml.urai(teks)`.
 
 **Gerbang rilis:** Unicode dan timezone teruji, parser aman untuk input tak tepercaya, tidak ada perubahan diam-diam pada perilaku teks lama, dan dokumentasi jelas membedakan fitur wajib vs opsional.
 
@@ -1230,10 +1230,10 @@ kalkulator-indonesiaku/
 | 18 | Enkripsi/kriptografi dan keamanan interpreter/VM | 🟨 sebagian — modul `kripto` V1 selesai (AES-256-GCM, ChaCha20-Poly1305, HKDF, CSPRNG, hash kata sandi PBKDF2); Argon2id belum tersedia (mbedTLS belum mendukung); keamanan runtime/VM (sandbox lanjutan) belum diaudit terpisah |
 | 19 | Kelengkapan pustaka, XML, validasi, dokumentasi ala kategori W3Schools | 🟨 sebagian — modul `validasi`, `tanggal_waktu`, `xml` V1 selesai; dokumentasi gaya W3Schools (per-kategori interaktif) belum dikerjakan |
 | 20 | Async I/O, concurrency dan cancellation | ⬜ belum — belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
-| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — SMTP V1 selesai (`pustaka/surel.idk`); sisanya lihat Fase 21 |
+| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — SMTP V1 (`pustaka/surel.idk`) dan penjadwal V1 (`pustaka/penjadwal.idk`); status bagian lain ada di Fase 21 |
 | 22 | Logging, profiling, observability, kompatibilitas dan keamanan rilis | 🟨 sebagian — Observability V1 selesai (`app.pantau()`: /health, /ready, /metrics Prometheus; `log.idk` format JSON + request_id); profiling (`indk profil`) sudah ada dari fase sebelumnya; kompatibilitas rilis lintas-OS belum diaudit penuh |
 | 23 | Byte/buffer, streaming, ZIP/TAR/gzip dan keamanan arsip | 🟨 sebagian — V1 gzip/zlib + TAR/TAR.GZ/ZIP dengan ekstraksi aman; tipe `bita`/stream belum |
-| 24 | Unicode, i18n, konfigurasi, YAML/TOML dan serialisasi | 🟨 sebagian — modul `konfigurasi` (.env/INI) dan `unicode` (huruf besar/kecil/lipat Latin-Yunani-Sirilik) V1 selesai; **TOML dan YAML belum ada modul publik** meski parser TOML privat sudah ada di `paket.idk` (lihat rekomendasi — tinggal diekstrak)
+| 24 | Unicode, i18n, konfigurasi, YAML/TOML dan serialisasi | 🟨 sebagian — modul `konfigurasi` (.env/INI/TOML), `toml` (TOML 1.0, baca dan tulis) dan `unicode` (huruf besar/kecil/lipat Latin-Yunani-Sirilik) V1 selesai; **YAML belum ada**
 | 25 | CLI framework, HTTP test client, MQTT/RabbitMQ opsional | 🟨 sebagian — V1: `cli` (sub-perintah, bantuan, validasi, kode keluar, autocomplete Bash) dan `uji_http` (klien uji in-process + asersi, terpadu `indk uji`); broker MQTT/AMQP ditunda |
 | Lintas fase | Validasi 3 aplikasi nyata (SSR, REST API, otomasi server) | ⬜ belum |
 
