@@ -111,6 +111,21 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+- **`coba` tidak menangkap galat VM di dalam generator, `peta`/`saring`, metode
+  ajaib, dan badan modul.** Pembagian dengan nol, indeks di luar jangkauan, dan
+  galat VM lain melewati `kecuali` di tempat itu; hanya `naikkan` yang
+  tertangkap. Kini semuanya tertangkap seperti di kode biasa.
+- **`coba` di dalam generator tidak ikut tertunda.** Selama generator berhenti
+  di `hasilkan`, `kecuali`-nya bisa menangkap galat milik pemanggil. Sesudah
+  dilanjutkan, `kecuali`-nya sendiri tidak lagi bekerja.
+- **Closure di dalam generator terputus dari variabelnya setelah `hasilkan`.**
+  Badan generator dan closure kini tetap berbagi satu variabel, seperti Python.
+- **Closure yang menangkap variabel di badan gelung bisa membaca nilai lain
+  setelah `hentikan` atau `lanjut`.** Variabelnya kini tetap utuh, seperti
+  saat badan gelung selesai biasa.
+- **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
+  pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
+  pengimpor bisa menangkapnya.
 - **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi

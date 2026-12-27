@@ -1657,6 +1657,63 @@ dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
 Satu bit tag yang dibalik harus menghentikan program (gagal tertutup);
 nomor baris pada jejak menunjuk `pustaka/kripto.idk`.
 
+#### GALAT-06 — `coba` dan closure di dalam generator dan panggilan balik `peta`
+
+Berkas `GALAT-06.idk`:
+
+```indonesiaku
+# coba dan closure di dalam generator serta panggilan balik
+fungsi g_vm() {
+    coba { x = 1 // 0 } kecuali e { cetak("generator:", e) }
+    hasilkan 7
+}
+untuk x dalam g_vm() { cetak(x) }
+fungsi aman(n) {
+    coba { kembalikan 10 // n } kecuali e { kembalikan "galat" }
+}
+cetak(peta(aman, [2, 0, 5]))
+
+fungsi g_tunda() {
+    coba {
+        hasilkan 1
+        naikkan "dari badan"
+    } kecuali e { cetak("badan menangkap:", e) }
+    hasilkan 2
+}
+fungsi pakai() { untuk x dalam g_tunda() { naikkan "dari pemanggil" } }
+coba { pakai() } kecuali e { cetak("pemanggil menangkap:", e) }
+untuk x dalam g_tunda() { cetak(x) }
+
+fungsi g_closure() {
+    n = 0
+    fungsi naik() { nonlokal n  n += 1  kembalikan n }
+    hasilkan naik
+    hasilkan n
+}
+it = iter(g_closure())
+naik = lanjutkan(it)
+naik()
+naik()
+cetak(lanjutkan(it))
+```
+
+Jalankan `indk GALAT-06.idk`. **Kode keluar: `0`.** Sampai 1.8.0 program ini
+berhenti dengan kode 70 di pembagian pertama.
+
+stdout yang diharapkan:
+
+```text
+generator: Pembagian dengan nol.
+7
+[5, "galat", 2]
+pemanggil menangkap: dari pemanggil
+1
+badan menangkap: dari badan
+2
+2
+```
+
+
 ### ARS — Kompresi dan arsip (Fase 23)
 
 #### ARS-01 — `kompres`: gzip/zlib, NUL di tengah data, bom dekompresi dibatasi
