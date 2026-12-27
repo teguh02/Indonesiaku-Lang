@@ -382,6 +382,16 @@
       });
     }
 
+    // Alamat berasal dari luar, jadi halamannya dipilih dengan perbandingan
+    // tetap, bukan dengan memanggil metode yang namanya ikut dari alamat.
+    function isiHalaman(r) {
+      if (r.jenis === "beranda") return halBeranda();
+      if (r.jenis === "az") return halAZ(r.nilai);
+      if (r.jenis === "modul") return halModul(r.nilai);
+      if (r.jenis === "kategori") return halKategori(r.nilai);
+      return halEntri(r.nilai);
+    }
+
     function gambar(pindah) {
       if (!utama.isConnected) return;   // katalog tiba setelah pembaca pindah halaman
       if (gagal) {
@@ -394,7 +404,7 @@
       gambarNav(r);
       if (kotak.value.trim()) return gambarCari();
       status.textContent = "";
-      utama.replaceChildren.apply(utama, { beranda: halBeranda, az: halAZ, modul: halModul, kategori: halKategori, entri: halEntri }[r.jenis](r.nilai));
+      utama.replaceChildren.apply(utama, isiHalaman(r));
       var h1 = document.getElementById("ref-judul");
       document.title = (r.jenis === "beranda" ? "" : h1.textContent + " — ") + t("ref_judul") + " — Indonesiaku";
       if (!pindah) return;
