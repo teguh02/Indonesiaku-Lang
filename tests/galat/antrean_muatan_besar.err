@@ -1,0 +1,6 @@
+muatan 16385 bita melebihi batas 16384; simpan datanya di tempat lain dan kirim id-nya
+[baris 109, kolom 140] dalam _muatan_json()
+    …datanya di tempat lain dan kirim id-nya")
+                                             ^
+[baris 175, kolom 39] dalam masukkan()
+[baris 2, kolom 54] dalam skrip

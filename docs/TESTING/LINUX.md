@@ -2059,6 +2059,145 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+#### SRL-01 — Modul `surel`: menyusun email dan amplop
+
+Berkas `SRL-01.idk`:
+
+```indonesiaku
+# Email UTF-8 dengan tembusan buta dan lampiran, tanpa jaringan
+impor surel
+impor tanggal_waktu
+p = surel.Pesan("Toko Çelik <toko@contoh.id>", ("Santoso, Budi", "budi@contoh.id"), "Nota ☕",
+    teks="Total = 10.000", tembusan_buta="arsip@contoh.id", id_pesan="1@contoh.id",
+    tanggal=tanggal_waktu.buat(2026, 12, 27, 10, 0, 0, offset="+07:00"))
+p.lampirkan("nota.txt", "kopi")
+cetak(ganti(p.mime(), "\r\n", "\n"))
+cetak(p.penerima())
+coba {
+    surel.Klien("contoh.id", keamanan="tanpa", pengguna="u", sandi="RAHASIA")
+} kecuali Galat sebagai e {
+    cetak(e.pesan)
+}
+```
+
+Jalankan `indk SRL-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+Date: Sun, 27 Dec 2026 10:00:00 +0700
+From: =?UTF-8?B?VG9rbyDDh2VsaWs=?= <toko@contoh.id>
+Message-ID: <1@contoh.id>
+Subject: =?UTF-8?B?Tm90YSDimJU=?=
+To: "Santoso, Budi" <budi@contoh.id>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_indk_mixed"
+
+--=_indk_mixed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Total =3D 10.000
+--=_indk_mixed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename="nota.txt"
+
+a29waQ==
+--=_indk_mixed--
+
+["budi@contoh.id", "arsip@contoh.id"]
+sandi tidak dikirim lewat koneksi tanpa enkripsi; pakai keamanan="starttls" atau "tls", atau izinkan_auth_polos=benar untuk server lokal
+```
+
+stderr kosong. Tidak butuh internet. Pengirimannya (TLS, STARTTLS, AUTH, server
+yang putus atau diam) diuji otomatis oleh `tests/surel_server.sh`.
+
+#### SRL-02 — Header injection lewat subjek email ditolak
+
+Berkas `SRL-02.idk`:
+
+```indonesiaku
+# CRLF di subjek tidak boleh menjadi header Bcc baru
+impor surel
+cetak("sebelum")
+surel.Pesan("toko@contoh.id", "budi@contoh.id", "Halo\r\nBcc: korban@contoh.id", teks="x")
+cetak("tidak tercetak")
+```
+
+Jalankan `indk SRL-02.idk`. **Kode keluar: `70`.**
+
+stdout yang diharapkan:
+
+```text
+sebelum
+```
+
+stderr yang diharapkan:
+
+```text
+subjek tidak boleh memuat CR, LF, atau karakter kontrol
+[baris 59, kolom 94] dalam _satu_baris()
+    …eh memuat CR, LF, atau karakter kontrol")
+                                             ^
+[baris 352, kolom 52] dalam init()
+[baris 4, kolom 90] dalam skrip
+```
+
+Nomor baris pada jejak menunjuk `pustaka/surel_pesan.idk`.
+
+### RDS — Redis (Fase 21)
+
+#### RDS-01 — Modul `redis`: codec, batas balasan, konfigurasi (tanpa server)
+
+Berkas `RDS-01.idk`:
+
+```indonesiaku
+# Modul redis tanpa server: codec RESP2, batas, dan konfigurasi
+impor redis
+impor bita
+dari redis impor GalatRedis
+fungsi sumber(data) {
+    pos = [0]
+    kembalikan fungsi() {
+        variabel i = pos[0]
+        pos[0] = i + 1
+        kembalikan data[i:i + 1]
+    }
+}
+cetak(repr(redis.enkode(["SET", "kota", "é\r\nFLUSHALL"])))
+p = redis.Pembaca(sumber(bita.ke_bita("*3\r\n$3\r\né!\r\n:-7\r\n$-1\r\n-WRONGTYPE salah\r\n")))
+cetak(p.baca())
+g = p.baca()
+cetak(g.kode, "|", g.pesan)
+coba {
+    redis.Pembaca(sumber(bita.ke_bita("$1000001\r\n")), 1000000).baca()
+} kecuali GalatRedis sebagai e {
+    cetak("ditolak:", e.pesan)
+}
+coba {
+    redis.sambung({"password": "x"})
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+```
+
+Jalankan `indk RDS-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+"*3\r\n$3\r\nSET\r\n$4\r\nkota\r\n$12\r\né\r\nFLUSHALL\r\n"
+["é!", -7, kosong]
+WRONGTYPE | WRONGTYPE salah
+ditolak: balasan Redis melebihi batas 1000000 bita
+redis.sambung(): konfigurasi tidak dikenal: password
+```
+
+Panjang `$12` dihitung dalam bita dan mencakup `\r\nFLUSHALL`, jadi isinya
+tetap data. Perilaku terhadap server diuji `tests/redis_driver.sh` (bagian 5).
+
 ### JDW — Penjadwal (Fase 21)
 
 #### JDW-01 — Modul `penjadwal`: cron pada akhir bulan, kabisat, tahun baru, ekspresi tidak sah
@@ -2203,6 +2342,103 @@ app.toml:1:105: kedalaman melebihi batas 100
 
 BOM dan CRLF di masukan tidak mengubah hasil, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
 
+### ATR — Antrean tugas (Fase 21)
+
+#### ATR-01 — Modul `antrean`: jeda berlipat, tugas mati, diulangi, kunci idempotensi
+
+Berkas `ATR-01.idk`:
+
+```indonesiaku
+# Modul antrean: jeda berlipat, tugas mati, diulangi, kunci idempotensi
+impor antrean
+impor log
+log.ambil_pencatat("antrean").atur_ambang(100)
+kini = 0
+fungsi jam_palsu() {
+    kembalikan kini
+}
+fungsi tidur_palsu(n) {
+    global kini
+    kini += n
+}
+q = antrean.Antrean(":memory:", jam = jam_palsu)
+p = antrean.Pekerja(q, tidur = tidur_palsu)
+rusak = benar
+p.tangani("surel", fungsi(t) {
+    cetak(kini, "percobaan", t.percobaan, t.muatan)
+    jika rusak { naikkan "layanan mati" }
+}, ulang = 3, jeda_ulang = 10, jeda_maks = 25)
+id = q.masukkan("surel", {"pesanan": 17}, kunci = "surel-17")
+cetak("id sama:", q.masukkan("surel", {"pesanan": 17}, kunci = "surel-17") == id)
+p.jalankan(henti_bila = fungsi() { kembalikan panjang(q.tugas_mati()) == 1 })
+cetak(q.lihat(id)["status"], q.lihat(id)["galat"])
+rusak = salah
+cetak("diulangi:", q.ulangi(id))
+p.kerjakan_satu()
+cetak(q.statistik())
+```
+
+Jalankan `indk ATR-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+id sama: benar
+0 percobaan 1 {"pesanan": 17}
+10 percobaan 2 {"pesanan": 17}
+30 percobaan 3 {"pesanan": 17}
+55 percobaan 4 {"pesanan": 17}
+mati layanan mati
+diulangi: benar
+55 percobaan 1 {"pesanan": 17}
+{"surel": {"menunggu": 0, "berjalan": 0, "selesai": 1, "mati": 0, "telat": 0}}
+```
+
+Selesai seketika: jam hanya maju lewat `tidur_palsu`. Jeda 10, 20, lalu 25 (dibatasi `jeda_maks`).
+
+#### ATR-02 — Modul `antrean`: tugas dari proses yang mati di tengah kerja diambil lagi
+
+Berkas `ATR-02.idk`:
+
+```indonesiaku
+# Modul antrean: tugas dari proses yang mati di tengah kerja diambil lagi
+impor antrean
+impor proses
+jalur = "atr02.db"
+jika panjang(argumen) > 0 {
+    p = antrean.Pekerja(antrean.Antrean(jalur), sewa = 2)
+    p.tangani("a", fungsi(t) { keluar(9) })     # mati sebelum melapor
+    p.jalankan()
+}
+jika ada_berkas(jalur) { hapus_berkas(jalur) }
+q = antrean.Antrean(jalur)
+q.masukkan("a", "penting")
+cetak("pekerja 1 keluar dengan kode", proses.jalankan([jalur_indk(), "ATR-02.idk", "anak"]).kode_keluar)
+cetak("status", q.lihat(1)["status"])
+p = antrean.Pekerja(q)
+p.tangani("a", fungsi(t) {
+    cetak("pekerja 2: percobaan", t.percobaan, t.muatan)
+    p.berhenti()
+})
+p.jalankan()
+cetak("status", q.lihat(1)["status"])
+q.tutup()
+hapus_berkas(jalur)
+```
+
+Jalankan `indk ATR-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+pekerja 1 keluar dengan kode 9
+status berjalan
+pekerja 2: percobaan 2 penting
+status selesai
+```
+
+Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
@@ -2314,6 +2550,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | LIN-14 | Proses anak | PUS-05 | `0 benar` |
 | LIN-15 | Shell bash, zsh, dan sh (dash) | CLI-04 di setiap shell | `3 ["satu", "dua tiga", "3"]` |
 | LIN-16 | Modul `berkas`: symlink tidak diikuti, unduhan lokal (Fase 17) | `bash tests/berkas_tautan.sh` dan `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo | `ok   berkas: tautan simbolik tidak diikuti` dan `ok   jaringan.unduh() terhadap server lokal` |
+| LIN-17 | Modul `surel` terhadap server SMTP lokal (Fase 21) | `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 
 ## 7. Hasil uji terakhir — `1.6.1`, 2026-11-10
 

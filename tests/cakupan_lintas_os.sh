@@ -78,6 +78,7 @@ tests/keamanan_app.sh
 tests/administrasi_mahasiswa.sh
 tests/versi_konsisten.sh
 tests/http_pengalihan_server.sh
+tests/antrean_pekerja.sh
 "
 
 # Baris bersambung (\ di ujung) digabung dulu, kalau tidak nama tes yang

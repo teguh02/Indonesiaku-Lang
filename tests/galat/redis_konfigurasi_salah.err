@@ -1,0 +1,7 @@
+redis.sambung(): konfigurasi tidak dikenal: password
+[baris 365, kolom 91] dalam _konfigurasi()
+    …onfigurasi tidak dikenal: " + ke_teks(k))
+                                             ^
+[baris 388, kolom 46] dalam init()
+[baris 634, kolom 33] dalam sambung()
+[baris 3, kolom 32] dalam skrip

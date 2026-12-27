@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien untuk tests/surel_server.sh: argumen[0] = direktori kerja server,
+# argumen[1] = "ca-lain" untuk hanya menguji sertifikat yang tidak tepercaya.
+impor "pustaka/json.idk"
+impor surel
+dari surel impor GalatSurel
+
+PENGGUNA = "toko@contoh.id"
+SANDI = "S4ndi-R4hasia!"
+port = json_urai(baca_semua(argumen[0] + "/port.json"))
+
+fungsi pesan(kepada = "budi@contoh.id", teks = "halo") {
+    kembalikan surel.Pesan("toko@contoh.id", kepada, "Uji", teks=teks)
+}
+
+fungsi klien(nama, keamanan = "tanpa", host = "127.0.0.1", auth = salah) {
+    kembalikan surel.Klien(host, port=port[nama], keamanan=keamanan, batas_waktu=1,
+        pengguna=PENGGUNA jika auth selain kosong, sandi=SANDI jika auth selain kosong,
+        izinkan_auth_polos=benar)
+}
+
+fungsi harap_galat(label, f) {
+    coba {
+        cetak(label, "TIDAK GAGAL", f())
+    } kecuali GalatSurel sebagai e {
+        variabel p = ganti(ganti(e.pesan, "127.0.0.1", "H"), "localhost", "H")
+        cetak(label, "->", turunan(e), p)
+        kembalikan e
+    }
+}
+
+fungsi turunan(e) {
+    untuk pasangan dalam [("autentikasi", surel.GalatAutentikasiSurel), ("smtp", surel.GalatSmtp),
+                          ("sambungan", surel.GalatSambunganSurel), ("keamanan", surel.GalatKeamananSurel),
+                          ("pesan", surel.GalatPesanSurel)] {
+        jika adalah_instansi(e, pasangan[1]) { kembalikan pasangan[0] }
+    }
+}
+
+fungsi uji_transport() {
+    hasil = klien("login", auth=benar).kirim(pesan(["budi@contoh.id", "tolak@contoh.id"]))
+    cetak("login:", hasil["diterima"], hasil["ditolak"])
+    cetak("tls:", klien("tls", "tls", "localhost", benar).kirim(pesan())["diterima"])
+
+    p = surel.Pesan("Toko Çelik <toko@contoh.id>", ["budi@contoh.id", ("Santoso, \"Budi\"", "b2@contoh.id")],
+        "Nota ☕ " + "panjang " * 20 + "akhir",
+        teks=".titik di awal\n..dua\r\n.\nQUIT\n" + "é" * 200 + "\nspasi \n= 10",
+        html="<p>Halo &amp; ☕</p>", tembusan_buta="buta@contoh.id")
+    p.lampirkan("data.bin", daftar(rentang(256)) * 3).lampirkan("nota \"日本\" 1.txt", "total ☕")
+    cetak("starttls:", klien("starttls", "starttls", "localhost", benar).kirim(p)["diterima"])
+}
+
+fungsi uji_penolakan() {
+    harap_galat("nama sertifikat", fungsi() { kembalikan klien("tls", "tls").kirim(pesan()) })
+    harap_galat("tanpa STARTTLS", fungsi() { kembalikan klien("tanpa_starttls", "starttls", auth=benar).kirim(pesan()) })
+    harap_galat("sisipan STARTTLS", fungsi() { kembalikan klien("injeksi", "starttls", auth=benar).kirim(pesan()) })
+    harap_galat("auth gagal", fungsi() { kembalikan klien("auth_gagal", auth=benar).kirim(pesan()) })
+    e = harap_galat("gema sandi", fungsi() { kembalikan klien("gema", auth=benar).kirim(pesan()) })
+    cetak("  sementara:", e.sementara, e.kode)
+    harap_galat("SIZE server", fungsi() { kembalikan klien("ukuran").kirim(pesan()) })
+}
+
+fungsi uji_koneksi() {
+    # Menulis ke soket yang ditutup lawan harus menjadi galat; di POSIX dulu
+    # SIGPIPE mematikan proses di sini (kode keluar 141).
+    s = soket_sambung("127.0.0.1", port["bukan_smtp"])
+    selagi soket_baca(s) != "" { }
+    coba {
+        untuk _ dalam rentang(50) { soket_tulis(s, "x" * 60000) }
+        cetak("lawan menutup: TIDAK GAGAL")
+    } kecuali GalatOS sebagai e {
+        cetak("lawan menutup: galat")
+    }
+    besar = teks_gabung(["x" * 60000 untuk _ dalam rentang(20)], "")
+    harap_galat("putus saat DATA", fungsi() { kembalikan klien("putus_data").kirim(pesan(teks=besar)) })
+    e = harap_galat("putus sesudah DATA", fungsi() { kembalikan klien("putus_sesudah").kirim(pesan()) })
+    cetak("  mungkin terkirim:", e.mungkin_terkirim)
+    harap_galat("diam", fungsi() { kembalikan klien("diam").kirim(pesan()) })
+    harap_galat("menetes", fungsi() { kembalikan klien("menetes").kirim(pesan()) })
+    harap_galat("bukan SMTP", fungsi() { kembalikan klien("bukan_smtp").kirim(pesan()) })
+    harap_galat("berbelit", fungsi() { kembalikan klien("berbelit").kirim(pesan()) })
+    dengan klien("putus_sekali") sebagai k {
+        k.kirim(pesan())
+        harap_galat("putus sekali", fungsi() { kembalikan k.kirim(pesan()) })
+        k.kirim(pesan())
+        cetak("pulih:", k.kirim(pesan())["diterima"])
+    }
+    e = harap_galat("4xx lalu 5xx", fungsi() { kembalikan klien("ulang").kirim(pesan(["sibuk@contoh.id", "tolak@contoh.id"])) })
+    cetak("  sementara:", e.sementara, panjang(e.ditolak))
+    dengan klien("ulang") sebagai k {
+        e = harap_galat("semua ditolak", fungsi() { kembalikan k.kirim(pesan("tolak@contoh.id")) })
+        cetak("  ditolak:", e.ditolak)
+        cetak("sesudahnya:", k.kirim(pesan())["diterima"])
+    }
+}
+
+jika panjang(argumen) > 1 {
+    harap_galat("CA lain", fungsi() { kembalikan klien("tls", "tls", "localhost").kirim(pesan()) })
+} selain {
+    uji_transport()
+    uji_penolakan()
+    uji_koneksi()
+}
