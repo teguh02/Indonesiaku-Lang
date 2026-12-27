@@ -1,0 +1,175 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# Codec RESP2 pustaka/redis.idk tanpa jaringan: enkode perintah, dekode
+# balasan yang dipecah per bita, batas ukuran dan sarang.
+# Uji terhadap server ada di tests/redis_driver.sh.
+
+impor redis
+impor bita
+dari redis impor GalatRedis, GalatProtokolRedis, GalatServerRedis
+
+# Sumber bita dari teks/daftar bita, `potong_per` bita setiap kali dibaca.
+fungsi sumber(isi, potong_per) {
+    data = isi
+    jika jenis(isi) == "teks" { data = bita.ke_bita(isi) }
+    pos = [0]
+    kembalikan fungsi() {
+        variabel awal = pos[0]
+        pos[0] = awal + potong_per
+        kembalikan data[awal:awal + potong_per]
+    }
+}
+
+fungsi tampil(t) { cetak(ganti(ganti(t, "\r", "\\r"), "\n", "\\n")) }
+
+# Dekode dengan potongan 1, 2, 7 dan 4096 bita; semuanya harus sama.
+fungsi dekode(isi, mentah=salah) {
+    hasil = daftar()
+    untuk n dalam [1, 2, 7, 4096] {
+        nilai = redis.Pembaca(sumber(isi, n)).baca(mentah)
+        jika adalah_instansi(nilai, GalatRedis) { nilai = nilai.pesan }
+        tambah(hasil, nilai)
+    }
+    pastikan hasil[0] == hasil[1] dan hasil[1] == hasil[2] dan hasil[2] == hasil[3]
+    kembalikan hasil[0]
+}
+
+fungsi gagal(isi, maks=1000) {
+    coba {
+        redis.Pembaca(sumber(isi, 3), maks).baca()
+        cetak("TIDAK DITOLAK")
+    } kecuali GalatRedis sebagai e { cetak("ditolak:", e.pesan) }
+}
+
+fungsi uji_enkode() {
+    cetak("== enkode ==")
+    tampil(redis.enkode(["SET", "nama", "Budi"]))
+    # Panjang dihitung dalam BITA, bukan karakter.
+    tampil(redis.enkode(["SET", "kota", "é世"]))
+    # CRLF di dalam nilai tetap data: panjangnya sudah dinyatakan.
+    tampil(redis.enkode(["SET", "x", "a\r\nFLUSHALL\r\n"]))
+    tampil(redis.enkode(["INCRBY", "n", 5, -1, 2.5, ""]))
+    cetak(redis.enkode(["SET", "b", [0, 255, 13, 10]])[-10:])
+    untuk salah_tipe dalam [kosong, benar, {"a": 1}, [256], [1.5]] {
+        coba { redis.enkode(["SET", "k", salah_tipe]) } kecuali GalatTipe sebagai e { cetak(e.pesan) }
+    }
+}
+
+fungsi uji_dekode() {
+    cetak("== dekode ==")
+    cetak(dekode("+OK\r\n"))
+    cetak(dekode(":-42\r\n"), dekode(":9223372036854775807\r\n"))
+    cetak(repr(dekode("$6\r\né世a\r\n")), repr(dekode("$0\r\n\r\n")), dekode("$-1\r\n"))
+    cetak(repr(dekode("$4\r\n\r\n\r\n\r\n")))
+    cetak(dekode("*4\r\n$1\r\na\r\n:7\r\n$-1\r\n*2\r\n+x\r\n*0\r\n"), dekode("*-1\r\n"))
+    cetak(dekode("-WRONGTYPE tipe salah\r\n"))
+    cetak(dekode([36, 51, 13, 10, 255, 0, 128, 13, 10], benar))
+    cetak(dekode([45, 69, 82, 82, 32, 255, 13, 10]))
+    # Galat di dalam larik (EXEC) menjadi nilai, elemen lain tetap ada.
+    larik = redis.Pembaca(sumber("*2\r\n-ERR gagal\r\n:1\r\n", 1)).baca()
+    cetak(larik[0].kode, larik[1])
+}
+
+fungsi uji_batas() {
+    cetak("== posisi dan batas ==")
+    # Isi bukan UTF-8 di tengah larik: galat, tetapi balasan berikutnya utuh.
+    p = redis.Pembaca(sumber([42, 50, 13, 10, 36, 49, 13, 10, 255, 13, 10, 58, 49, 13, 10,
+                              43, 79, 75, 13, 10], 4))
+    cetak(p.baca().pesan)
+    cetak(p.baca(), p.tersisa())
+    gagal("$1001\r\n")
+    gagal("*2\r\n$600\r\n" + "a" * 600 + "\r\n$600\r\n")
+    gagal("*1\r\n" * 33 + ":1\r\n")
+    gagal("*9999999\r\n")
+    gagal("$-2\r\n")
+    gagal(":12x\r\n")
+    gagal(":99999999999999999999\r\n")
+    gagal(":9999999999999999999\r\n")
+    gagal("$3\r\nabcde\r\n")
+    gagal("+OK\rX")
+    gagal("HTTP/1.1 400 Bad Request\r\n")
+    gagal("+" + "a" * 65535 + "aaa")
+    # Baris biasa ikut dihitung, dan panjang raksasa tidak meluap diam-diam.
+    gagal("*3\r\n" + ("+" + "a" * 400 + "\r\n") * 3)
+    gagal("*2\r\n$1\r\na\r\n$9223372036854775807\r\n")
+    gagal("*1\r\n*9223372036854775807\r\n")
+    gagal("$5\r\nab")
+    gagal("")
+}
+
+# Ditolak sebelum menyentuh soket, jadi objek Klien tanpa koneksi cukup.
+fungsi uji_terlarang() {
+    cetak("== terlarang ==")
+    untuk p dalam [["SUBSCRIBE", "x"], ["monitor"], ["HELLO", 3], ["RESET"], ["client", "reply", "OFF"],
+                   ["CLIENT", [82, 69, 80, 76, 89], "OFF"], ["CONFIG GET", "x"], ["", 1]] {
+        coba { redis._periksa_perintah(p) cetak("LOLOS", p) } kecuali GalatNilai sebagai e {
+            cetak(e.pesan)
+        } kecuali GalatTipe sebagai e { cetak(e.pesan) }
+    }
+    cetak(redis._periksa_perintah(["client", "getname"]))
+}
+
+# Klien palsu cukup untuk menguji Tembolok tanpa jaringan.
+kelas KlienMemori {
+    init() { diri.isi = kamus() diri.mati = salah }
+    hidup() { kembalikan benar }
+    _cek() { jika diri.mati { naikkan redis.GalatKoneksiRedis("terputus") } }
+    ambil(k) { diri._cek() kembalikan diri.isi.ambil(k, kosong) }
+    simpan(k, v, ttl) { diri._cek() diri.isi[k] = v cetak("  SET", k, v, ttl) kembalikan benar }
+    hapus(k) {
+        diri._cek()
+        jika k dalam diri.isi { hapus_kunci(diri.isi, k) kembalikan 1 }
+        kembalikan 0
+    }
+}
+
+# Redis mati: sambung ulang dicoba sekali per jeda, bukan tiap permintaan.
+kelas KlienMati < KlienMemori {
+    init() { super.init() diri.mati = benar diri.percobaan = 0 }
+    hidup() { kembalikan salah }
+    sambung_ulang() { diri.percobaan = diri.percobaan + 1 diri._cek() }
+}
+
+fungsi uji_jeda() {
+    cetak("== jeda sambung ulang ==")
+    klien = KlienMati()
+    t = redis.Tembolok(klien, "toko", toleran=benar)
+    untuk i dalam rentang(5) { t.ingat("a", fungsi() { kembalikan 1 }) }
+    cetak(klien.percobaan)
+    kaku = redis.Tembolok(KlienMati(), "toko")
+    coba { kaku.ingat("a", fungsi() { kembalikan 1 }) } kecuali GalatRedis sebagai e { cetak(e.pesan) }
+    cetak(kaku.klien.percobaan)
+}
+
+fungsi uji_tembolok() {
+    cetak("== tembolok ==")
+    klien = KlienMemori()
+    t = redis.Tembolok(klien, "toko", ttl=300, toleran=benar)
+    fungsi muat() { cetak("  dihitung") kembalikan {"id": 7, "nama": "Kopi"} }
+    cetak(t.ingat("produk:7", muat))
+    cetak(t.ingat("produk:7", muat))
+    # `kosong` yang di-cache bukan berarti tidak ada.
+    cetak(t.ingat("nihil", fungsi() { cetak("  dihitung") kembalikan kosong }, ttl=5))
+    cetak(t.ingat("nihil", fungsi() { cetak("  JANGAN") kembalikan 1 }))
+    # Bentuk hasil pertama sama dengan hasil dari cache.
+    cetak(t.ingat("k", fungsi() { kembalikan {1: "a"} }), t.ambil("k"))
+    klien.isi["toko:rusak"] = "{bukan json"
+    cetak(t.ambil("rusak", "bawaan"))
+    cetak(t.hapus("produk:7"), t.hapus("produk:7"))
+    klien.mati = benar
+    cetak(t.ingat("produk:7", muat), t.simpan("a", 1))
+    # Invalidasi yang gagal tidak pernah ditelan, juga saat toleran.
+    coba { t.hapus("nihil") } kecuali GalatRedis sebagai e { cetak("hapus:", e.pesan) }
+    coba { redis.Tembolok(klien, "a:b") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+}
+
+uji_enkode()
+uji_dekode()
+uji_batas()
+uji_terlarang()
+uji_tembolok()
+uji_jeda()

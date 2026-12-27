@@ -26,6 +26,7 @@
     #include <windows.h>
     #include <shellapi.h>   // CommandLineToArgvW
 #else
+    #include <signal.h>
     #include <dirent.h>
     #include <fcntl.h>
     #include <sys/stat.h>
@@ -43,6 +44,23 @@
 #include "sistem.h"
 #include "vm.h"
 #include "mbedtls/sha256.h"
+
+#ifndef _WIN32
+static bool sigpipeDiabaikan = false;
+
+// Menulis ke soket yang sudah ditutup lawan menaikkan SIGPIPE, dan tindakan
+// bawaannya MEMATIKAN proses: kecuali tidak sempat menangkap apa pun. Bila
+// diabaikan, send()/write() gagal dengan EPIPE dan menjadi GalatOS biasa.
+// MSG_NOSIGNAL tidak cukup: tidak ada di macOS, dan TLS menulis lewat mbedTLS.
+// Dipanggil saat soket pertama dibuat, jadi `indk x | head` tanpa soket tetap.
+void sistemAbaikanSigpipe(void) {
+    struct sigaction lama;
+    if (sigaction(SIGPIPE, NULL, &lama) == 0 && lama.sa_handler == SIG_DFL) {
+        signal(SIGPIPE, SIG_IGN);
+        sigpipeDiabaikan = true;
+    }
+}
+#endif
 
 #define KELUARAN_MAKS (64u * 1024u * 1024u)   // per stream captured from a child
 
@@ -1584,6 +1602,8 @@ Value nativeFnJalankanProses(int argCount, Value* args) {
     fflush(stderr);
     pid_t pid = fork();
     if (pid == 0) {
+        // SIG_IGN diwariskan lewat exec; kembalikan hanya bila kita yang mengubah.
+        if (sigpipeDiabaikan) signal(SIGPIPE, SIG_DFL);
         close(lapor[0]);
         dup2(fdIn, 0);
         dup2(fdOut, 1);

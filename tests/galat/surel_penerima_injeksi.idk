@@ -1,0 +1,5 @@
+# Perintah SMTP yang disisipkan lewat alamat penerima.
+impor surel
+cetak("sebelum")
+surel.Pesan("a@contoh.id", "b@contoh.id>\r\nRCPT TO:<korban@contoh.id", "Halo", teks="x")
+cetak("tidak tercetak")

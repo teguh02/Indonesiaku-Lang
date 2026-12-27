@@ -1,0 +1,730 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# pustaka/redis.idk - Klien Redis (modul `redis`, Fase 21 V1).
+# Pemakaian:
+#     impor redis
+#     r = redis.sambung({"host": "127.0.0.1", "sandi": "..."})
+#     r.simpan("halo", "dunia", ttl=60)
+#     cetak(r.ambil("halo"))
+#
+# Bicara RESP2 langsung lewat soket, tanpa hiredis. Perintah HANYA dikirim
+# sebagai larik argumen berawalan panjang bita, jadi isi argumen tidak pernah
+# bisa menjadi perintah lain. Balasan dibaca sebagai bita (daftar bulat
+# 0..255) karena satu karakter UTF-8 bisa terbelah di antara dua pembacaan
+# soket; dekode ke teks baru dilakukan setelah satu balasan lengkap.
+#
+# Rancangan dan yang ditunda: docs/RENCANA_FITUR/selesai/redis.md
+
+impor bita
+impor json
+
+# Parameter publik bernama `bita` membayangi modulnya, jadi simpan fungsinya.
+_dari_teks = bita.ke_bita
+_jadi_teks = bita.ke_teks
+
+MAKS_BALASAN = 16777216         # bita per balasan; 16 byte RAM per bita
+_MAKS_ELEMEN = 1048576          # elemen larik per balasan, semua tingkat
+_MAKS_SARANG = 32
+_MAKS_BARIS = 65536
+_JEDA_SAMBUNG = 5               # detik antar percobaan sambung Tembolok toleran
+
+# --- galat -----------------------------------------------------------------
+
+kelas GalatRedis < GalatOS {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# Koneksi gagal, terputus, atau melewati batas waktu. Soket sudah ditutup.
+kelas GalatKoneksiRedis < GalatRedis {}
+
+# Server mengirim sesuatu yang bukan RESP2 atau melewati batas.
+kelas GalatProtokolRedis < GalatKoneksiRedis {}
+
+# Balasan galat dari server ("-WRONGTYPE ..."); koneksi masih dapat dipakai.
+kelas GalatServerRedis < GalatRedis {
+    init(pesan, kode) {
+        diri.pesan = pesan
+        diri.kode = kode
+    }
+}
+
+# Isi balasan bukan UTF-8 padahal diminta sebagai teks; koneksi masih utuh.
+kelas GalatDekodeRedis < GalatRedis {}
+
+# --- enkode ----------------------------------------------------------------
+
+fungsi _adalah_bulat(x) {
+    kembalikan jenis(x) == "angka" dan x - x == 0 dan ke_bulat(x) adalah x
+}
+
+# _argumen(nilai) -> teks, atau daftar bita. Nilai yang tidak punya bentuk
+# wajar ditolak: menyimpan teks "kosong" atau "benar" adalah kerusakan data.
+fungsi _argumen(nilai) {
+    variabel j = jenis(nilai)
+    jika j == "teks" { kembalikan nilai }
+    jika j == "angka" { kembalikan ke_teks(nilai) }
+    jika j == "daftar" atau j == "tupel" {
+        untuk x dalam nilai {
+            jika tidak _adalah_bulat(x) atau x < 0 atau x > 255 {
+                naikkan GalatTipe("redis: argumen daftar harus berisi bita (bulat 0..255)")
+            }
+        }
+        kembalikan daftar(nilai)
+    }
+    naikkan GalatTipe(f"redis: argumen harus teks, angka, atau daftar bita, bukan {j}")
+}
+
+# _satukan(bagian) -> satu nilai untuk soket_tulis(): teks bila semua bagian
+# teks (jalur cepat), selain itu satu daftar bita.
+fungsi _satukan(bagian) {
+    variabel semua_teks = benar
+    untuk b dalam bagian {
+        jika jenis(b) != "teks" { semua_teks = salah }
+    }
+    jika semua_teks { kembalikan teks_gabung(bagian, "") }
+    variabel hasil = daftar()
+    untuk b dalam bagian {
+        variabel isi = b
+        jika jenis(b) == "teks" { isi = _dari_teks(b) }
+        untuk x dalam isi { tambah(hasil, x) }
+    }
+    kembalikan hasil
+}
+
+# enkode(argumen) -> satu perintah RESP: teks, atau daftar bita bila ada
+# argumen berupa bita. Keduanya diterima soket_tulis().
+fungsi enkode(argumen) {
+    jika jenis(argumen) != "daftar" dan jenis(argumen) != "tupel" {
+        naikkan GalatTipe("redis: perintah harus daftar argumen")
+    }
+    jika panjang(argumen) == 0 {
+        naikkan GalatNilai("redis: perintah tidak boleh kosong")
+    }
+    variabel bagian = ["*" + ke_teks(panjang(argumen)) + "\r\n"]
+    untuk a dalam argumen {
+        variabel nilai = _argumen(a)
+        variabel n = 0
+        jika jenis(nilai) == "teks" { n = panjang_byte(nilai) } selain { n = panjang(nilai) }
+        tambah(bagian, "$" + ke_teks(n) + "\r\n")
+        tambah(bagian, nilai)
+        tambah(bagian, "\r\n")
+    }
+    kembalikan _satukan(bagian)
+}
+
+# --- dekode ----------------------------------------------------------------
+
+fungsi _urai_bulat(t) {
+    variabel angka = t
+    jika panjang(t) > 1 dan (t[0] == "-" atau t[0] == "+") { angka = t[1:] }
+    jika angka == "" atau panjang(angka) > 19 {
+        naikkan GalatProtokolRedis("balasan Redis rusak: bilangan tidak sah")
+    }
+    untuk c dalam angka {
+        jika c < "0" atau c > "9" {
+            naikkan GalatProtokolRedis("balasan Redis rusak: bilangan tidak sah")
+        }
+    }
+    coba {
+        kembalikan ke_bulat(t)
+    } kecuali Galat sebagai e {
+        naikkan GalatProtokolRedis("balasan Redis rusak: bilangan melebihi 64 bit")
+    }
+}
+
+# Pembaca RESP2 bertahap. `sumber()` memberi potongan bita berikutnya, atau
+# daftar kosong bila aliran selesai; ukuran potongan bebas.
+kelas Pembaca {
+    init(sumber, maks_balasan=MAKS_BALASAN, rahasia="") {
+        diri._sumber = sumber
+        diri._maks = maks_balasan
+        diri._rahasia = rahasia
+        diri._data = daftar()
+        diri._pos = 0
+        diri._bita = 0
+        diri._elemen = 0
+        diri._galat = kosong
+    }
+
+    # Bita yang sudah diterima tetapi belum menjadi balasan.
+    tersisa() {
+        kembalikan panjang(diri._data) - diri._pos
+    }
+
+    # baca(bita=salah) -> satu balasan. Teks/bita, bulat, daftar, atau kosong.
+    # Galat server dan galat dekode dikembalikan sebagai OBJEK, bukan
+    # dinaikkan: balasan sudah habis dibaca dan pemanggil yang memutuskan.
+    baca(bita=salah) {
+        diri._bita = 0
+        diri._elemen = 0
+        diri._galat = kosong
+        variabel nilai = diri._nilai(bita, 0)
+        jika diri._galat != kosong { kembalikan diri._galat }
+        kembalikan nilai
+    }
+
+    _rusak(pesan) {
+        naikkan GalatProtokolRedis("balasan Redis rusak: " + pesan)
+    }
+
+    # Tambahkan n bita isi ke hitungan balasan ini. Dibandingkan dulu, baru
+    # dijumlahkan: n dari server bisa mendekati batas bulat 64 bit.
+    _hitung(n) {
+        jika n > diri._maks - diri._bita {
+            naikkan GalatProtokolRedis(f"balasan Redis melebihi batas {diri._maks} bita")
+        }
+        diri._bita = diri._bita + n
+    }
+
+    _pastikan_ada(n) {
+        jika diri.tersisa() >= n { kembalikan kosong }
+        diri._data = diri._data[diri._pos:]
+        diri._pos = 0
+        selagi panjang(diri._data) < n {
+            variabel potongan = diri._sumber()
+            jika panjang(potongan) == 0 {
+                naikkan GalatKoneksiRedis("koneksi Redis ditutup server")
+            }
+            variabel data = diri._data
+            untuk x dalam potongan { tambah(data, x) }
+        }
+    }
+
+    _akhir_baris() {
+        diri._pastikan_ada(2)
+        jika diri._data[diri._pos] != 13 atau diri._data[diri._pos + 1] != 10 {
+            diri._rusak("CRLF tidak ada di tempatnya")
+        }
+        diri._pos = diri._pos + 2
+    }
+
+    # Isi baris (tanpa CRLF) sebagai daftar bita.
+    _baris() {
+        variabel n = 0
+        selagi benar {
+            diri._pastikan_ada(n + 1)
+            jika diri._data[diri._pos + n] == 13 { hentikan }
+            n = n + 1
+            jika n > _MAKS_BARIS { diri._rusak("baris terlalu panjang") }
+        }
+        variabel isi = diri._data[diri._pos:diri._pos + n]
+        diri._pos = diri._pos + n
+        diri._akhir_baris()
+        kembalikan isi
+    }
+
+    # Panjang bulk/larik: -1 (nihil) atau >= 0.
+    _panjang(baris) {
+        variabel n = _urai_bulat(diri._teks_baris(baris))
+        jika n < -1 { diri._rusak("panjang negatif") }
+        kembalikan n
+    }
+
+    _teks_baris(baris) {
+        coba {
+            kembalikan _jadi_teks(baris)
+        } kecuali GalatOS sebagai e {
+            naikkan e
+        } kecuali Galat sebagai e {
+            diri._rusak("baris bukan UTF-8")
+        }
+    }
+
+    _isi(data, bita) {
+        jika bita { kembalikan data }
+        coba {
+            kembalikan _jadi_teks(data)
+        } kecuali Galat sebagai e {
+            # Jangan naikkan di sini: sisa balasan belum dibaca, dan berhenti
+            # di tengah membuat perintah berikutnya membaca balasan basi.
+            diri._galat = GalatDekodeRedis("isi balasan bukan UTF-8 yang sah; minta dengan bita=benar")
+            kembalikan kosong
+        }
+    }
+
+    _nilai(bita, sarang) {
+        diri._pastikan_ada(1)
+        variabel tanda = chr(diri._data[diri._pos])
+        jika tanda tidak dalam "+-:$*" { diri._rusak("tipe tidak dikenal") }
+        diri._pos = diri._pos + 1
+        variabel baris = diri._baris()
+
+        jika tanda dalam "+-:" { diri._hitung(panjang(baris)) }
+        jika tanda == "+" { kembalikan diri._isi(baris, bita) }
+        jika tanda == ":" { kembalikan _urai_bulat(diri._teks_baris(baris)) }
+        jika tanda == "-" {
+            # Server boleh menggemakan argumen biner di pesan galat; itu tetap
+            # galat server biasa, bukan protokol rusak.
+            variabel pesan = kosong
+            coba { pesan = _jadi_teks(baris) } kecuali Galat sebagai e {
+                pesan = _jadi_teks([b jika b < 128 selain 63 untuk b dalam baris])
+            }
+            variabel kode = daftar()
+            untuk c dalam pesan {
+                jika c == " " { hentikan }
+                tambah(kode, c)
+            }
+            jika diri._rahasia != "" { pesan = ganti(pesan, diri._rahasia, "***") }
+            kembalikan GalatServerRedis(pesan, teks_gabung(kode, ""))
+        }
+
+        variabel n = diri._panjang(baris)
+        jika n == -1 { kembalikan kosong }
+        jika tanda == "$" {
+            # Diperiksa pada kepala, sebelum satu bita isi pun ditampung.
+            diri._hitung(n)
+            diri._pastikan_ada(n)
+            variabel data = diri._data[diri._pos:diri._pos + n]
+            diri._pos = diri._pos + n
+            diri._akhir_baris()
+            kembalikan diri._isi(data, bita)
+        }
+
+        jika sarang >= _MAKS_SARANG { diri._rusak("larik bersarang terlalu dalam") }
+        jika n > _MAKS_ELEMEN - diri._elemen { diri._rusak("elemen larik terlalu banyak") }
+        diri._elemen = diri._elemen + n
+        variabel hasil = daftar()
+        variabel i = 0
+        selagi i < n {
+            tambah(hasil, diri._nilai(bita, sarang + 1))
+            i = i + 1
+        }
+        kembalikan hasil
+    }
+}
+
+# --- klien -----------------------------------------------------------------
+
+# Perintah yang memutus aturan "satu perintah, satu balasan" atau mengganti
+# protokol; memakainya di koneksi biasa membuat balasan bergeser. RESET
+# melepas AUTH dan kembali ke basis data 0 tanpa sepengetahuan klien.
+_DILARANG = ["SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE", "UNSUBSCRIBE",
+             "PUNSUBSCRIBE", "SUNSUBSCRIBE", "MONITOR", "SYNC", "PSYNC", "HELLO", "RESET"]
+
+# Argumennya memuat kata sandi, dan sebagian server menggemakan argumen di
+# pesan galat ("unknown command ... with args beginning with: ...").
+_BERSANDI = ["AUTH", "ACL", "CONFIG", "MIGRATE"]
+
+fungsi _periksa_perintah(argumen) {
+    jika jenis(argumen) != "daftar" dan jenis(argumen) != "tupel" {
+        naikkan GalatTipe("redis: perintah harus daftar argumen")
+    }
+    jika panjang(argumen) == 0 atau jenis(argumen[0]) != "teks" {
+        naikkan GalatTipe("redis: nama perintah harus teks")
+    }
+    variabel nama = huruf_besar(argumen[0])
+    jika nama == "" atau " " dalam nama {
+        naikkan GalatNilai("redis: nama perintah tidak boleh kosong atau memuat spasi; " +
+                           "tulis subperintah sebagai argumen")
+    }
+    variabel terlarang = nama dalam _DILARANG
+    jika nama == "CLIENT" dan panjang(argumen) > 1 {
+        jika jenis(argumen[1]) != "teks" {
+            naikkan GalatTipe("redis: subperintah CLIENT harus teks")
+        }
+        terlarang = huruf_besar(argumen[1]) == "REPLY"
+    }
+    jika terlarang {
+        naikkan GalatNilai(f"redis: perintah {nama} mengubah aliran balasan dan tidak didukung")
+    }
+    kembalikan nama
+}
+
+fungsi _ttl_sah(ttl) {
+    jika tidak _adalah_bulat(ttl) atau ttl < 1 {
+        naikkan GalatNilai("redis: ttl harus bulat >= 1 (detik)")
+    }
+    kembalikan ttl
+}
+
+# Satu kunci (teks) atau daftar kunci -> daftar kunci.
+fungsi _banyak(nilai) {
+    jika jenis(nilai) == "daftar" atau jenis(nilai) == "tupel" { kembalikan daftar(nilai) }
+    kembalikan [nilai]
+}
+
+_BAWAAN = {"host": "127.0.0.1", "port": 6379, "pengguna": "", "sandi": "",
+           "basisdata": 0, "tls": salah, "batas_waktu": 5, "maks_balasan": MAKS_BALASAN}
+
+fungsi _konfigurasi(isi) {
+    variabel hasil = kamus()
+    untuk k dalam _BAWAAN { hasil[k] = _BAWAAN[k] }
+    jika isi == kosong { kembalikan hasil }
+    jika jenis(isi) != "kamus" {
+        naikkan GalatTipe("redis.sambung(): konfigurasi harus kamus")
+    }
+    untuk k dalam isi {
+        # Salah ketik "password" yang diabaikan berarti tersambung tanpa AUTH.
+        jika k tidak dalam _BAWAAN {
+            naikkan GalatNilai("redis.sambung(): konfigurasi tidak dikenal: " + ke_teks(k))
+        }
+        hasil[k] = isi[k]
+    }
+    jika jenis(hasil["sandi"]) != "teks" atau jenis(hasil["pengguna"]) != "teks" {
+        naikkan GalatTipe("redis.sambung(): pengguna dan sandi harus teks")
+    }
+    jika hasil["pengguna"] != "" dan hasil["sandi"] == "" {
+        naikkan GalatNilai("redis.sambung(): pengguna diisi tanpa sandi")
+    }
+    jika jenis(hasil["tls"]) != "logika" {
+        naikkan GalatTipe("redis.sambung(): tls harus benar atau salah")
+    }
+    untuk k dalam ["basisdata", "maks_balasan"] {
+        jika tidak _adalah_bulat(hasil[k]) atau hasil[k] < 0 {
+            naikkan GalatNilai(f"redis.sambung(): {k} harus bulat >= 0")
+        }
+    }
+    kembalikan hasil
+}
+
+kelas Klien {
+    init(konfigurasi) {
+        diri._konf = _konfigurasi(konfigurasi)
+        diri._soket = kosong
+        diri._pembaca = kosong
+        diri._sebab = "belum tersambung"
+        diri.sambung_ulang()
+    }
+
+    # --- siklus hidup ---
+
+    hidup() { kembalikan diri._soket != kosong }
+
+    tutup() { diri._putus("sudah ditutup") }
+
+    _masuk_() { kembalikan diri }
+
+    _keluar_() { diri.tutup() }
+
+    _putus(sebab) {
+        jika diri._soket == kosong { kembalikan kosong }
+        variabel s = diri._soket
+        diri._soket = kosong
+        diri._pembaca = kosong
+        diri._sebab = sebab
+        soket_tutup(s)
+    }
+
+    # Buka koneksi baru dengan konfigurasi yang sama. Sengaja tidak otomatis:
+    # hanya pemanggil yang tahu apakah perintah yang gagal aman diulang.
+    sambung_ulang() {
+        diri._putus("disambung ulang")
+        variabel konf = diri._konf
+        variabel s = kosong
+        coba {
+            s = soket_sambung(konf["host"], konf["port"])
+            diri._soket = s
+            soket_batas_waktu(s, konf["batas_waktu"])
+            jika konf["tls"] { tls_mulai(s, konf["host"]) }
+        } kecuali GalatIzin sebagai e {
+            naikkan e
+        } kecuali GalatOS sebagai e {
+            diri._putus("gagal tersambung")
+            naikkan GalatKoneksiRedis("gagal tersambung ke Redis: " + e.pesan)
+        } kecuali Galat sebagai e {
+            diri._putus("gagal tersambung")
+            naikkan e
+        }
+        diri._pembaca = Pembaca(fungsi() { kembalikan soket_baca_bita(s) },
+                                konf["maks_balasan"], konf["sandi"])
+        coba {
+            jika konf["sandi"] != "" {
+                variabel kredensial = [konf["sandi"]]
+                jika konf["pengguna"] != "" { kredensial = [konf["pengguna"], konf["sandi"]] }
+                diri.perintah("AUTH", kredensial)
+            }
+            jika konf["basisdata"] != 0 { diri.perintah("SELECT", [konf["basisdata"]]) }
+        } kecuali GalatRedis sebagai e {
+            # Koneksi yang gagal AUTH/SELECT tidak boleh dipakai: SELECT yang
+            # gagal berarti perintah berikutnya menulis ke basis data 0.
+            diri._putus("gagal menyiapkan koneksi")
+            naikkan e
+        }
+    }
+
+    # --- pertukaran ---
+
+    # Kirim beberapa perintah sekaligus, baca balasan sebanyak itu. Galat apa
+    # pun selama pertukaran menutup soket: posisi aliran tidak lagi diketahui,
+    # dan balasan yang terlambat akan terbaca sebagai jawaban perintah lain.
+    _tukar(perintah_perintah, bita) {
+        variabel nama = daftar()
+        variabel bagian = daftar()
+        untuk p dalam perintah_perintah {
+            tambah(nama, _periksa_perintah(p))
+            tambah(bagian, enkode(p))
+        }
+        jika panjang(nama) == 0 { kembalikan daftar() }
+        variabel data = _satukan(bagian)
+        jika diri._soket == kosong {
+            naikkan GalatKoneksiRedis("koneksi Redis tidak tersedia (" + diri._sebab +
+                                      "); panggil sambung_ulang()")
+        }
+        variabel hasil = daftar()
+        coba {
+            jika diri._pembaca.tersisa() > 0 {
+                naikkan GalatProtokolRedis("server Redis mengirim balasan yang tidak diminta")
+            }
+            soket_tulis(diri._soket, data)
+            untuk n dalam nama { tambah(hasil, diri._saring(n, diri._pembaca.baca(bita))) }
+        } kecuali GalatRedis sebagai e {
+            diri._putus("terputus")
+            naikkan e
+        } kecuali Galat sebagai e {
+            diri._putus("terputus")
+            naikkan GalatKoneksiRedis("koneksi Redis terputus: " + e.pesan)
+        }
+        kembalikan hasil
+    }
+
+    _saring(nama, balasan) {
+        jika nama dalam _BERSANDI dan adalah_instansi(balasan, GalatServerRedis) {
+            kembalikan GalatServerRedis(f"{balasan.kode}: perintah {nama} ditolak server Redis",
+                                        balasan.kode)
+        }
+        kembalikan balasan
+    }
+
+    # perintah("SETRANGE", ["k", 0, "x"]) -> balasan server. Galat server
+    # dinaikkan. bita=benar mengembalikan isi sebagai daftar bita.
+    perintah(nama, argumen=kosong, bita=salah) {
+        variabel p = [nama]
+        jika argumen != kosong {
+            jika jenis(argumen) != "daftar" dan jenis(argumen) != "tupel" {
+                naikkan GalatTipe("redis: argumen perintah harus daftar")
+            }
+            untuk a dalam argumen { tambah(p, a) }
+        }
+        variabel balasan = diri._tukar([p], bita)[0]
+        jika adalah_instansi(balasan, GalatRedis) { naikkan balasan }
+        kembalikan balasan
+    }
+
+    # pipa([["INCR", "a"], ["GET", "a"]]) -> daftar balasan, urutan sama.
+    # Bukan transaksi. Galat satu perintah muncul sebagai objek GalatRedis di
+    # posisinya supaya hasil perintah lain tidak hilang.
+    pipa(perintah_perintah, bita=salah) {
+        jika jenis(perintah_perintah) != "daftar" dan jenis(perintah_perintah) != "tupel" {
+            naikkan GalatTipe("redis: pipa() memerlukan daftar perintah")
+        }
+        kembalikan diri._tukar(perintah_perintah, bita)
+    }
+
+    ping() { kembalikan diri.perintah("PING") == "PONG" }
+
+    # --- teks ---
+
+    ambil(kunci) { kembalikan diri.perintah("GET", [kunci]) }
+
+    ambil_bita(kunci) { kembalikan diri.perintah("GET", [kunci], benar) }
+
+    # benar bila tersimpan; salah hanya mungkin dengan hanya_baru=benar.
+    simpan(kunci, nilai, ttl=kosong, hanya_baru=salah) {
+        variabel arg = [kunci, nilai]
+        jika ttl != kosong { arg = arg + ["EX", _ttl_sah(ttl)] }
+        jika hanya_baru { tambah(arg, "NX") }
+        kembalikan diri.perintah("SET", arg) == "OK"
+    }
+
+    ambil_banyak(kunci_kunci) {
+        jika panjang(kunci_kunci) == 0 { kembalikan daftar() }
+        kembalikan diri.perintah("MGET", kunci_kunci)
+    }
+
+    simpan_banyak(isi) {
+        diri._perintah_pasangan("MSET", daftar(), isi)
+        kembalikan benar
+    }
+
+    _perintah_pasangan(nama, arg, isi) {
+        jika jenis(isi) != "kamus" atau panjang(isi) == 0 {
+            naikkan GalatTipe("redis: isi harus kamus yang tidak kosong")
+        }
+        untuk k dalam isi {
+            tambah(arg, k)
+            tambah(arg, isi[k])
+        }
+        kembalikan diri.perintah(nama, arg)
+    }
+
+    # --- kunci dan TTL ---
+
+    # Satu kunci atau daftar kunci -> jumlah yang benar-benar terhapus.
+    hapus(kunci) {
+        variabel semua_kunci = _banyak(kunci)
+        jika panjang(semua_kunci) == 0 { kembalikan 0 }
+        kembalikan diri.perintah("DEL", semua_kunci)
+    }
+
+    ada(kunci) { kembalikan diri.perintah("EXISTS", [kunci]) == 1 }
+
+    # benar bila TTL dipasang; salah bila kuncinya tidak ada.
+    kedaluwarsa(kunci, ttl) { kembalikan diri.perintah("EXPIRE", [kunci, _ttl_sah(ttl)]) == 1 }
+
+    # Detik tersisa; -1 tanpa TTL; -2 kunci tidak ada (sama dengan TTL Redis).
+    sisa_umur(kunci) { kembalikan diri.perintah("TTL", [kunci]) }
+
+    abadikan(kunci) { kembalikan diri.perintah("PERSIST", [kunci]) == 1 }
+
+    # --- penghitung ---
+
+    naik(kunci, sebesar=1) { kembalikan diri.perintah("INCRBY", [kunci, sebesar]) }
+
+    turun(kunci, sebesar=1) { kembalikan diri.perintah("DECRBY", [kunci, sebesar]) }
+
+    # --- hash ---
+
+    # hash_simpan("p:1", {"nama": "Budi"}) -> jumlah field BARU.
+    hash_simpan(kunci, isi) { kembalikan diri._perintah_pasangan("HSET", [kunci], isi) }
+
+    hash_ambil(kunci, field) { kembalikan diri.perintah("HGET", [kunci, field]) }
+
+    # Kamus semua field; kamus kosong bila kuncinya tidak ada.
+    hash_semua(kunci) {
+        variabel datar = diri.perintah("HGETALL", [kunci])
+        variabel hasil = kamus()
+        variabel i = 0
+        selagi i + 1 < panjang(datar) {
+            hasil[datar[i]] = datar[i + 1]
+            i = i + 2
+        }
+        kembalikan hasil
+    }
+
+    hash_hapus(kunci, field) {
+        variabel semua_field = _banyak(field)
+        jika panjang(semua_field) == 0 { kembalikan 0 }
+        kembalikan diri.perintah("HDEL", [kunci] + semua_field)
+    }
+
+    hash_ada(kunci, field) { kembalikan diri.perintah("HEXISTS", [kunci, field]) == 1 }
+
+    hash_naik(kunci, field, sebesar=1) {
+        kembalikan diri.perintah("HINCRBY", [kunci, field, sebesar])
+    }
+
+    # --- daftar ---
+
+    # Mengembalikan panjang daftar sesudahnya.
+    dorong_kiri(kunci, nilai) { kembalikan diri.perintah("LPUSH", [kunci, nilai]) }
+
+    dorong_kanan(kunci, nilai) { kembalikan diri.perintah("RPUSH", [kunci, nilai]) }
+
+    # kosong bila daftarnya habis.
+    cabut_kiri(kunci) { kembalikan diri.perintah("LPOP", [kunci]) }
+
+    cabut_kanan(kunci) { kembalikan diri.perintah("RPOP", [kunci]) }
+
+    # `akhir` IKUT terbawa, seperti LRANGE dan tidak seperti irisan [a:b].
+    irisan_daftar(kunci, awal=0, akhir=-1) {
+        kembalikan diri.perintah("LRANGE", [kunci, awal, akhir])
+    }
+
+    panjang_daftar(kunci) { kembalikan diri.perintah("LLEN", [kunci]) }
+}
+
+# sambung(konfigurasi) -> Klien yang sudah tersambung, ter-AUTH dan ter-SELECT.
+fungsi sambung(konfigurasi=kosong) {
+    kembalikan Klien(konfigurasi)
+}
+
+# --- cache-aside -----------------------------------------------------------
+
+# Tembolok(klien, "toko", ttl=300): nilai disimpan sebagai JSON di kunci
+# "toko:<kunci>" dan selalu ber-TTL.
+#
+# toleran=benar: Redis yang mati tidak mematikan aplikasi. Baca dianggap tidak
+# ada, tulis dilewati, dan sambung ulang dicoba paling sering tiap 5 detik.
+# hapus() TETAP menaikkan galat: invalidasi yang gagal diam-diam berarti data
+# basi terus disajikan setelah Redis pulih.
+kelas Tembolok {
+    init(klien, ruang, ttl=300, toleran=salah) {
+        jika jenis(ruang) != "teks" atau ruang == "" atau ":" dalam ruang {
+            # Dengan ":", ruang "a" + kunci "b:c" bertabrakan dengan "a:b" + "c".
+            naikkan GalatNilai("redis.Tembolok: ruang harus teks tidak kosong tanpa ':'")
+        }
+        diri.klien = klien
+        diri.ruang = ruang
+        diri.ttl = _ttl_sah(ttl)
+        diri.toleran = toleran
+        diri._coba_lagi = 0
+    }
+
+    _kunci(kunci) {
+        jika jenis(kunci) != "teks" {
+            naikkan GalatTipe("redis.Tembolok: kunci harus teks")
+        }
+        kembalikan diri.ruang + ":" + kunci
+    }
+
+    _pulihkan() {
+        jika tidak diri.toleran atau diri.klien.hidup() atau waktu() < diri._coba_lagi {
+            kembalikan kosong
+        }
+        diri._coba_lagi = waktu() + _JEDA_SAMBUNG
+        diri.klien.sambung_ulang()
+    }
+
+    # -> [ada, nilai]; membedakan `kosong` yang di-cache dari tidak ada.
+    _baca(kunci) {
+        variabel mentah = kosong
+        variabel k = diri._kunci(kunci)
+        coba {
+            diri._pulihkan()
+            mentah = diri.klien.ambil(k)
+        } kecuali GalatRedis sebagai e {
+            jika tidak diri.toleran { naikkan e }
+        }
+        jika mentah == kosong { kembalikan [salah, kosong] }
+        coba {
+            kembalikan [benar, json.json_urai(mentah)]
+        } kecuali e {
+            # Bukan JSON buatan kelas ini: hitung ulang dan timpa.
+            kembalikan [salah, kosong]
+        }
+    }
+
+    ambil(kunci, bawaan=kosong) {
+        variabel hasil = diri._baca(kunci)
+        jika hasil[0] { kembalikan hasil[1] }
+        kembalikan bawaan
+    }
+
+    # benar bila tersimpan; salah bila dilewati karena Redis mati (toleran).
+    simpan(kunci, nilai, ttl=kosong) {
+        variabel k = diri._kunci(kunci)
+        variabel umur = diri.ttl
+        jika ttl != kosong { umur = _ttl_sah(ttl) }
+        variabel isi = json.json_teks(nilai)
+        coba {
+            diri._pulihkan()
+            kembalikan diri.klien.simpan(k, isi, umur)
+        } kecuali GalatRedis sebagai e {
+            jika tidak diri.toleran { naikkan e }
+            kembalikan salah
+        }
+    }
+
+    # Ambil dari cache; bila tidak ada, panggil hitung() lalu simpan hasilnya.
+    ingat(kunci, hitung, ttl=kosong) {
+        variabel hasil = diri._baca(kunci)
+        jika hasil[0] { kembalikan hasil[1] }
+        variabel nilai = hitung()
+        diri.simpan(kunci, nilai, ttl)
+        # Lewat JSON juga, supaya hasil pertama sama bentuknya dengan hasil
+        # dari cache (mis. kunci kamus 1 menjadi "1").
+        kembalikan json.json_urai(json.json_teks(nilai))
+    }
+
+    hapus(kunci) {
+        variabel k = diri._kunci(kunci)
+        diri._pulihkan()
+        kembalikan diri.klien.hapus(k) == 1
+    }
+}

@@ -1,0 +1,5 @@
+# Bulk raksasa ditolak dari kepalanya, sebelum isinya dibaca.
+impor redis
+impor bita
+redis.Pembaca(fungsi() { kembalikan bita.ke_bita("$999999999999\r\n") }).baca()
+cetak("TIDAK BOLEH TERCETAK")

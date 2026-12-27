@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Dipakai tests/antrean_pekerja.sh. Argumen: <mode> <nama>
+#   isi <n>      : masukkan n tugas "hitung"
+#   macet        : masukkan satu tugas "macet"
+#   rebut <nama> : pekerja yang mencatat id tugas ke hasil.<nama>
+#   bunuh <nama> : pekerja yang tidak pernah selesai (akan dibunuh)
+#   ambil <nama> : pekerja pengganti; berhenti setelah satu tugas
+impor antrean
+
+mode = argumen[0]
+nama = argumen[1] jika panjang(argumen) > 1 selain ""
+q = antrean.Antrean("antrean.db")
+
+fungsi rebut() {
+    variabel p = antrean.Pekerja(q)
+    p.tangani("hitung", fungsi(t) {
+        henti(0.005)
+        tambah_berkas("hasil." + nama, f"{t.id}\n")
+    })
+    tulis_semua("siap." + nama, "")
+    selagi tidak ada_berkas("mulai") { henti(0.02) }
+    p.jalankan(henti_bila = fungsi() { kembalikan ada_berkas("berhenti") })
+    cetak("berhenti rapi")
+}
+
+fungsi macet_selamanya(t) {
+    tulis_semua("diambil", ke_teks(t.percobaan))
+    henti(300)
+}
+
+jika mode == "isi" {
+    untuk i dalam rentang(ke_bulat(nama)) { q.masukkan("hitung", i) }
+} jika_lain mode == "macet" {
+    q.masukkan("macet", {"x": 1})
+} jika_lain mode == "rebut" {
+    rebut()
+} jika_lain mode == "bunuh" {
+    p = antrean.Pekerja(q, sewa = 3)
+    p.tangani("macet", macet_selamanya)
+    p.jalankan()
+} jika_lain mode == "ambil" {
+    p = antrean.Pekerja(q)
+    p.tangani("macet", fungsi(t) {
+        cetak("percobaan", t.percobaan, t.muatan)
+        p.berhenti()
+    })
+    p.jalankan()
+    cetak(q.statistik()["macet"])
+}

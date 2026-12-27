@@ -1017,7 +1017,9 @@ kelas Aplikasi {
                 res = _web_sisip_header(res, cors)
             }
             kembalikan res
-        } kecuali Galat sebagai e {
+        } kecuali e {
+            # Bukan 'kecuali Galat': 'naikkan "teks"' juga sah, dan tanpa ini
+            # klien tidak mendapat balasan sama sekali.
             jika diri.penangan_galat bukan adalah kosong {
                 kembalikan diri.penangan_galat(req, e)
             }
