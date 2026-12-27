@@ -1363,11 +1363,15 @@ app.rute("POST", "/simpan", fungsi(req) {
 
 app.rute("POST", "/unggah", fungsi(req) {
     variabel b = req["berkas"]["foto"]
-    kembalikan web.teks(200, b["nama_berkas"] + " " + ke_teks(panjang(b["isi"])))
+    kembalikan web.teks(200, b["nama_berkas"] + " " + ke_teks(panjang_byte(b["isi"])))
 })
 ```
 
-Tiap entri `req["berkas"]` adalah kamus berisi `nama_berkas` dan `isi`.
+Tiap entri `req["berkas"]` adalah kamus berisi `nama_berkas` dan `isi`. Isi
+berkas biner utuh byte demi byte; hitung ukurannya dengan `panjang_byte()`,
+karena `panjang()` menghitung karakter. `nama_berkas` ditulis klien: jangan
+pernah memakainya sebagai jalur, dan tentukan jenis berkas dari isinya.
+`examples/administrasi_mahasiswa/unggahan.idk` menunjukkan caranya.
 
 **Batas ukuran.** `web.Aplikasi(maks_badan)` membatasi badan request; bawaan
 **1 MB**. Badan yang melebihi batas dijawab **413** berdasarkan
@@ -1385,8 +1389,28 @@ soket_tulis(klien, app.tangani(mentah))
 ```
 
 **Yang ditolak terang-terangan:** `Transfer-Encoding: chunked` dijawab
-**411**, JSON rusak dan `Content-Length` tidak sah dijawab **400** (salah
-klien, bukan 500). Berkas unggahan ditahan di memori, bukan ditulis ke disk.
+**411**. JSON rusak, `Content-Length` tidak sah, badan yang lebih pendek dari
+`Content-Length`, dan multipart tanpa pemisah penutup dijawab **400** (salah
+klien, bukan 500). Kepala permintaan di atas 64 KB menutup koneksi. Berkas unggahan ditahan di memori, bukan ditulis ke disk.
+
+#### Header tambahan
+
+`web.tambah_header(res, nama, nilai)` menambahkan satu header ke respons yang
+sudah jadi dan mengembalikan respons baru, misalnya dari middleware:
+
+```indonesiaku
+impor web
+
+variabel app = web.Aplikasi()
+app.gunakan(fungsi(req, teruskan) {
+    kembalikan web.tambah_header(teruskan(req), "X-Frame-Options", "DENY")
+})
+app.rute("GET", "/", fungsi(req) { kembalikan web.teks(200, "hai") })
+cetak("X-Frame-Options: DENY" dalam app.tangani("GET / HTTP/1.1\r\n\r\n"))   # benar
+```
+
+Nama atau nilai yang memuat baris baru menaikkan `GalatWeb`, begitu juga tujuan
+`web.alihkan()`: tanpa itu, masukan pengguna dapat menyisipkan header sendiri.
 
 #### Kuki dan sesi
 
@@ -1738,6 +1762,23 @@ Empat hal yang mudah terlewat, dan karena itu ditulis eksplisit di sana:
 `tests/keamanan_app.sh` menyerang aplikasi ini lewat HTTP sungguhan: session
 fixation, CSRF lintas situs, penghapusan milik pengguna lain, XSS tersimpan,
 SQL injection, enumerasi nama pengguna, dan kuncian brute force.
+
+#### Contoh lebih besar: `examples/administrasi_mahasiswa/`
+
+Administrasi mahasiswa dengan tiga peran, formulir tervalidasi, pencarian
+berhalaman, dan unggah dokumen. Tidak ada akun bawaan; buat dulu satu admin,
+sandinya dibaca dari masukan standar:
+
+```
+indk examples/administrasi_mahasiswa/utama.idk buat-pengguna budi admin
+indk examples/administrasi_mahasiswa/utama.idk jalankan 8095
+```
+
+Di belakang reverse proxy TLS, isi `ADMINISTRASI_HTTPS=1` (kuki `Secure`) dan
+`ADMINISTRASI_PROXY=127.0.0.1` (alamat proxy). Tanpa yang kedua, semua
+pengunjung tampak beralamat sama, jadi lima sandi salah dari satu orang
+mengunci akun itu untuk semua. Sesi disimpan di memori dan hilang saat server
+dimulai ulang.
 
 
 Digunakan oleh `examples/todo_server.idk` — REST API Todo-list berbasis HTTP
@@ -2304,7 +2345,7 @@ coba {
 
 | Nama | Deskripsi |
 |------|-----------|
-| `ke_bita(teks)` | Daftar byte UTF-8 dari teks |
+| `ke_bita(teks)` | Daftar byte dari teks apa adanya: UTF-8 untuk teks biasa, byte asli untuk isi biner (mis. berkas unggahan) |
 | `ke_teks(data)` | Teks dari daftar byte UTF-8; `GalatBita` bila urutannya tidak sah menurut RFC 3629, seperti `bytes.decode("utf-8")`: byte lanjutan menggantung atau salah, urutan terpotong, bentuk *overlong* (`C0 80`), surrogate `D800..DFFF`, atau kode di atas `U+10FFFF` |
 | `ke_heksa(data)` | Teks heksa huruf kecil (`bytes.hex()`) |
 | `dari_heksa(teks)` | Daftar byte dari teks heksa (panjang harus genap; `bytes.fromhex`) |

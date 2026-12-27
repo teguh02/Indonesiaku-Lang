@@ -219,6 +219,7 @@ Daftar lengkap beserta contoh tiap fitur ada di
 |--------|-----|
 | `examples/todo_cli.idk` | Aplikasi CRUD Todo-list dengan penyimpanan JSON |
 | `examples/todo_server.idk` | Server REST API HTTP di atas soket TCP |
+| `examples/administrasi_mahasiswa/` | Aplikasi web SSR: masuk, peran, CRUD, unggah berkas |
 | `examples/db_sqlite.idk` | Penggunaan SQLite dengan parameter `?` |
 
 Selebihnya ada di folder [`examples/`](examples/) — sekaligus dipakai sebagai

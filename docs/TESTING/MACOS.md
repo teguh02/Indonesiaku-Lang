@@ -2204,6 +2204,55 @@ app.toml:1:105: kedalaman melebihi batas 100
 
 BOM dan CRLF di masukan tidak mengubah hasil, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
 
+### WEB — Aplikasi web (validasi aplikasi nyata)
+
+#### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
+
+Berkas `WEB-01.idk`:
+
+```indonesiaku
+# Badan request biner dan non-ASCII sampai utuh; badan rusak dijawab 400
+impor web
+impor bita
+app = web.Aplikasi()
+app.rute("POST", "/unggah", fungsi(req) {
+    b = req["berkas"]["foto"]
+    cetak(req["form"]["ket"], b["nama_berkas"], bita.ke_heksa(bita.ke_bita(b["isi"])))
+    kembalikan web.tambah_header(web.teks(201, "ok"), "X-Uji", "ya")
+})
+app.rute("POST", "/form", fungsi(req) {
+    kembalikan web.teks(200, req["form"]["nama"])
+})
+fungsi kirim(jalan, tipe, badan, panjang_badan = kosong) {
+    n = panjang_byte(badan) jika panjang_badan adalah kosong selain panjang_badan
+    cetak(repr(app.tangani("POST " + jalan + " HTTP/1.1\r\nContent-Type: " + tipe
+        + "\r\nContent-Length: " + ke_teks(n) + "\r\n\r\n" + badan)))
+}
+bita.tulis_berkas("awal.png", [137, 80, 78, 71, 13, 10, 26, 10, 255, 0])
+png = baca_semua("awal.png")
+hapus_berkas("awal.png")
+mp = "multipart/form-data; boundary=B"
+awal = "--B\r\nContent-Disposition: form-data; name=\"ket\"\r\n\r\nKopi ☕\r\n--B\r\nContent-Disposition: form-data; name=\"foto\"; filename=\"a;b.png\"\r\n\r\n" + png
+kirim("/unggah", mp, awal + "\r\n--B--\r\n")
+kirim("/unggah", mp, awal)
+kirim("/form", "application/x-www-form-urlencoded", "nama=Jos%C3%A9+%E2%98%95")
+kirim("/form", "application/x-www-form-urlencoded", "nama=Jo", 99)
+```
+
+Jalankan `indk WEB-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+Kopi ☕ a;b.png 89504e470d0a1a0aff00
+"HTTP/1.1 201 Created\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 2\r\nConnection: close\r\nX-Uji: ya\r\n\r\nok"
+"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 19\r\nConnection: close\r\n\r\nmultipart tidak sah"
+"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 9\r\nConnection: close\r\n\r\nJosé ☕"
+"HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 26\r\nConnection: close\r\n\r\nBadan permintaan terpotong"
+```
+
+Byte pertama PNG (`89`) sering hilang di versi lama, dan `é` pernah menjadi `Ã©`.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2243,6 +2292,8 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-13 | `web_cors.sh` | Semua baris `ok`, termasuk `tidak pernah '*'`, `preflight -> 204` dan `rantai: ambil paling kanan` |
 | OTO-14 | `keamanan_app.sh` | Semua baris `ok` — `ID sesi diputar saat login`, `muatan XSS ter-escape`, `budi hapus catatan admin -> 403`, `sandi benar saat terkunci -> 429` |
 | OTO-15 | `test_paket.sh` | `PAKET: semua lulus` — git lokal dengan tag, kunci menahan tag yang bergeser, pasang ulang byte-identik, pasang tanpa jaringan dari cache, checksum rusak ditolak, transitif, konflik, dan penolakan url/nama |
+| OTO-16 | `administrasi_mahasiswa.sh` | `administrasi_mahasiswa.sh: SEMUA LULUS` — aplikasi SSR lengkap: masuk, peran, CRUD, cari, unggah, serta uji negatif keamanannya |
+| OTO-17 | `web_statis_server.sh` | `Semua tes statis web lulus.` — berkas statis, traversal, dan tautan keluar akar |
 
 ## 6. Uji khusus macOS
 
