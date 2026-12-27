@@ -1,0 +1,3 @@
+# TOML tidak punya nilai kosong.
+impor toml
+cetak(toml.bentuk({"db": {"port": kosong}}))

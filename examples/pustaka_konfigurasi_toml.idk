@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# konfigurasi.muat() dari berkas TOML: tabel diratakan menjadi "bagian.kunci",
+# nilai sudah bertipe, dan lingkungan tetap menang.
+
+impor konfigurasi
+dari konfigurasi impor GalatKonfigurasi
+
+BERKAS = "_contoh_konfigurasi.toml"
+
+tulis_semua(BERKAS, """
+judul = "Toko"
+[server]
+port = 8080
+tls = false
+[server.batas]
+detik = 2.5
+asal = ["a.id", "b.id"]
+[[pengguna]]
+nama = "budi"
+sandi = "s3cret"
+""")
+
+konf = konfigurasi.muat(
+    berkas = BERKAS,
+    awalan_lingkungan = "APP_",
+    isi_lingkungan = {"APP_SERVER_PORT": "9000"},
+    skema = {"server.port": "bulat", "server.tls": "logika", "server.batas.detik": "desimal",
+             "server.batas.asal": "daftar"}
+)
+untuk k dalam konf {
+    cetak(k, "=", repr(konf.samarkan()[k]), "<-", konf.sumber(k))
+}
+cetak("asli:", konf["pengguna"][0]["sandi"])
+# Tetap disamarkan ketika lingkungan mengganti larik itu.
+cetak(konfigurasi.muat(berkas = BERKAS, awalan_lingkungan = "APP_",
+                       isi_lingkungan = {"APP_PENGGUNA": "sandi=lain"}).samarkan()["pengguna"])
+
+fungsi tolak(isi, skema = kosong) {
+    tulis_semua(BERKAS, isi)
+    coba {
+        cetak(konfigurasi.muat(berkas = BERKAS, skema = skema))
+    } kecuali GalatKonfigurasi sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+tolak("a = 1\nsandi = s3cret\n")
+tolak("\"a.b\" = 1\n[a]\nb = 2\n")
+tolak("port = \"x\"\nbatas = inf\nwaktu = 07:30:00\n", {"port": "bulat", "batas": "bulat", "waktu": "teks"})
+hapus_berkas(BERKAS)

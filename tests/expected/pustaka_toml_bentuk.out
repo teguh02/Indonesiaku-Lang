@@ -1,0 +1,37 @@
+sama: benar
+judul = "Kafe ☕ \"utama\"\n\tC:\\data\u0001"
+dibuat = 2026-01-02T03:04:05.000600+07:00
+libur = [2026-08-17, 07:30:00]
+campur = [1, "a", { "x y" = [], z = {} }]
+"tak hingga" = [inf, -inf]
+
+[[produk]]
+nama = "Palu"
+
+[[produk.varian]]
+warna = "hitam"
+
+[[produk]]
+nama = "Paku"
+
+[db]
+port = 5432
+batas = 2.0
+kecil = 1.5e-07
+besar = 1e+300
+aktif = true
+
+[db.cadangan]
+host = "b"
+
+[""."kunci kosong"]
+
+sama: benar
+""
+tupel = [1, 2]
+
+GalatTOML: tidak bisa ditulis sebagai TOML: db.sandi: nilai kosong tidak punya padanan
+GalatTOML: tidak bisa ditulis sebagai TOML: a: kunci tabel harus teks, bukan angka
+GalatTOML: tidak bisa ditulis sebagai TOML: f: tipe 'fungsi' tidak didukung
+GalatTipe: bentuk() memerlukan kamus
+GalatTOML: tidak bisa ditulis sebagai TOML: kedalaman melebihi batas 100 (atau data memuat dirinya sendiri)

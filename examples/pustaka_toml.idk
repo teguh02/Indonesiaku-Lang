@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul `toml`: mengurai setiap tipe nilai TOML 1.0, tabel, dan larik tabel.
+
+impor toml
+
+fungsi nilai() {
+    variabel d = toml.urai("""
+teks = "kutip \\"ganda\\" \\u00e9 \\U0001F600"   # komentar
+literal = 'C:\\data\\n'
+panjang = \"\"\"
+baris satu
+baris \\
+      dua\"\"\"
+literal_panjang = '''
+tanpa \\escape'''
+bulat = [42, -17, +5, 1_000, 0xFF, 0o755, 0b1010]
+batas = [9223372036854775807, -9223372036854775808]
+desimal = [3.14, -0.01, 5e+22, 6.626e-34, 1_0.5]
+khusus = [inf, -inf]
+logika = [true, false]
+campur = [1, "dua", [3.0], { empat = 4 },]
+""")
+    untuk k dalam kunci(d) {
+        cetak(k, "=", repr(d[k]))
+    }
+    variabel n = toml.urai("x = nan")["x"]
+    cetak("nan:", n != n)
+}
+
+fungsi waktu_dan_tanggal() {
+    variabel d = toml.urai("""
+utc = 1979-05-27T07:32:00Z
+jakarta = 1979-05-27 14:32:00.25+07:00
+naif = 1979-05-27T07:32:00
+tanggal = 1979-05-27
+jam = 07:32:00.999999999
+""")
+    untuk k dalam kunci(d) {
+        cetak(k, "=", repr(d[k]))
+    }
+    cetak(d["utc"].selisih(d["jakarta"]), d["tanggal"].tahun, d["tanggal"].tambah(hari = 5), d["jam"].mikrodetik)
+}
+
+fungsi tabel() {
+    variabel d = toml.urai("""
+judul = "Toko"
+"kunci berkutip".'a.b' = 1
+buah.apel.warna = "merah"
+buah.apel.manis = true
+
+[server.produksi]      # `server` dibuat tersirat
+host = "10.0.0.1"
+[server]               # dan boleh didefinisikan sesudahnya
+nama = "utama"
+
+[[produk]]
+nama = "Palu"
+[produk.ukuran]
+panjang = 30
+[[produk.varian]]
+warna = "hitam"
+[[produk.varian]]
+warna = "abu"
+[[produk]]
+nama = "Paku"
+""")
+    untuk k dalam kunci(d) {
+        cetak(k, "=", repr(d[k]))
+    }
+}
+
+nilai()
+waktu_dan_tanggal()
+tabel()
+# Kosong, hanya komentar, BOM, dan CRLF.
+cetak(toml.urai(""), toml.urai("# saja"), toml.urai(chr(65279) + "a = 1\r\nb = '''x\r\ny'''\r\n"))

@@ -1,0 +1,4 @@
+# Tabel yang didefinisikan dua kali ditolak.
+impor toml
+toml.urai("[db]\nport = 1\n[db]\nport = 2\n", "aplikasi.toml")
+cetak("TIDAK BOLEH TERCETAK")

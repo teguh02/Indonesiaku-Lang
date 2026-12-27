@@ -1,11 +1,12 @@
 # pustaka/konfigurasi.idk - Konfigurasi aplikasi (modul `konfigurasi`).
 # Pemakaian:
 #     impor konfigurasi
-#     dari konfigurasi impor muat, urai_env, urai_ini, GalatKonfigurasi
+#     dari konfigurasi impor muat, urai_env, urai_ini, urai_toml, GalatKonfigurasi
 #
 # Isi:
 #   - urai_env / baca_env  : berkas `.env` (KUNCI=nilai)
 #   - urai_ini / baca_ini  : berkas INI ([bagian] kunci = nilai)
+#   - urai_toml / baca_toml: berkas TOML (nilai bertipe), lewat modul `toml`
 #   - muat(...)            : gabungkan bawaan < berkas < lingkungan, lalu
 #                            validasi dengan skema sederhana
 #
@@ -20,9 +21,11 @@
 #   - Setiap sumber dibatasi BATAS_UKURAN bita (bawaan 1 MiB); berkas yang
 #     lebih besar ditolak sebelum dibaca.
 #
-# TOML dan YAML belum didukung; lihat docs/RENCANA_FITUR/ (Fase 24).
+# YAML belum didukung; lihat docs/RENCANA_FITUR/selesai/toml.md.
 
 impor jalur
+impor toml
+dari toml impor GalatTOML
 
 BATAS_UKURAN = 1048576
 
@@ -271,6 +274,18 @@ fungsi urai_ini(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) {
     kembalikan hasil
 }
 
+# ---------------------------------------------------------------- TOML
+
+# urai_toml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) -> kamus
+# bertingkat seperti toml.urai(), dengan GalatKonfigurasi.
+fungsi urai_toml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) {
+    coba {
+        kembalikan toml.urai(teks, sumber, batas_ukuran)
+    } kecuali GalatTOML sebagai e {
+        naikkan GalatKonfigurasi(e.alasan, sumber, e.baris)
+    }
+}
+
 # ---------------------------------------------------------------- berkas
 
 # _baca(j, batas) -> isi berkas; ukuran diperiksa SEBELUM dibaca.
@@ -294,7 +309,12 @@ fungsi baca_ini(j, batas_ukuran = BATAS_UKURAN) {
     kembalikan urai_ini(_baca(j, batas_ukuran), j, batas_ukuran)
 }
 
-# _format_dari(j) -> "env" / "ini" berdasarkan nama berkas.
+# baca_toml(j, batas_ukuran = BATAS_UKURAN) -> kamus bertingkat dari berkas TOML.
+fungsi baca_toml(j, batas_ukuran = BATAS_UKURAN) {
+    kembalikan urai_toml(_baca(j, batas_ukuran), j, batas_ukuran)
+}
+
+# _format_dari(j) -> "env" / "ini" / "toml" berdasarkan nama berkas.
 fungsi _format_dari(j) {
     variabel nama = jalur.nama_dasar(j)
     variabel eks = jalur.ekstensi(j)
@@ -304,10 +324,13 @@ fungsi _format_dari(j) {
     jika eks == ".ini" atau eks == ".cfg" atau eks == ".conf" {
         kembalikan "ini"
     }
-    jika eks == ".toml" atau eks == ".yaml" atau eks == ".yml" {
-        naikkan GalatKonfigurasi("format " + eks + " belum didukung (baru .env dan INI)", j)
+    jika eks == ".toml" {
+        kembalikan "toml"
     }
-    naikkan GalatKonfigurasi("format berkas tidak dikenali; pakai .env, .ini, .cfg atau .conf", j)
+    jika eks == ".yaml" atau eks == ".yml" {
+        naikkan GalatKonfigurasi("format " + eks + " belum didukung (baru .env, INI dan TOML)", j)
+    }
+    naikkan GalatKonfigurasi("format berkas tidak dikenali; pakai .env, .ini, .cfg, .conf atau .toml", j)
 }
 
 # _ratakan(ini) -> kamus datar: bagian "" -> "kunci", lainnya "bagian.kunci".
@@ -319,6 +342,34 @@ fungsi _ratakan(ini) {
         }
     }
     kembalikan datar
+}
+
+# _ratakan_toml(tabel, awalan, datar, j) -> isi `datar` dengan "a.b.c" -> nilai
+# untuk setiap nilai yang bukan tabel; larik tetap satu nilai.
+fungsi _ratakan_toml(tabel, awalan, datar, j) {
+    untuk k dalam kunci(tabel) {
+        variabel nama = awalan + k
+        jika jenis(tabel[k]) == "kamus" {
+            _ratakan_toml(tabel[k], nama + ".", datar, j)
+        } jika_lain punya(datar, nama) {
+            naikkan GalatKonfigurasi("kunci '" + nama + "' ganda sesudah tabel diratakan", j)
+        } selain {
+            datar[nama] = tabel[k]
+        }
+    }
+    kembalikan datar
+}
+
+# _baca_datar(j, batas) -> kamus datar dari berkas konfigurasi apa pun.
+fungsi _baca_datar(j, batas) {
+    variabel format_berkas = _format_dari(j)
+    jika format_berkas == "env" {
+        kembalikan baca_env(j, batas)
+    }
+    jika format_berkas == "toml" {
+        kembalikan _ratakan_toml(baca_toml(j, batas), "", kamus(), j)
+    }
+    kembalikan _ratakan(baca_ini(j, batas))
 }
 
 # ---------------------------------------------------------------- skema
@@ -362,6 +413,26 @@ fungsi _nama_rahasia(k) {
     untuk kata dalam _KATA_RAHASIA {
         jika kata dalam besar {
             kembalikan benar
+        }
+    }
+    kembalikan salah
+}
+
+# _memuat_rahasia(v) -> benar bila larik v (dari TOML) berisi tabel dengan
+# kunci yang tampak rahasia, mis. [[pengguna]] sandi = "...".
+fungsi _memuat_rahasia(v) {
+    jika jenis(v) == "kamus" {
+        untuk k dalam kunci(v) {
+            jika _nama_rahasia(k) atau _memuat_rahasia(v[k]) {
+                kembalikan benar
+            }
+        }
+    }
+    jika jenis(v) == "daftar" {
+        untuk e dalam v {
+            jika _memuat_rahasia(e) {
+                kembalikan benar
+            }
         }
     }
     kembalikan salah
@@ -425,6 +496,10 @@ fungsi _ubah(v, tipe) {
         kembalikan [benar, isi]
     }
     jika j == "angka" {
+        # inf dan nan sah di TOML, tetapi bukan angka konfigurasi yang wajar.
+        jika v - v != 0 {
+            kembalikan [salah, kosong]
+        }
         jika tipe == "desimal" {
             kembalikan [benar, ke_desimal(v)]
         }
@@ -591,8 +666,8 @@ fungsi _validasi(nilai, asal, spek_semua, rahasia, awalan) {
 #
 # Prioritas (yang kanan menimpa yang kiri):
 #   bawaan di skema < `bawaan` < berkas (urut daftar) < lingkungan
-# - berkas: satu jalur atau daftar jalur (.env, .ini/.cfg/.conf; INI
-#   diratakan menjadi "bagian.kunci"). Berkas yang tidak ada adalah galat,
+# - berkas: satu jalur atau daftar jalur (.env, .ini/.cfg/.conf,
+#   .toml; tabel INI/TOML diratakan menjadi "bagian.kunci"). Berkas yang tidak ada adalah galat,
 #   kecuali `berkas_opsional = benar`.
 # - awalan_lingkungan: bila diberikan (boleh ""), setiap kunci yang dikenal
 #   dicari di lingkungan sebagai awalan + KUNCI (huruf besar, '.'/'-' -> '_').
@@ -628,15 +703,14 @@ fungsi muat(bawaan = kosong, berkas = kosong, awalan_lingkungan = kosong, skema 
         jika berkas_opsional dan tidak jalur.ada(j) {
             lanjut
         }
-        variabel data = kosong
-        jika _format_dari(j) == "env" {
-            data = baca_env(j, batas_ukuran)
-        } selain {
-            data = _ratakan(baca_ini(j, batas_ukuran))
-        }
+        variabel data = _baca_datar(j, batas_ukuran)
         untuk k dalam kunci(data) {
             nilai[k] = data[k]
             asal[k] = "berkas " + j
+            # Dicatat di sini, sebelum lingkungan bisa mengganti nilainya.
+            jika _memuat_rahasia(data[k]) {
+                rahasia.tambah(k)
+            }
         }
     }
     jika awalan_lingkungan != kosong {
