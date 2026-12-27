@@ -3800,6 +3800,141 @@ untuk isi dalam ["[db]\nsandi = rahasia123", "[a]\n[a]", "a = 1\na = 2"] {
 > **Belum tersedia:** YAML dan sintaks baru TOML 1.1 (tabel sebaris beberapa
 > baris, escape `\e` dan `\xHH`, detik opsional).
 
+### 2.42 `pustaka/antrean.idk` — antrean tugas latar belakang
+
+Menyimpan pekerjaan di SQLite untuk dikerjakan proses lain, sehingga server web
+bisa langsung menjawab dan pekerjaan yang gagal dicoba lagi. (Fase 21, V1.)
+
+```indonesiaku-takjalan
+impor antrean
+
+# Di server web
+q = antrean.Antrean("antrean.db")
+q.masukkan("kirim_surel", {"pesanan": 17}, kunci = "surel-17")
+
+# Di pekerja.idk: proses tersendiri, boleh dijalankan beberapa kali
+p = antrean.Pekerja(antrean.Antrean("antrean.db"), sewa = 300)
+p.tangani("kirim_surel", fungsi(t) { kirim(t.muatan["pesanan"]) }, ulang = 5)
+p.jalankan()
+```
+
+**Jaminannya *at least once*, bukan *exactly once*.** Tugas yang berhasil
+dimasukkan akan dikerjakan sampai selesai atau masuk penampungan tugas mati,
+tetapi **tugas yang sama bisa berjalan lebih dari sekali**: bila pekerja mati
+setelah email terkirim namun sebelum sempat melapor, email itu dikirim lagi.
+Penangan harus aman diulang. `t.id` sama di setiap percobaan, jadi pakai itu
+untuk memeriksa "sudah pernah?" atau sebagai kunci idempotensi ke layanan luar.
+
+#### `Antrean`
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Antrean(jalur, jam=waktu)` | Buka/buat antrean di berkas SQLite. Boleh berkas yang sama dengan basis data aplikasi; tabelnya `antrean_tugas` |
+| `.masukkan(nama, muatan=kosong, tunda=0, pada=kosong, kunci=kosong, koneksi=kosong)` | Tambah tugas → `id`. `tunda` dalam detik, atau `pada` berupa `TanggalWaktu`/teks ISO 8601 ber-offset |
+| `.lihat(id)` | Kamus `id`, `nama`, `muatan` (teks JSON), `status`, `kunci`, `percobaan`, `siap_pada`, `galat`, `dibuat_pada`, `akhir_pada` (detik epoch), atau `kosong` |
+| `.statistik()` | Per nama tugas: jumlah `menunggu`, `berjalan`, `selesai`, `mati`, dan `telat` |
+| `.tugas_mati(batas=100)` | Tugas yang jatah percobaannya habis, terbaru dulu, dalam bentuk yang sama dengan `lihat()` |
+| `.ulangi(id)` | Kembalikan satu tugas mati ke antrean dengan jatah penuh → `benar`/`salah` |
+| `.bersihkan(umur, status="selesai")` | Hapus tugas `"selesai"` (atau `"mati"`) yang berakhir `umur` detik lalu atau lebih → jumlahnya |
+| `.tutup()` | Tutup basis data |
+
+**Muatan** adalah data JSON, paling besar 16 KB dan 100 tingkat sarang: teks,
+angka, logika, `kosong`, daftar, dan kamus. Kunci kamus selalu menjadi teks. Kirim `id` pesanan, bukan
+isi pesanannya. Muatan tidak pernah dijalankan sebagai kode. Muatan dan pesan
+galat tersimpan apa adanya di berkas SQLite, jadi jangan memasukkan kata sandi.
+
+**Kunci idempotensi** unik per nama tugas. Memasukkan `kunci` yang sudah ada
+memberi `id` lama dan tidak mengubah apa pun, juga bila tugas itu sudah selesai
+atau mati. Kuncinya dilupakan setelah tugasnya dihapus `bersihkan()`.
+
+**Ikut transaksi aplikasi.** Dengan `koneksi`, tugas disisipkan lewat pegangan
+`db_buka()` Anda ke berkas yang sama: tersimpan bersama datanya, atau batal
+bersama. Tanpa `koneksi`, memanggil `masukkan()` selagi transaksi tulis Anda
+masih terbuka akan menunggu 5 detik lalu gagal "database is locked".
+
+```indonesiaku-takjalan
+d = db_buka("aplikasi.db")          # berkas yang sama dengan Antrean
+db_batas_tunggu(d, 5000)            # tanpa ini: gagal bila pekerja sedang menulis
+
+db_mulai(d)
+db_eksekusi(d, "INSERT INTO pesanan (barang) VALUES (?)", ["buku"])
+q.masukkan("kirim_surel", {"pesanan": db_id_terakhir(d)}, koneksi = d)
+db_komit(d)
+```
+
+#### `Pekerja`
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Pekerja(q, sewa=300, jeda_kosong=1, tidur=henti)` | `sewa`: detik sebelum tugas yang tidak dilaporkan boleh diambil pekerja lain. `jeda_kosong`: detik tidur bila tidak ada tugas |
+| `.tangani(nama, kerja, ulang=3, jeda_ulang=30, jeda_maks=3600)` | Daftarkan fungsi satu argumen. Pekerja hanya mengambil nama yang ia tangani |
+| `.jalankan(henti_bila=kosong)` | Gelung pekerja. `henti_bila()` diperiksa sebelum setiap tugas |
+| `.berhenti()` | Panggil dari dalam penangan: tugas itu diselesaikan, lalu `jalankan()` kembali |
+| `.kerjakan_satu()` | Ambil satu tugas → `salah` bila tidak ada yang siap. Dari cron: `selagi p.kerjakan_satu() { lewati }` |
+| `t.id`, `t.nama`, `t.muatan`, `t.kunci`, `t.percobaan` | Isi tugas yang diterima penangan; `percobaan` mulai dari 1 |
+| `t.perpanjang()` | Mulai lagi sewa penuh dari sekarang. `GalatAntrean` bila tugas sudah diambil pekerja lain |
+| `GalatAntrean` | Kesalahan pemakaian |
+
+**Sewa** harus lebih lama daripada penangan terlama. Bila tidak, pekerja lain
+mengira pemegangnya mati dan mengerjakan tugas yang sama. Penangan yang panjang
+memanggil `t.perpanjang()` di antara langkah-langkahnya; tidak ada perpanjangan
+otomatis karena VM satu utas. Hasil dari pekerja yang sewanya sudah diambil
+alih dibuang dan dicatat sebagai peringatan.
+
+**Gagal.** Galat dari penangan membuat tugas menunggu `jeda_ulang` detik, lalu
+dua kalinya, dan seterusnya sampai `jeda_maks`. Setelah `1 + ulang` percobaan
+tugas menjadi `mati`. Pekerja yang mati di tengah tugas juga menghabiskan satu
+percobaan, jadi tugas yang selalu mematikan prosesnya tidak berputar selamanya.
+Muatan yang tidak bisa diurai langsung `mati`.
+
+Tugas `mati` karena sewanya habis belum tentu tidak jadi: pekerjanya bisa mati
+tepat sesudah pekerjaannya selesai. Periksa `galat` sebelum memanggil
+`ulangi()`.
+
+**Transaksi di dalam penangan** harus dibatalkan (`db_batal`) sebelum galatnya
+diteruskan. Bila berkasnya sama dengan antrean, transaksi yang ditinggalkan
+terbuka menguncinya: laporan gagal tidak bisa ditulis dan pekerja berhenti
+dengan "database is locked". Sebab aslinya tetap tercatat di log.
+
+```indonesiaku
+impor antrean
+impor log
+
+log.ambil_pencatat("antrean").atur_ambang(log.KRITIS)     # contoh ini sengaja gagal
+kini = 0
+fungsi jam_palsu() { kembalikan kini }
+fungsi tidur_palsu(detik) {
+    global kini
+    kini += detik
+}
+
+q = antrean.Antrean(":memory:", jam = jam_palsu)
+p = antrean.Pekerja(q, tidur = tidur_palsu)
+p.tangani("laporan", fungsi(t) {
+    cetak("detik", kini, "percobaan", t.percobaan)
+    naikkan "layanan mati"
+}, ulang = 2, jeda_ulang = 10)
+
+id = q.masukkan("laporan", {"bulan": 7})
+p.jalankan(henti_bila = fungsi() { kembalikan panjang(q.tugas_mati()) > 0 })
+# detik 0 percobaan 1, detik 10 percobaan 2, detik 30 percobaan 3
+cetak(q.lihat(id)["status"], q.lihat(id)["galat"])     # mati layanan mati
+cetak(q.ulangi(id))                                    # benar
+```
+
+**Memantau.** `telat` adalah berapa detik tugas tertua sudah boleh dikerjakan
+tetapi belum diambil. Angka yang terus naik berarti pekerja kurang, mati, atau
+tidak ada yang menangani nama itu. Hasil tiap tugas dicatat lewat pencatat
+`antrean` dari modul `log` (§2.16): mati sebagai `GALAT`, percobaan ulang
+sebagai `PERINGATAN`, sukses sebagai `INFO`.
+
+> **Batas V1:** semua proses harus di satu mesin (kunci SQLite tidak andal di
+> sistem berkas jaringan), dan penulisannya bergantian, jadi cocok untuk
+> puluhan tugas per detik, bukan ribuan. Belum ada: backend Redis, prioritas,
+> batas waktu per tugas, dan berhenti anggun lewat SIGTERM. Urutan tugas tidak
+> dijamin bila pekerjanya lebih dari satu. Cara menjalankan pekerja di server
+> ada di [bab 8](08_DEPLOYMENT.md), §8.12.
+
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 
 Dua aplikasi contoh lengkap menunjukkan penggunaan pustaka standar untuk

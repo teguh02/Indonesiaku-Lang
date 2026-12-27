@@ -301,6 +301,13 @@ agents alike:
   multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
   corrupt a valid file. TOML errors must never quote a value (it may be a
   password); report the position and the key name only.
+- **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
+  split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
+  two workers then take the same row, and only `tests/antrean_pekerja.sh`
+  (real processes) shows it. `siap_pada` doubles as the lease expiry of a
+  running job and is NULL once a job has ended; every report is conditional
+  on the claim token, so a worker that lost its lease cannot overwrite the new
+  holder. The guarantee is at least once; do not document more.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.
