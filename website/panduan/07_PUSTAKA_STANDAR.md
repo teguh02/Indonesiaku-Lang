@@ -1797,6 +1797,12 @@ sampai lima lompatan. `303` selalu dilanjutkan dengan `GET` tanpa badan;
 metode — peramban mengubahnya menjadi `GET`, tetapi itu kekeliruan historis
 yang justru melahirkan `307`/`308`.
 
+Header `Authorization`, `Cookie`, dan `Proxy-Authorization` hanya ikut selama
+skema, host, dan port tujuannya sama; begitu berpindah, ketiganya dibuang untuk
+sisa rantai. Header rahasia dengan nama lain (mis. `X-Api-Key`) tetap ikut:
+pakai `maks_pengalihan=0` bila Anda mengirimnya. Penurunan dari `https` ke
+`http` selalu ditolak.
+
 `.url` pada hasil berisi URL **terakhir**, bukan yang diminta:
 
 ```indonesiaku-takjalan
@@ -3449,7 +3455,9 @@ Jaminan:
   byte demi byte, apa adanya.
 - **TLS selalu diverifikasi** (sama seperti `http_ambil`), dan pengalihan
   diikuti dengan aturan yang sama: paling banyak `maks_pengalihan` lompatan
-  (bawaan 5, `0` = tidak diikuti), penurunan `https` → `http` ditolak,
+  (bawaan 5, `0` = tidak diikuti), `Authorization`/`Cookie`/
+  `Proxy-Authorization` tidak ikut ke host atau port lain, penurunan `https` →
+  `http` ditolak,
   putaran ditolak.
 - **Tujuan yang sudah ada** ditolak sebelum koneksi dibuka kecuali
   `timpa=benar`. Hanya `http://` dan `https://` yang diterima.

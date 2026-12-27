@@ -187,8 +187,7 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
         } akhirnya {
             soket_tutup(s)
         }
-        # Penurunan https -> http ditolak: permintaan berikut (termasuk
-        # header kepala= seperti Authorization) akan dikirim polos.
+        # Penurunan https -> http ditolak: permintaan berikut dikirim polos.
         jika bagian[3] dan tidak http_urai_url(lanjut_ke)[3] {
             naikkan GalatUnduhan(f"unduh(): pengalihan menurunkan keamanan dari https ke http: {kini} -> {lanjut_ke}")
         }
@@ -196,6 +195,7 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
             naikkan GalatUnduhan(f"unduh(): pengalihan berputar: " + teks_gabung(dikunjungi, " -> ")
                                  + f" -> {lanjut_ke}")
         }
+        kepala = _http_kepala_lanjut(kepala, kini, lanjut_ke)
         dikunjungi.tambah(lanjut_ke)
         kini = lanjut_ke
     }

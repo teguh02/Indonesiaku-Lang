@@ -359,12 +359,34 @@ fungsi _http_gabung_url(dasar, lokasi) {
     kembalikan awal + jalur[:potong + 1] + lokasi
 }
 
+_HTTP_KEPALA_RAHASIA = ["authorization", "cookie", "proxy-authorization"]
+
+# _http_kepala_lanjut(kepala, asal, tujuan) -> header untuk lompatan berikutnya.
+# Kredensial diberikan pemanggil untuk satu asal (skema, host, port); server
+# itu tidak berhak menyerahkannya ke asal lain lewat Location. Kamus pemanggil
+# tidak diubah.
+fungsi _http_kepala_lanjut(kepala, asal, tujuan) {
+    variabel a = http_urai_url(asal)
+    variabel b = http_urai_url(tujuan)
+    jika kepala adalah kosong atau (huruf_kecil(a[0]) == huruf_kecil(b[0]) dan a[1] == b[1] dan a[3] == b[3]) {
+        kembalikan kepala
+    }
+    variabel hasil = {}
+    untuk nama dalam kepala {
+        jika tidak huruf_kecil(teks_pangkas(ke_teks(nama))) dalam _HTTP_KEPALA_RAHASIA {
+            hasil[nama] = kepala[nama]
+        }
+    }
+    kembalikan hasil
+}
+
 # http_ambil(url, metode, kepala, badan, maks_pengalihan) -> Respons.
 # Status 4xx/5xx BUKAN galat (pakai .periksa()); host tidak ditemukan atau
 # koneksi ditolak adalah GalatOS dari soket_sambung.
 #
 # Pengalihan 301/302/303/307/308 diikuti sampai maks_pengalihan lompatan
 # (bawaan 5). Beri 0 untuk menerima respons pengalihan apa adanya.
+# Authorization, Cookie dan Proxy-Authorization tidak ikut ke asal lain.
 # .url pada hasil berisi URL TERAKHIR, bukan url yang diminta.
 fungsi http_ambil(url, metode = "GET", kepala = kosong, badan = "", maks_pengalihan = 5) {
     jika jenis(maks_pengalihan) != "angka" atau maks_pengalihan < 0 atau maks_pengalihan != lantai(maks_pengalihan) {
@@ -373,11 +395,12 @@ fungsi http_ambil(url, metode = "GET", kepala = kosong, badan = "", maks_pengali
     variabel kini = url
     variabel m = metode
     variabel b = badan
+    variabel k = kepala
     variabel dikunjungi = [url]
     variabel lompatan = 0
 
     selagi benar {
-        variabel r = _http_satu_permintaan(kini, m, kepala, b)
+        variabel r = _http_satu_permintaan(kini, m, k, b)
         jika r.status < 300 atau r.status > 399 {
             kembalikan r
         }
@@ -417,6 +440,7 @@ fungsi http_ambil(url, metode = "GET", kepala = kosong, badan = "", maks_pengali
             m = "GET"
             b = ""
         }
+        k = _http_kepala_lanjut(k, kini, tujuan)
         dikunjungi.tambah(tujuan)
         kini = tujuan
         lompatan = lompatan + 1
