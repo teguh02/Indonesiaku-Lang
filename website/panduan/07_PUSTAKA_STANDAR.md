@@ -3509,13 +3509,48 @@ Jaminan:
 | `kemajuan` | `kosong` | `fungsi(diterima, total)`; `salah` = batal |
 | `maks_pengalihan` | `5` | Lompatan pengalihan maksimum |
 | `kepala` | `kosong` | Kamus header tambahan, mis. `{"Authorization": "Bearer ..."}` |
+| `lanjutkan` | `salah` | Simpan yang sudah diterima bila koneksi putus, teruskan pada panggilan berikut |
 
 Hasilnya kamus `{"jalur", "url" (URL terakhir setelah pengalihan), "ukuran",
-"sha256", "tipe" (Content-Type atau kosong)}`. `GalatUnduhan` adalah turunan
+"sha256", "tipe" (Content-Type atau kosong), "dilanjutkan_dari" (byte yang
+dipakai ulang, 0 = dari awal)}`. `GalatUnduhan` adalah turunan
 `GalatJaringan` → `GalatOS`, jadi penangan `GalatOS` yang sudah ada ikut
 menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 
-> **Belum tersedia:** melanjutkan unduhan (`Range`), batas waktu untuk
+**Melanjutkan unduhan yang putus** (sejak rilis sesudah 1.8.0). Panggil lagi
+dengan argumen yang sama; hanya byte yang belum ada yang diminta:
+
+```indonesiaku-takjalan
+impor jaringan
+dari jaringan impor GalatJaringan
+
+untuk percobaan dalam rentang(5) {
+    coba {
+        h = jaringan.unduh("https://contoh.invalid/data.tar", "data.tar",
+                           lanjutkan=benar, timpa=benar)
+        cetak("selesai, dilanjutkan dari bita", h["dilanjutkan_dari"])
+        hentikan
+    } kecuali Galat sebagai e {
+        cetak("putus:", e.pesan)
+        henti(2 ** percobaan)
+    }
+}
+```
+
+- Yang sudah diterima disimpan di `.data.tar.unduh-parsial` (dan
+  `.unduh-parsial.info`) di samping tujuan, bertahan walau program dihentikan
+  dengan Ctrl+C. Keduanya hilang begitu unduhan selesai; hapus sendiri bila
+  Anda tidak jadi melanjutkan.
+- Diteruskan **hanya** bila server memberi `ETag` kuat atau `Last-Modified`
+  yang lebih lama dari `Date`, lalu menjawab `206` dengan `Content-Range` dan
+  validator yang cocok. Berkas di server berubah, server tidak mendukung
+  `Range`, atau jawabannya janggal → diulang dari awal, bukan disambung.
+- `sha256`, `maks_ukuran`, dan `kemajuan` menghitung **seluruh** berkas. Bila
+  checksum salah, parsialnya dibuang supaya panggilan berikut mulai bersih.
+- Dua proses yang mengunduh ke tujuan yang sama: yang datang belakangan
+  mengambil alih, yang lama berhenti dengan `GalatUnduhan`.
+
+> **Belum tersedia:** batas waktu untuk
 > *membuka* koneksi dan batas waktu total (yang ada adalah batas per operasi
 > baca/tulis), serta HTTP/1.1 *chunked* (permintaan dikirim sebagai HTTP/1.0,
 > jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan

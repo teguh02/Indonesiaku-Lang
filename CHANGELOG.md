@@ -17,6 +17,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
+  (Fase 17 langkah 3).** Koneksi yang putus menyisakan
+  `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
+  sisanya dengan `Range` + `If-Range`. Disambung hanya bila server menjawab
+  206 dengan `Content-Range`, ukuran total, dan validator (`ETag` kuat atau
+  `Last-Modified`) yang cocok; selain itu diulang dari awal. SHA-256 tetap
+  dihitung atas seluruh berkas dan tujuan tetap diganti secara atomik. Tanpa
+  opsi ini perilakunya tidak berubah. Hasil `unduh()` mendapat kunci
+  `"dilanjutkan_dari"`. Panduan: `07_PUSTAKA_STANDAR.md` §2.34.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
