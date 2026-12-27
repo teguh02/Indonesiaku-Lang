@@ -1,0 +1,58 @@
+== jeda berlipat, jatah habis, diulangi
+detik 0 percobaan 1
+detik 10 percobaan 2
+detik 30 percobaan 3
+detik 55 percobaan 4
+detik 80 percobaan 5
+   mati percobaan 5 siap kosong galat layanan mati
+mati: 1 {"rapuh": {"menunggu": 0, "berjalan": 0, "selesai": 0, "mati": 1, "telat": 0}}
+ulangi: benar dua kali: salah tidak ada: salah
+detik 1080 percobaan 1
+benar salah
+   selesai percobaan 1 siap kosong galat kosong
+yang selesai tidak bisa diulangi: salah
+== bentuk galat
+  sehat
+panjang 1000
+malas penangan memakai 'hasilkan' sehingga isinya tidak dijalankan
+aneh (galat tanpa pesan yang dapat dibaca)
+nol Pembagian dengan nol.
+== muatan rusak langsung mati, penangan tidak dipanggil
+benar mati 1 muatan rusak: json_urai: karakter tak terduga pada posisi 6
+benar mati 1 muatan rusak: json_urai: karakter tak terduga pada posisi 0
+benar mati 1 muatan rusak: json_urai: data tambahan setelah nilai pada po
+benar mati 1 muatan rusak: Call stack overflow: kedalaman maksimal panggi
+benar mati 1 muatan rusak: ord() hanya menerima string
+== sewa habis: diambil alih, laporan basi dibuang
+  lambat, percobaan 1 | dicuri sebelum habis: salah
+  diperpanjang | dicuri: salah
+  cepat, percobaan 2
+  habis | dicuri: benar
+  sewa tugas 1 sudah habis dan diambil pekerja lain
+   selesai percobaan 2 siap kosong galat kosong
+== tugas yang selalu mematikan pekerjanya
+percobaan 1 langsung diambil lagi: salah
+percobaan 2 langsung diambil lagi: salah
+benar
+   mati percobaan 2 siap kosong galat sewa habis pada percobaan terakhir: pekerja mati atau tugas lebih lama dari sewa
+== percobaan terakhir yang lambat
+   mati percobaan 1 siap kosong galat sewa habis pada percobaan terakhir: pekerja mati atau tugas lebih lama dari sewa
+  sewa tugas 1 sudah habis dan diambil pekerja lain
+   selesai percobaan 1 siap kosong galat kosong
+tidak hidup lagi: salah
+   mati percobaan 1 siap kosong galat sewa habis pada percobaan terakhir: pekerja mati atau tugas lebih lama dari sewa
+  sewa tugas 1 sudah habis dan diambil pekerja lain
+   mati percobaan 1 siap kosong galat galat asli
+tidak hidup lagi: salah
+== ulang diturunkan selagi tugas menunggu
+benar
+   menunggu percobaan 1 siap 30 galat galat asli 1
+benar
+   menunggu percobaan 2 siap 1060 galat galat asli 2
+benar
+   menunggu percobaan 3 siap 2120 galat galat asli 3
+benar
+   mati percobaan 4 siap kosong galat galat asli 4
+== kedalaman muatan
+  terurai
+  muatan bersarang lebih dari 100 tingkat

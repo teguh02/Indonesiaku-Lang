@@ -1,0 +1,44 @@
+== masukkan dan kerjakan
+  sapa 1 1 {"nama": "Budi", "umur": 17, "aktif": benar} kosong
+  sapa 2 1 [1, 2.5, "é\n\"x\""] kosong
+  sapa 3 1 "teks" kosong
+  sapa 4 1 kosong kosong
+{"lain": {"menunggu": 1, "berjalan": 0, "selesai": 0, "mati": 0, "telat": 90}, "sapa": {"menunggu": 0, "berjalan": 0, "selesai": 4, "mati": 0, "telat": 0}}
+{"id": 1, "nama": "sapa", "muatan": "{\"nama\":\"Budi\",\"umur\":17,\"aktif\":true}", "status": "selesai", "kunci": kosong, "percobaan": 1, "siap_pada": kosong, "galat": kosong, "dibuat_pada": 1000, "akhir_pada": 1000}
+tidak ada: kosong
+== tunda
+  detik 1000 pertama
+1000 benar salah
+1059 salah salah
+  detik 1060 kedua
+1060 benar salah
+1099 salah salah
+  detik 1100 pada
+1100 benar salah
+== kunci idempotensi
+sama: benar
+nama lain: salah
+tanpa kunci: salah
+  bayar 100
+  surel 100
+  bayar 5
+  bayar 5
+sesudah selesai: benar salah
+terlalu muda: 0 dihapus: 4
+  bayar 100
+kunci terlupakan, id baru: benar benar
+== transaksi pemanggil
+salah pesanan 0 {}
+benar pesanan 1 {"surel": {"menunggu": 1, "berjalan": 0, "selesai": 0, "mati": 0, "telat": 0}}
+== berhenti rapi
+  mulai 1
+  tuntas 1
+  mulai 2
+  tuntas 2
+{"a": {"menunggu": 1, "berjalan": 0, "selesai": 2, "mati": 0, "telat": 0}}
+  mulai 3
+  tuntas 3
+detik 1020 {"a": {"menunggu": 0, "berjalan": 0, "selesai": 3, "mati": 0, "telat": 0}}
+== data, bukan kode
+   benar benar keluar(9)
+benar 1
