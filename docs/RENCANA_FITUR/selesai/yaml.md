@@ -157,7 +157,7 @@ tulisan tangan, dan mutasinya.
 | Diterima keduanya, nilai sama | 15.957 |
 | Diterima keduanya, nilai berbeda | 13 (dua sebab di bawah) |
 | Ditolak keduanya | 12.626 |
-| Hanya kami yang menolak | 448, semuanya bentuk yang ditolak di §3 |
+| Hanya kami yang menolak | 448: bentuk yang ditolak di §3, atau tidak sah menurut 1.2 (mis. `"x"#y`) |
 | Hanya kami yang menerima | 241, ditambah 471 teks polos bertab |
 | Memuat U+0085/U+2028/U+2029 atau pasangan surrogate | 244, tidak dibandingkan nilainya |
 
@@ -188,7 +188,7 @@ Belum dijalankan: kumpulan uji resmi `yaml-test-suite`.
 
 - Anchor/alias, tag, banyak dokumen, tipe tanggal.
 - Penyuntingan yang mempertahankan komentar.
-- Zona 1.2 yang ditolak §3 tetapi sah: kunci eksplisit, pasangan tunggal di
+- Bentuk 1.2 yang sah tetapi ditolak §3: kunci eksplisit, pasangan tunggal di
   daftar alir, kunci desimal.
 
 ## 9. Alternatif
