@@ -2649,7 +2649,7 @@ container berikut tabel troubleshooting.
 
 ### 2.23 `pustaka/konfigurasi.idk` — konfigurasi aplikasi
 
-Membaca berkas `.env` dan INI, lalu menggabungkan beberapa sumber dengan
+Membaca berkas `.env`, INI dan TOML, lalu menggabungkan beberapa sumber dengan
 prioritas yang jelas dan memvalidasinya dengan skema sederhana. BOM UTF-8 dan
 akhir baris CRLF (berkas dari Notepad) ditangani otomatis; galat format
 menyebut sumber dan nomor baris.
@@ -2682,6 +2682,7 @@ cetak(konf)       # Konfigurasi({"port": 9000, "mode": "dev", "token": "***"})
 | `urai_env(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN)` | Kamus `KUNCI → teks`. Baris `KUNCI=nilai`, awalan `export ` boleh, `#` komentar (juga ` #` di belakang nilai tanpa kutip), `'...'` literal, `"..."` mengenal `\n \t \r \" \\`. Kunci ganda: yang terakhir menang |
 | `urai_ini(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN)` | Kamus `bagian → kamus`. `kunci = nilai` atau `kunci: nilai`; komentar `;`/`#` di awal baris; kunci sebelum bagian pertama masuk bagian `""`. Bagian/kunci ganda adalah galat |
 | `baca_env(jalur)`, `baca_ini(jalur)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
+| `urai_toml(teks, sumber, batas_ukuran)`, `baca_toml(jalur)` | Kamus bertingkat dengan nilai bertipe, lewat modul `toml` (§2.38) |
 | `muat(bawaan, berkas, awalan_lingkungan, skema, isi_lingkungan, berkas_opsional=salah, batas_ukuran)` | Objek `Konfigurasi` (lihat di bawah) |
 | `BATAS_UKURAN` | 1048576 bita (1 MiB) per sumber |
 | `GalatKonfigurasi` | Galat format/validasi; `.pesan` (`"sumber:baris: alasan"`), `.sumber`, `.baris` |
@@ -2691,8 +2692,10 @@ argumen `bawaan` < `berkas` (urut daftar) < lingkungan.
 
 - `berkas`: satu jalur atau daftar. `.env` (atau nama `.env`/`.env.*`) diurai
   sebagai `.env`; `.ini`/`.cfg`/`.conf` sebagai INI dan diratakan menjadi
-  kunci `bagian.kunci`. Berkas yang tidak ada adalah galat, kecuali
-  `berkas_opsional = benar`. `.toml`/`.yaml` belum didukung dan ditolak
+  kunci `bagian.kunci`; `.toml` diratakan dengan cara yang sama sedalam apa
+  pun (`[server.batas] detik = 2` → `server.batas.detik`), nilainya sudah
+  bertipe, dan larik tetap satu nilai. Berkas yang tidak ada adalah galat,
+  kecuali `berkas_opsional = benar`. `.yaml` belum didukung dan ditolak
   dengan pesan jelas.
 - Lingkungan hanya dibaca bila `awalan_lingkungan` diberikan (boleh `""`), dan
   **hanya untuk kunci yang dikenal** (skema, bawaan, berkas) dengan nama
@@ -2717,7 +2720,8 @@ dan `untuk k dalam konf`.
 **Rahasia:** kunci bertanda `"rahasia": benar`, atau yang namanya memuat
 `SANDI`, `PASSWORD`, `PASSWD`, `SECRET`, `RAHASIA`, `TOKEN`, `KEY` atau
 `KUNCI` (tak peka huruf), tampil `***` saat objek dicetak, di `repr()` dan
-`samarkan()`, dan nilainya tidak pernah dimasukkan ke pesan galat.
+`samarkan()` (larik TOML yang berisi tabel dengan kunci seperti itu
+disamarkan seluruhnya), dan nilainya tidak pernah dimasukkan ke pesan galat.
 `ke_kamus()` dan `konf["k"]` tetap mengembalikan nilai asli.
 
 Sengaja **tidak** didukung: interpolasi `${VAR}`, nilai `.env` multi-baris,
@@ -3474,7 +3478,7 @@ menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 > jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan
 > (Fase 17 langkah 4–6) dan belum ada.
 
-### 2.35 `pustaka/redis.idk` — klien Redis dan cache
+### 2.36 `pustaka/redis.idk` — klien Redis dan cache
 
 Klien Redis tanpa pustaka luar: cache, data ber-TTL, penghitung lintas
 proses, hash dan daftar. Bicara protokol RESP2; diuji dengan Redis 7. Ditolak (`GalatIzin`) di `--sandbox`.
@@ -3588,6 +3592,204 @@ transaksi; untuk itu kirim `["MULTI"]` ... `["EXEC"]`.
 > **Belum tersedia:** batas waktu untuk *membuka* koneksi TCP (`batas_waktu`
 > berlaku sesudah tersambung), kumpulan koneksi (*pool*), penyimpanan sesi web
 > di Redis, pub/sub (`SUBSCRIBE` ditolak, juga `RESET`), RESP3, Cluster dan Sentinel.
+
+### 2.37 `pustaka/penjadwal.idk` — tugas terjadwal
+
+Menjalankan fungsi sekali pada waktu tertentu, setiap sekian detik, atau
+menurut ekspresi cron. (Fase 21, V1.)
+
+```indonesiaku-takjalan
+impor penjadwal
+
+p = penjadwal.Penjadwal()
+p.tambah("laporan", penjadwal.Cron("0 6 * * 1-5", "+07:00"), buat_laporan,
+         ulang = 3, jeda_ulang = 30, jeda_maks = 600)
+p.tambah("bersih", penjadwal.Setiap(900), hapus_sesi, misfire = "lewati")
+p.tambah("migrasi", penjadwal.Sekali("2027-01-01T00:00:00+07:00"), migrasi)
+p.jalankan()          # memblokir: jalankan sebagai proses tersendiri
+```
+
+**Batas yang perlu diketahui lebih dulu.** VM Indonesiaku satu utas, jadi:
+
+- Tugas berjalan **berurutan**. Tugas yang lama menunda semua tugas lain, dan
+  tugas yang macet tidak bisa dihentikan penjadwal; beri batas waktu pada
+  soket atau proses di dalam tugas itu.
+- `p.jalankan()` dan `app.jalankan()` sama-sama memblokir. Keduanya perlu
+  proses masing-masing.
+- **Jalankan satu proses penjadwal saja.** Tidak ada kunci antarproses; dua
+  proses berarti setiap tugas berjalan dua kali.
+- Tidak ada yang disimpan ke disk. Jadwal yang lewat selagi proses mati tidak
+  dikejar, dan proses yang mati di tengah tugas tidak tahu sampai di mana.
+  Buat tugas yang aman bila terulang.
+
+#### Jadwal
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Cron(ekspresi, offset)` | Lima field pada offset UTC tetap. `offset` wajib: `"+07:00"`, atau `penjadwal.WIB`/`WITA`/`WIT`/`UTC` |
+| `Setiap(detik, mulai=kosong)` | Kisi tetap `mulai + n × detik`. Tanpa `mulai` kisinya berpangkal epoch UTC: `Setiap(3600)` jatuh di jam bulat UTC, juga setelah proses dimulai ulang |
+| `Sekali(kapan)` | Satu kali. `kapan` berupa `TanggalWaktu` ber-offset atau teks ISO 8601 ber-offset |
+| `.berikutnya(setelah)` | Pada semua jadwal: waktu berikutnya **setelah** `setelah`, dalam offset yang sama dengan `setelah`, atau `kosong`. Tidak membaca jam |
+
+```indonesiaku
+impor penjadwal
+dari penjadwal impor Cron, GalatPenjadwal
+
+w = "2026-12-31T23:59:30+07:00"
+cetak(Cron("*/15 * * * *", "+07:00").berikutnya(w))    # 2027-01-01T00:00:00+07:00
+cetak(Cron("0 0 31 * *", "+07:00").berikutnya(w))      # 2027-01-31T00:00:00+07:00
+cetak(Cron("0 0 29 2 *", "+07:00").berikutnya(w))      # 2028-02-29T00:00:00+07:00
+
+coba {
+    Cron("0 24 * * *", "+07:00")
+} kecuali GalatPenjadwal sebagai e {
+    cetak(e.pesan)      # cron "0 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+}
+```
+
+Ekspresi cron: `menit jam tanggal bulan hari`, masing-masing berisi `*`, angka,
+rentang `a-b`, langkah `*/n` atau `a-b/n`, atau daftar berkoma dari semuanya.
+Hari `0` dan `7` adalah Minggu. Seperti Vixie cron, bila **tanggal dan hari
+sama-sama dibatasi, cukup salah satu yang cocok**: `0 0 13 * 5` berarti setiap
+tanggal 13 *dan* setiap Jumat. Field yang diawali `*` tidak dihitung membatasi.
+`*/7` pada menit berarti menit 0, 7, …, 56 lalu 0 lagi, bukan tepat tiap 7
+menit; pakai `Setiap(420)` untuk itu.
+
+Ditolak saat pendaftaran: nama hari/bulan (`SEN`, `JAN`), `@daily`, field
+detik, `5/15` (tulis `5-59/15`), langkah yang terlalu besar (`*/60`), dan
+tanggal yang tidak pernah ada (`0 0 30 2 *`).
+
+#### `Penjadwal`
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Penjadwal(jam=waktu, tidur=henti)` | `jam()` memberi detik epoch, `tidur(detik)` menunggu; ganti keduanya untuk pengujian |
+| `.tambah(nama, jadwal, kerja, misfire="sekali", toleransi=60, ulang=0, jeda_ulang=30, jeda_maks=3600)` | Daftarkan fungsi tanpa argumen. Nama harus unik. Boleh dipanggil dari dalam tugas |
+| `.jalankan()` | Gelung; kembali bila `berhenti()` dipanggil atau semua jadwal habis |
+| `.berhenti()` | Panggil dari dalam tugas: tugas itu diselesaikan, tidak ada tugas lain yang dimulai |
+| `.jalankan_jatuh_tempo()` | Untuk cron sistem, sekali per menit → daftar nama tugas yang gagal atau tidak sempat selesai karena `berhenti()` ([bab 8](08_DEPLOYMENT.md), §8.11) |
+| `.daftar_tugas()` | Daftar kamus `nama`, `jadwal`, `berikut` (UTC), `sukses`, `gagal`, `dilewati`, `galat_terakhir` |
+| `GalatPenjadwal` | Kesalahan pemakaian, dinaikkan saat pendaftaran |
+
+**Terlambat (misfire).** Sebuah jadwal terlambat bila tugasnya baru bisa mulai
+lebih dari `toleransi` detik sesudahnya, misalnya karena tugas lain lama atau
+komputer tidur. `"sekali"` menjalankannya satu kali, berapa pun jadwal yang
+terlewat. `"lewati"` membuangnya dan hanya menjalankan jadwal terakhir yang
+masih dalam toleransi, bila ada. Tidak ada mode "kejar semua".
+
+**Gagal.** Galat dari satu tugas dicatat dan tidak menghentikan tugas lain.
+Dengan `ulang = n`, tugas dicoba lagi setelah `jeda_ulang` detik, lalu dua
+kalinya, dan seterusnya sampai `jeda_maks`. Tugas lain tetap jalan selama
+menunggu; jadwal tugas itu sendiri yang lewat selama rangkaian percobaan
+digabung ke rangkaian itu.
+
+**Log** ditulis lewat pencatat `penjadwal` dari modul `log` (§2.16): gagal
+sebagai `GALAT`, percobaan ulang dan jadwal yang dilewati sebagai
+`PERINGATAN`, sukses sebagai `INFO`.
+
+#### Menguji tanpa menunggu
+
+```indonesiaku
+impor penjadwal
+
+kini = 0
+fungsi jam_palsu() { kembalikan kini }
+fungsi tidur_palsu(detik) {
+    global kini
+    kini += detik
+}
+
+p = penjadwal.Penjadwal(jam = jam_palsu, tidur = tidur_palsu)
+p.tambah("tiap jam", penjadwal.Setiap(3600), fungsi() { cetak("jam", kini // 3600) })
+p.tambah("tutup", penjadwal.Sekali("1970-01-01T03:00:00Z"), p.berhenti)
+p.jalankan()          # jam 0, jam 1, jam 2, jam 3 -- selesai seketika
+```
+
+> **Belum tersedia:** zona waktu IANA dan DST (offset tetap sudah tepat untuk
+> WIB/WITA/WIT), kunci antarproses, penyimpanan keadaan, batas waktu per
+> tugas, dan berhenti anggun lewat SIGTERM. `keluar()` di dalam tugas
+> mengakhiri seluruh proses.
+
+### 2.38 `pustaka/toml.idk` — membaca dan menulis TOML
+
+Mengurai [TOML 1.0](https://toml.io/en/v1.0.0) menjadi kamus dan menulis kamus
+kembali sebagai TOML. Untuk konfigurasi aplikasi dengan skema dan lingkungan,
+pakai `konfigurasi.muat(berkas = "aplikasi.toml")` (§2.23).
+
+```indonesiaku
+impor toml
+
+data = toml.urai("""
+judul = "Toko ☕"
+buka = 07:30:00
+
+[db]
+port = 5432
+cadangan = ["10.0.0.1", "10.0.0.2"]
+
+[[produk]]
+nama = "Palu"
+harga = 12_500
+[[produk]]
+nama = "Paku"
+""")
+cetak(data["db"]["port"], data["buka"].jam)    # 5432 7
+untuk p dalam data["produk"] {
+    cetak(p["nama"], ambil(p, "harga", 0))     # Palu 12500, lalu Paku 0
+}
+data["db"]["port"] = 6543
+cetak(toml.bentuk(data))
+cetak(toml.urai(toml.bentuk(data)) == data)    # benar
+```
+
+| Nama | Deskripsi |
+|------|-----------|
+| `urai(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN, batas_kedalaman=BATAS_KEDALAMAN)` | Kamus dari teks TOML. `sumber` hanya dipakai di pesan galat |
+| `baca(jalur, batas_ukuran, batas_kedalaman)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
+| `bentuk(kamus)` | Teks TOML; hasil `urai`-nya sama dengan data asal |
+| `TanggalLokal(tahun, bulan, hari)` | Tanggal tanpa jam. Turunan `TanggalWaktu` (§2.31), jadi semua operasinya berlaku; hasil operasi seperti `tambah()` adalah `TanggalWaktu` |
+| `WaktuLokal(jam, menit, detik=0, mikrodetik=0)` | Jam tanpa tanggal; bidang `jam`, `menit`, `detik`, `mikrodetik`, metode `iso()` |
+| `BATAS_UKURAN`, `BATAS_KEDALAMAN` | 1048576 bita dan 100 tingkat |
+| `GalatTOML` | `.pesan` (`"sumber:baris:kolom: alasan"`), `.alasan`, `.sumber`, `.baris`, `.kolom` |
+
+| TOML | Indonesiaku |
+|------|-------------|
+| string (`"..."`, `'...'`, dan bentuk tiga kutip) | teks |
+| integer (`42`, `1_000`, `0xFF`, `0o7`, `0b1`) | bulat; di luar 64-bit adalah galat |
+| float, `inf`, `nan` | desimal; di luar jangkauan (`1e999`) adalah galat |
+| `true` / `false` | `benar` / `salah` |
+| array, `[[larik tabel]]` | daftar |
+| table, `{ tabel sebaris }` | kamus, urutan kunci dipertahankan |
+| tanggal + jam | `TanggalWaktu`: ber-offset, atau naif bila tanpa offset |
+| tanggal saja / jam saja | `TanggalLokal` / `WaktuLokal` |
+
+```indonesiaku
+impor toml
+dari toml impor GalatTOML
+
+untuk isi dalam ["[db]\nsandi = rahasia123", "[a]\n[a]", "a = 1\na = 2"] {
+    coba {
+        toml.urai(isi, "aplikasi.toml")
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+# aplikasi.toml:2:9: nilai tidak dikenal (teks harus berkutip)
+# aplikasi.toml:2:1: tabel [a] didefinisikan dua kali
+# aplikasi.toml:2:1: kunci 'a' ganda
+```
+
+- Pesan galat menyebut lokasi dan nama kunci, tetapi **tidak pernah mengutip
+  nilainya**, supaya sandi yang salah tulis tidak masuk log.
+- BOM UTF-8 di awal diabaikan dan CRLF dibaca sebagai baris baru. UTF-8 rusak
+  dan karakter kendali mentah ditolak.
+- Pecahan detik dipotong ke mikrodetik; detik 60 dan tahun 0000 ditolak.
+- `bentuk()` menolak `kosong` (TOML tidak punya padanannya), kunci bukan teks,
+  dan tipe lain. Tupel ditulis sebagai larik. Komentar dan tata letak berkas
+  asal tidak dipertahankan.
+
+> **Belum tersedia:** YAML dan sintaks baru TOML 1.1 (tabel sebaris beberapa
+> baris, escape `\e` dan `\xHH`, detik opsional).
 
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 

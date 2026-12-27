@@ -1,0 +1,10 @@
+aplikasi.toml:3:1: tabel [db] didefinisikan dua kali
+[baris 356, kolom 71] dalam galat()
+    …an, diri.sumber, baris, akhir - awal + 1)
+                                             ^
+[baris 484, kolom 74] dalam _tabel()
+[baris 472, kolom 103] dalam _header()
+[baris 440, kolom 41] dalam dokumen()
+[baris 796, kolom 94] dalam _urai()
+[baris 802, kolom 68] dalam urai()
+[baris 3, kolom 62] dalam skrip

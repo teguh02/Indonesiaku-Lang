@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# toml.bentuk(): hasilnya diurai lagi menjadi data yang sama.
+
+impor toml
+dari toml impor GalatTOML, TanggalLokal, WaktuLokal
+dari tanggal_waktu impor buat, WIB
+
+fungsi bolak_balik(data) {
+    variabel t = toml.bentuk(data)
+    cetak("sama:", toml.urai(t) == data)
+    kembalikan t
+}
+
+fungsi aplikasi() {
+    cetak(bolak_balik({
+        "produk": [{"nama": "Palu", "varian": [{"warna": "hitam"}]}, {"nama": "Paku"}],
+        "judul": "Kafe ☕ \"utama\"\n\tC:\\data" + chr(1),
+        "db": {"port": 5432, "batas": 2.0, "kecil": 1.5e-7, "besar": 1e300, "aktif": benar, "cadangan": {"host": "b"}},
+        "dibuat": buat(2026, 1, 2, 3, 4, 5, 600, WIB),
+        "libur": [TanggalLokal(2026, 8, 17), WaktuLokal(7, 30)],
+        "campur": [1, "a", {"x y": [], "z": {}}],
+        "": {"kunci kosong": {}},
+        "tak hingga": [ke_desimal("inf"), -ke_desimal("inf")]
+    }))
+}
+
+fungsi coba_bentuk(data) {
+    coba {
+        cetak(toml.bentuk(data))
+    } kecuali GalatTOML sebagai e {
+        cetak("GalatTOML:", e.pesan)
+    } kecuali GalatTipe sebagai e {
+        cetak("GalatTipe:", e.pesan)
+    }
+}
+
+aplikasi()
+cetak(repr(bolak_balik({})))
+cetak(toml.bentuk({"tupel": (1, 2)}))
+coba_bentuk({"db": {"sandi": [1, kosong]}})
+coba_bentuk({"a": {1: 2}})
+coba_bentuk({"f": coba_bentuk})
+coba_bentuk([1])
+lingkar = {"a": 1}
+lingkar["diri sendiri"] = lingkar
+coba_bentuk(lingkar)

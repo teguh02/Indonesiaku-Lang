@@ -1,0 +1,3 @@
+# Jam 24 tidak ada: pesan menyebut nama field, nilai, dan rentangnya.
+impor penjadwal
+penjadwal.Cron("0 24 * * *", "+07:00")

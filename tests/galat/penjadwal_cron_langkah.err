@@ -1,0 +1,8 @@
+cron "5/15 * * * *" tidak sah: field menit: langkah hanya untuk '*' atau rentang; tulis "5-59/15"
+[baris 158, kolom 72] dalam _galat_cron()
+    …on {repr(ekspresi)} tidak sah: {alasan}")
+                                             ^
+[baris 197, kolom 122] dalam _bagian_cron()
+[baris 223, kolom 57] dalam _urai_field()
+[baris 259, kolom 60] dalam init()
+[baris 3, kolom 40] dalam skrip

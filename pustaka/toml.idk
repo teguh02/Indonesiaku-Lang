@@ -1,0 +1,970 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/toml.idk - TOML 1.0 (modul `toml`, Fase 24).
+# Pemakaian:
+#     impor toml
+#     dari toml impor GalatTOML
+#     data = toml.urai("[db]\nport = 5432\n")      # {"db": {"port": 5432}}
+#     data = toml.baca("aplikasi.toml")
+#     cetak(toml.bentuk(data))
+#
+# Tipe: string -> teks, integer -> bulat (int64), float -> desimal, boolean ->
+# logika, array -> daftar, table -> kamus. Tanggal+jam -> TanggalWaktu (modul
+# tanggal_waktu; naif bila tanpa offset), tanggal saja -> TanggalLokal, jam
+# saja -> WaktuLokal.
+#
+# Keamanan: ukuran dan kedalaman dibatasi (BATAS_*), dan pesan galat menyebut
+# lokasi serta nama kunci tetapi TIDAK PERNAH mengutip nilai, karena berkas
+# konfigurasi sering memuat sandi. Rancangan: docs/RENCANA_FITUR/selesai/toml.md.
+
+impor jalur
+dari tanggal_waktu impor TanggalWaktu, GalatTanggal
+
+BATAS_UKURAN = 1048576
+BATAS_KEDALAMAN = 100
+
+# `.pesan` memuat lokasi ("sumber:baris:kolom: alasan"); `.alasan` tanpa lokasi.
+kelas GalatTOML < Galat {
+    init(alasan, sumber = kosong, baris = kosong, kolom = kosong) {
+        diri.alasan = alasan
+        diri.sumber = sumber
+        diri.baris = baris
+        diri.kolom = kolom
+        diri.pesan = alasan
+        jika baris != kosong {
+            diri.pesan = f"{sumber}:{baris}:{kolom}: {alasan}"
+        } jika_lain sumber != kosong {
+            diri.pesan = f"{sumber}: {alasan}"
+        }
+    }
+}
+
+# Tanggal tanpa jam (`1979-05-27`). Semua operasi TanggalWaktu berlaku
+# (jam 00:00, naif), tetapi ditulis tanpa bagian jam.
+kelas TanggalLokal < TanggalWaktu {
+    init(tahun, bulan, hari) {
+        super.init(tahun, bulan, hari)
+    }
+
+    iso(pemisah = "T") {
+        kembalikan diri.tanggal_iso()
+    }
+
+    _repr_() {
+        kembalikan "TanggalLokal(\"" + diri.iso() + "\")"
+    }
+}
+
+# Jam tanpa tanggal (`07:32:00`). TanggalWaktu memvalidasi dan memformatnya.
+kelas WaktuLokal {
+    init(jam, menit, detik = 0, mikrodetik = 0) {
+        diri._iso = TanggalWaktu(2000, 1, 1, jam, menit, detik, mikrodetik).waktu_iso()
+        diri.jam = jam
+        diri.menit = menit
+        diri.detik = detik
+        diri.mikrodetik = mikrodetik
+    }
+
+    iso() {
+        kembalikan diri._iso
+    }
+
+    _sama_(lain) {
+        kembalikan adalah_instansi(lain, WaktuLokal) dan diri._iso == lain._iso
+    }
+
+    _teks_() {
+        kembalikan diri._iso
+    }
+
+    _repr_() {
+        kembalikan "WaktuLokal(\"" + diri._iso + "\")"
+    }
+}
+
+# ---------------------------------------------------------------- karakter
+
+fungsi _himpunan_huruf(t) {
+    variabel h = kamus()
+    untuk c dalam t {
+        h[c] = benar
+    }
+    kembalikan h
+}
+
+_BOM = chr(65279)
+_POLOS = _himpunan_huruf("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+_SKALAR = _himpunan_huruf("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+.:")
+_ESCAPE = {"b": chr(8), "t": "\t", "n": "\n", "f": chr(12), "r": "\r", "\"": "\"", "\\": "\\"}
+_HEKSA = {"0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
+          "a": 10, "b": 11, "c": 12, "d": 13, "e": 14, "f": 15,
+          "A": 10, "B": 11, "C": 12, "D": 13, "E": 14, "F": 15}
+_BASIS = {"x": 16, "o": 8, "b": 2}
+_BULAT_MAKS = 9223372036854775807
+
+fungsi _digit(c) {
+    kembalikan c >= "0" dan c <= "9"
+}
+
+# _terlarang(c) -> alasan bila c tidak boleh muncul mentah, atau kosong.
+# Pemanggil hanya memeriksa c < " " atau c > "~", jadi ASCII biasa tidak
+# membayar panggilan ini.
+fungsi _terlarang(c) {
+    jika c == "\t" {
+        kembalikan kosong
+    }
+    jika c < " " atau c == chr(127) {
+        kembalikan "karakter kendali tidak diizinkan"
+    }
+    coba {
+        jika chr(ord(c)) == c {
+            kembalikan kosong
+        }
+    } kecuali Galat {
+        kembalikan "bukan UTF-8 yang sah"
+    }
+    kembalikan "bukan UTF-8 yang sah"
+}
+
+# ---------------------------------------------------------------- angka
+
+# _deret(t, i) -> posisi sesudah deret digit (boleh `_` di antara dua digit)
+# yang mulai di i, atau -1 bila tidak ada deret yang sah di sana.
+fungsi _deret(t, i) {
+    variabel n = panjang(t)
+    jika i >= n atau tidak _digit(t[i]) {
+        kembalikan -1
+    }
+    selagi i < n {
+        jika t[i] == "_" {
+            i += 1
+            jika i >= n atau tidak _digit(t[i]) {
+                kembalikan -1
+            }
+        } jika_lain tidak _digit(t[i]) {
+            kembalikan i
+        }
+        i += 1
+    }
+    kembalikan n
+}
+
+# _bulat_basis("0x1F") -> [bentuk, nilai, alasan].
+fungsi _bulat_basis(t) {
+    variabel basis = _BASIS[t[1]]
+    variabel hasil = 0
+    variabel digit_lalu = salah
+    untuk c dalam t[2:] {
+        jika c == "_" dan digit_lalu {
+            digit_lalu = salah
+            lanjut
+        }
+        variabel d = ambil(_HEKSA, c, 99)
+        jika d >= basis {
+            kembalikan ["bulat", kosong, "angka tidak sah"]
+        }
+        jika hasil > (_BULAT_MAKS - d) // basis {
+            kembalikan ["bulat", kosong, "bilangan bulat di luar jangkauan 64-bit"]
+        }
+        hasil = hasil * basis + d
+        digit_lalu = benar
+    }
+    kembalikan ["bulat", hasil, kosong jika digit_lalu selain "angka tidak sah"]
+}
+
+# _bilangan(t) -> [bentuk, nilai, alasan]; alasan kosong bila sah.
+fungsi _bilangan(t) {
+    variabel tidak_sah = ["bulat", kosong, "angka tidak sah"]
+    variabel a = 1 jika t[0] == "+" atau t[0] == "-" selain 0
+    variabel badan = t[a:]
+    jika badan == "inf" atau badan == "nan" {
+        kembalikan ["desimal", ke_desimal(t), kosong]
+    }
+    jika panjang(badan) > 1 dan badan[0] == "0" dan punya(_BASIS, badan[1]) {
+        kembalikan _bulat_basis(t) jika a == 0 selain tidak_sah
+    }
+    variabel n = panjang(badan)
+    variabel i = _deret(badan, 0)
+    jika i < 0 atau (badan[0] == "0" dan i > 1) {
+        kembalikan tidak_sah
+    }
+    variabel bersih = ganti(t, "_", "")
+    jika i == n {
+        coba {
+            kembalikan ["bulat", ke_bulat(bersih), kosong]
+        } kecuali Galat {
+            kembalikan ["bulat", kosong, "bilangan bulat di luar jangkauan 64-bit"]
+        }
+    }
+    jika badan[i] == "." {
+        i = _deret(badan, i + 1)
+    }
+    jika i >= 0 dan i < n dan (badan[i] == "e" atau badan[i] == "E") {
+        i += 1
+        jika i < n dan (badan[i] == "+" atau badan[i] == "-") {
+            i += 1
+        }
+        i = _deret(badan, i)
+    }
+    jika i != n {
+        kembalikan tidak_sah
+    }
+    coba {
+        kembalikan ["desimal", ke_desimal(bersih), kosong]
+    } kecuali Galat {
+        kembalikan ["desimal", kosong, "desimal di luar jangkauan"]
+    }
+}
+
+# ---------------------------------------------------------------- tanggal
+
+# _angka_tetap(t, i, n) -> bulat dari tepat n digit di posisi i, atau -1.
+fungsi _angka_tetap(t, i, n) {
+    jika i + n > panjang(t) {
+        kembalikan -1
+    }
+    untuk c dalam t[i:i + n] {
+        jika tidak _digit(c) {
+            kembalikan -1
+        }
+    }
+    kembalikan ke_bulat(t[i:i + n])
+}
+
+# _urai_jam(t) -> [jam, menit, detik, mikrodetik, posisi sesudahnya] atau kosong.
+fungsi _urai_jam(t) {
+    variabel jam = _angka_tetap(t, 0, 2)
+    variabel menit = _angka_tetap(t, 3, 2)
+    variabel detik = _angka_tetap(t, 6, 2)
+    jika min(jam, menit, detik) < 0 atau t[2] != ":" atau t[5] != ":" {
+        kembalikan kosong
+    }
+    variabel i = 8
+    variabel mikro = 0
+    jika i < panjang(t) dan t[i] == "." {
+        variabel a = i + 1
+        i = a
+        selagi i < panjang(t) dan _digit(t[i]) {
+            i += 1
+        }
+        jika i == a {
+            kembalikan kosong
+        }
+        mikro = ke_bulat((t[a:min(i, a + 6)] + "00000")[:6])
+    }
+    kembalikan [jam, menit, detik, mikro, i]
+}
+
+# _urai_offset(t) -> [menit atau kosong], atau kosong bila tidak sah.
+fungsi _urai_offset(t) {
+    jika t == "" {
+        kembalikan [kosong]
+    }
+    jika t == "Z" atau t == "z" {
+        kembalikan [0]
+    }
+    variabel j = _angka_tetap(t, 1, 2)
+    variabel m = _angka_tetap(t, 4, 2)
+    jika panjang(t) != 6 atau tidak (t[0] == "+" atau t[0] == "-") atau t[3] != ":" atau j < 0 atau j > 23 atau m < 0 atau m > 59 {
+        kembalikan kosong
+    }
+    kembalikan [-(j * 60 + m) jika t[0] == "-" selain j * 60 + m]
+}
+
+# _urai_waktu(t) -> TanggalWaktu / TanggalLokal / WaktuLokal, atau kosong bila
+# tidak sah. Rentang (bulan 13, 30 Februari) diperiksa oleh TanggalWaktu.
+fungsi _urai_waktu(t) {
+    coba {
+        jika t[2] == ":" {
+            variabel w = _urai_jam(t)
+            jika w == kosong atau w[4] != panjang(t) {
+                kembalikan kosong
+            }
+            kembalikan WaktuLokal(w[0], w[1], w[2], w[3])
+        }
+        variabel y = _angka_tetap(t, 0, 4)
+        variabel b = _angka_tetap(t, 5, 2)
+        variabel h = _angka_tetap(t, 8, 2)
+        jika panjang(t) == 10 {
+            kembalikan TanggalLokal(y, b, h)
+        }
+        jika t[10] != "T" dan t[10] != "t" dan t[10] != " " {
+            kembalikan kosong
+        }
+        variabel j = _urai_jam(t[11:])
+        jika j == kosong {
+            kembalikan kosong
+        }
+        variabel o = _urai_offset(t[11 + j[4]:])
+        jika o == kosong {
+            kembalikan kosong
+        }
+        kembalikan TanggalWaktu(y, b, h, j[0], j[1], j[2], j[3], o[0])
+    } kecuali GalatTanggal {
+        kembalikan kosong
+    }
+}
+
+# ---------------------------------------------------------------- pengurai
+
+# Satu tabel yang masih bisa ditambah selama penguraian. `data` adalah kamus
+# hasil; `anak` memetakan kunci ke _Simpul (kunci yang ada di data tetapi tidak
+# di anak berisi nilai biasa, larik statis, atau tabel sebaris: tertutup).
+#   implisit  : dibuat header anaknya; [header] boleh mendefinisikannya sekali
+#   eksplisit : dibuat [header] atau [[header]]
+#   bertitik  : dibuat kunci bertitik; [header] tidak boleh mendefinisikannya
+# `larik` = daftar pemilik bila simpul ini elemen terakhir [[larik tabel]].
+kelas _Simpul {
+    init(status, dalam_ke, larik = kosong) {
+        diri.data = kamus()
+        diri.anak = kamus()
+        diri.status = status
+        diri.dalam_ke = dalam_ke
+        diri.larik = larik
+    }
+}
+
+# `c` diakhiri "" sebagai penanda, jadi c[i] selalu sah dan "" tidak cocok
+# dengan karakter mana pun.
+kelas _Pengurai {
+    init(isi, sumber, batas_kedalaman, ditolak) {
+        diri.c = daftar(isi)
+        diri.n = panjang(diri.c)
+        tambah(diri.c, "")
+        diri.i = 0
+        diri.sumber = sumber
+        diri.batas = batas_kedalaman
+        diri.ditolak = ditolak
+    }
+
+    galat(alasan, pos = kosong) {
+        variabel akhir = diri.i jika pos == kosong selain pos
+        variabel baris = 1
+        variabel awal = 0
+        variabel j = 0
+        selagi j < akhir {
+            jika diri.c[j] == "\n" {
+                baris += 1
+                awal = j + 1
+            }
+            j += 1
+        }
+        naikkan GalatTOML(alasan, diri.sumber, baris, akhir - awal + 1)
+    }
+
+    _izinkan(nama_bentuk, pos) {
+        jika nama_bentuk dalam diri.ditolak {
+            diri.galat(nama_bentuk + " tidak didukung di berkas ini", pos)
+        }
+    }
+
+    _periksa_dalam(d, pos) {
+        jika d > diri.batas {
+            diri.galat("kedalaman melebihi batas " + ke_teks(diri.batas), pos)
+        }
+    }
+
+    _simpul_baru(induk, nama, status, pos) {
+        diri._periksa_dalam(induk.dalam_ke + 1, pos)
+        variabel s = _Simpul(status, induk.dalam_ke + 1)
+        induk.data[nama] = s.data
+        induk.anak[nama] = s
+        kembalikan s
+    }
+
+    # --- spasi dan komentar
+
+    _spasi() {
+        variabel c = diri.c
+        variabel i = diri.i
+        selagi c[i] == " " atau c[i] == "\t" {
+            i += 1
+        }
+        diri.i = i
+    }
+
+    _komentar() {
+        variabel c = diri.c
+        variabel i = diri.i
+        selagi i < diri.n dan c[i] != "\n" {
+            jika c[i] < " " atau c[i] > "~" {
+                variabel alasan = _terlarang(c[i])
+                jika alasan != kosong {
+                    diri.galat(alasan, i)
+                }
+            }
+            i += 1
+        }
+        diri.i = i
+    }
+
+    # Spasi, baris baru, dan komentar di dalam larik.
+    _spasi_larik() {
+        diri._spasi()
+        selagi diri.c[diri.i] == "\n" atau diri.c[diri.i] == "#" {
+            jika diri.c[diri.i] == "#" {
+                diri._komentar()
+            } selain {
+                diri.i = diri.i + 1
+            }
+            diri._spasi()
+        }
+    }
+
+    _akhir_baris() {
+        diri._spasi()
+        jika diri.c[diri.i] == "#" {
+            diri._komentar()
+        }
+        jika diri.i < diri.n {
+            jika diri.c[diri.i] != "\n" {
+                diri.galat("sisa teks tak terduga; harapkan akhir baris")
+            }
+            diri.i = diri.i + 1
+        }
+    }
+
+    # --- dokumen, header, pasangan
+
+    dokumen() {
+        variabel akar = _Simpul("eksplisit", 0)
+        variabel kini = akar
+        selagi diri.i < diri.n {
+            diri._spasi()
+            variabel h = diri.c[diri.i]
+            jika h == "[" {
+                kini = diri._header(akar)
+            } jika_lain diri.i < diri.n dan h != "\n" dan h != "#" {
+                diri._pasangan(kini)
+            }
+            diri._akhir_baris()
+        }
+        kembalikan akar.data
+    }
+
+    # [a.b] atau [[a.b]] -> simpul tempat pasangan berikutnya ditulis.
+    _header(akar) {
+        variabel pos = diri.i
+        variabel larik = diri.c[pos + 1] == "["
+        variabel tutup = "]]" jika larik selain "]"
+        diri.i = pos + panjang(tutup)
+        variabel nama = diri._kunci()
+        untuk t dalam tutup {
+            jika diri.c[diri.i] != t {
+                diri.galat("harapkan '" + tutup + "'")
+            }
+            diri.i = diri.i + 1
+        }
+        variabel s = akar
+        untuk k dalam nama[:-1] {
+            jika tidak punya(s.data, k) {
+                s = diri._simpul_baru(s, k, "implisit", pos)
+            } jika_lain punya(s.anak, k) {
+                s = s.anak[k]
+            } selain {
+                diri.galat("kunci '" + k + "' sudah berisi nilai, bukan tabel", pos)
+            }
+        }
+        kembalikan diri._elemen_larik(s, nama[-1], pos) jika larik selain diri._tabel(s, nama[-1], pos)
+    }
+
+    _tabel(induk, nama, pos) {
+        jika tidak punya(induk.data, nama) {
+            kembalikan diri._simpul_baru(induk, nama, "eksplisit", pos)
+        }
+        jika tidak punya(induk.anak, nama) {
+            diri.galat("kunci '" + nama + "' sudah berisi nilai, bukan tabel", pos)
+        }
+        variabel s = induk.anak[nama]
+        jika s.status != "implisit" {
+            diri.galat("tabel [" + nama + "] didefinisikan dua kali", pos)
+        }
+        s.status = "eksplisit"
+        kembalikan s
+    }
+
+    _elemen_larik(induk, nama, pos) {
+        variabel isi = kosong
+        jika tidak punya(induk.data, nama) {
+            isi = daftar()
+            induk.data[nama] = isi
+        } jika_lain punya(induk.anak, nama) {
+            isi = induk.anak[nama].larik
+        }
+        jika isi == kosong {
+            diri.galat("'" + nama + "' sudah dipakai, bukan sebagai larik tabel", pos)
+        }
+        # Larik itu sendiri satu tingkat, elemennya satu tingkat lagi.
+        diri._periksa_dalam(induk.dalam_ke + 2, pos)
+        variabel s = _Simpul("eksplisit", induk.dalam_ke + 2, isi)
+        tambah(isi, s.data)
+        induk.anak[nama] = s
+        kembalikan s
+    }
+
+    # a.b.c = nilai, ditulis relatif terhadap simpul s.
+    _pasangan(s) {
+        variabel pos = diri.i
+        variabel nama = diri._kunci()
+        jika diri.c[diri.i] != "=" {
+            # Tanpa nama: "kunci" di sini bisa jadi sandi yang salah tempel.
+            diri.galat("harapkan '=' sesudah nama kunci")
+        }
+        diri.i = diri.i + 1
+        diri._spasi()
+        untuk k dalam nama[:-1] {
+            jika tidak punya(s.data, k) {
+                s = diri._simpul_baru(s, k, "bertitik", pos)
+                lanjut
+            }
+            jika tidak punya(s.anak, k) {
+                diri.galat("kunci '" + k + "' sudah berisi nilai, bukan tabel", pos)
+            }
+            s = s.anak[k]
+            jika s.status == "eksplisit" {
+                diri.galat("tabel '" + k + "' sudah didefinisikan; tidak bisa ditambah lewat kunci bertitik", pos)
+            }
+            s.status = "bertitik"
+        }
+        jika punya(s.data, nama[-1]) {
+            diri.galat("kunci '" + nama[-1] + "' ganda", pos)
+        }
+        s.data[nama[-1]] = diri._nilai(s.dalam_ke)
+    }
+
+    # _kunci() -> daftar bagian kunci bertitik; spasi sesudahnya dilewati.
+    _kunci() {
+        variabel hasil = daftar()
+        selagi benar {
+            diri._spasi()
+            tambah(hasil, diri._kunci_tunggal())
+            diri._spasi()
+            jika diri.c[diri.i] != "." {
+                kembalikan hasil
+            }
+            diri._izinkan("kunci bertitik", diri.i)
+            diri.i = diri.i + 1
+        }
+    }
+
+    _kunci_tunggal() {
+        variabel c = diri.c
+        variabel a = diri.i
+        jika c[a] == "\"" atau c[a] == "'" {
+            kembalikan diri._teks(c[a], salah)
+        }
+        variabel i = a
+        selagi punya(_POLOS, c[i]) {
+            i += 1
+        }
+        jika i == a {
+            diri.galat("harapkan nama kunci")
+        }
+        diri.i = i
+        kembalikan teks_gabung(c[a:i], "")
+    }
+
+    # --- nilai; `dalam_ke` = kedalaman wadah yang memuat nilai ini
+
+    _nilai(dalam_ke) {
+        variabel c = diri.c
+        variabel i = diri.i
+        variabel h = c[i]
+        jika h == "\"" atau h == "'" {
+            kembalikan diri._teks(h, c[i + 1] == h dan c[i + 2] == h)
+        }
+        jika h == "[" {
+            kembalikan diri._larik(dalam_ke + 1)
+        }
+        jika h == "{" {
+            kembalikan diri._tabel_sebaris(dalam_ke + 1)
+        }
+        kembalikan diri._skalar()
+    }
+
+    _larik(dalam_ke) {
+        diri._izinkan("larik", diri.i)
+        diri._periksa_dalam(dalam_ke, diri.i)
+        diri.i = diri.i + 1
+        variabel hasil = daftar()
+        selagi benar {
+            diri._spasi_larik()
+            jika diri.c[diri.i] != "]" {
+                tambah(hasil, diri._nilai(dalam_ke))
+                diri._spasi_larik()
+            }
+            variabel h = diri.c[diri.i]
+            jika h != "," dan h != "]" {
+                diri.galat("harapkan ',' atau ']' di larik")
+            }
+            diri.i = diri.i + 1
+            jika h == "]" {
+                kembalikan hasil
+            }
+        }
+    }
+
+    _tabel_sebaris(dalam_ke) {
+        diri._periksa_dalam(dalam_ke, diri.i)
+        variabel s = _Simpul("eksplisit", dalam_ke)
+        diri.i = diri.i + 1
+        diri._spasi()
+        jika diri.c[diri.i] == "}" {
+            diri.i = diri.i + 1
+            kembalikan s.data
+        }
+        selagi benar {
+            diri._pasangan(s)
+            diri._spasi()
+            variabel h = diri.c[diri.i]
+            jika h != "," dan h != "}" {
+                diri.galat("harapkan ',' atau '}' di tabel sebaris")
+            }
+            diri.i = diri.i + 1
+            jika h == "}" {
+                kembalikan s.data
+            }
+            diri._spasi()
+        }
+    }
+
+    # Logika, angka, dan tanggal: satu kata tanpa kutip.
+    _skalar() {
+        variabel a = diri.i
+        variabel kata = diri._kata()
+        jika kata == "true" {
+            kembalikan benar
+        }
+        jika kata == "false" {
+            kembalikan salah
+        }
+        jika kata == "" dan (a >= diri.n atau diri.c[a] == "\n" atau diri.c[a] == "#") {
+            diri.galat("harapkan nilai", a)
+        }
+        variabel n = panjang(kata)
+        jika (n >= 10 dan kata[4] == "-" dan kata[7] == "-") atau (n >= 3 dan kata[2] == ":") {
+            # "1979-05-27 07:32:00": satu spasi boleh memisahkan jam.
+            jika n == 10 dan diri.c[diri.i] == " " dan _digit(diri.c[diri.i + 1]) {
+                diri.i = diri.i + 1
+                kata = kata + " " + diri._kata()
+            }
+            diri._izinkan("tanggal", a)
+            variabel w = _urai_waktu(kata)
+            jika w == kosong {
+                diri.galat("tanggal atau jam tidak sah", a)
+            }
+            kembalikan w
+        }
+        jika n > 0 dan (_digit(kata[0]) atau kata[0] == "+" atau kata[0] == "-" atau kata == "inf" atau kata == "nan") {
+            variabel hasil = _bilangan(kata)
+            jika hasil[2] != kosong {
+                diri.galat(hasil[2], a)
+            }
+            diri._izinkan(hasil[0], a)
+            kembalikan hasil[1]
+        }
+        diri.galat("nilai tidak dikenal (teks harus berkutip)", a)
+    }
+
+    _kata() {
+        variabel c = diri.c
+        variabel i = diri.i
+        selagi punya(_SKALAR, c[i]) {
+            i += 1
+        }
+        variabel hasil = teks_gabung(c[diri.i:i], "")
+        diri.i = i
+        kembalikan hasil
+    }
+
+    # --- teks: '"' mengenal escape, "'" literal; `multi` = tiga kutip
+
+    _teks(kutip, multi) {
+        variabel c = diri.c
+        variabel awal = diri.i
+        jika kutip == "'" {
+            diri._izinkan("teks berkutip tunggal", awal)
+        }
+        variabel i = awal + 1
+        jika multi {
+            diri._izinkan("teks multi-baris", awal)
+            i = awal + 3
+            jika c[i] == "\n" {
+                i += 1
+            }
+        }
+        variabel bagian = daftar()
+        variabel a = i
+        selagi benar {
+            variabel h = c[i]
+            jika h == kutip {
+                jika tidak multi {
+                    diri.i = i + 1
+                    tambah(bagian, teks_gabung(c[a:i], ""))
+                    kembalikan teks_gabung(bagian, "")
+                }
+                jika c[i + 1] == kutip dan c[i + 2] == kutip {
+                    # Sampai dua kutip sebelum penutup adalah isi: """a"""""
+                    variabel j = i + 3
+                    selagi j < i + 5 dan c[j] == kutip {
+                        j += 1
+                    }
+                    diri.i = j
+                    tambah(bagian, teks_gabung(c[a:j - 3], ""))
+                    kembalikan teks_gabung(bagian, "")
+                }
+            } jika_lain h == "\\" dan kutip == "\"" {
+                tambah(bagian, teks_gabung(c[a:i], ""))
+                diri.i = i
+                tambah(bagian, diri._escape(multi))
+                i = diri.i
+                a = i
+                lanjut
+            } jika_lain h < " " atau h > "~" {
+                jika i >= diri.n atau (h == "\n" dan tidak multi) {
+                    diri.galat("teks tanpa kutip penutup", awal)
+                }
+                variabel alasan = kosong jika h == "\n" selain _terlarang(h)
+                jika alasan != kosong {
+                    diri.galat(alasan, i)
+                }
+            }
+            i += 1
+        }
+    }
+
+    # diri.i di '\'. -> teks pengganti; diri.i maju ke sesudah escape.
+    _escape(multi) {
+        variabel c = diri.c
+        variabel pos = diri.i
+        variabel e = c[pos + 1]
+        jika punya(_ESCAPE, e) {
+            diri.i = pos + 2
+            kembalikan _ESCAPE[e]
+        }
+        jika e == "u" atau e == "U" {
+            variabel akhir = pos + (6 jika e == "u" selain 10)
+            variabel kode = 0
+            variabel j = pos + 2
+            selagi j < akhir {
+                jika tidak punya(_HEKSA, c[j]) {
+                    diri.galat("escape '\\" + e + "' butuh " + ke_teks(akhir - pos - 2) + " digit heksadesimal", pos)
+                }
+                kode = kode * 16 + _HEKSA[c[j]]
+                j += 1
+            }
+            jika kode > 1114111 atau (kode >= 55296 dan kode <= 57343) {
+                diri.galat("escape '\\" + e + "' bukan karakter Unicode yang sah", pos)
+            }
+            diri.i = akhir
+            kembalikan chr(kode)
+        }
+        jika multi {
+            # '\' di ujung baris membuang baris baru dan spasi berikutnya.
+            diri.i = pos + 1
+            diri._spasi()
+            jika c[diri.i] == "\n" {
+                selagi c[diri.i] == "\n" {
+                    diri.i = diri.i + 1
+                    diri._spasi()
+                }
+                kembalikan ""
+            }
+        }
+        diri.galat("escape tidak sah", pos)
+    }
+}
+
+# _urai(..., ditolak) -> seperti urai(), dengan daftar bentuk yang ditolak.
+# Dipakai pustaka/paket.idk, yang menyunting manifest per baris. Nama bentuk:
+# "larik", "kunci bertitik", "desimal", "tanggal", "teks berkutip tunggal",
+# "teks multi-baris".
+fungsi _urai(isi, sumber, batas_ukuran, batas_kedalaman, ditolak) {
+    jika jenis(isi) != "teks" {
+        naikkan GalatTipe("isi TOML harus teks")
+    }
+    jika panjang_byte(isi) > batas_ukuran {
+        naikkan GalatTOML("melebihi batas ukuran " + ke_teks(batas_ukuran) + " bita", sumber)
+    }
+    jika panjang(isi) > 0 dan isi[0] == _BOM {
+        isi = isi[1:]
+    }
+    kembalikan _Pengurai(ganti(isi, "\r\n", "\n"), sumber, batas_kedalaman, ditolak).dokumen()
+}
+
+# urai(teks, sumber, batas_ukuran, batas_kedalaman) -> kamus. `sumber` hanya
+# dipakai di pesan galat.
+fungsi urai(isi, sumber = "<teks>", batas_ukuran = BATAS_UKURAN, batas_kedalaman = BATAS_KEDALAMAN) {
+    kembalikan _urai(isi, sumber, batas_ukuran, batas_kedalaman, [])
+}
+
+# baca(jalur) -> kamus dari berkas; ukuran diperiksa SEBELUM dibaca.
+fungsi baca(berkas, batas_ukuran = BATAS_UKURAN, batas_kedalaman = BATAS_KEDALAMAN) {
+    jika tidak jalur.adalah_berkas(berkas) {
+        naikkan GalatTOML("berkas tidak ditemukan", berkas)
+    }
+    jika jalur.ukuran(berkas) > batas_ukuran {
+        naikkan GalatTOML("melebihi batas ukuran " + ke_teks(batas_ukuran) + " bita", berkas)
+    }
+    kembalikan urai(baca_semua(berkas), berkas, batas_ukuran, batas_kedalaman)
+}
+
+# ---------------------------------------------------------------- serializer
+
+_ESCAPE_BALIK = {chr(8): "\\b", "\t": "\\t", "\n": "\\n", chr(12): "\\f", "\r": "\\r", "\"": "\\\"", "\\": "\\\\"}
+_DIGIT_HEKSA = "0123456789ABCDEF"
+
+fungsi _galat_bentuk(letak, alasan) {
+    naikkan GalatTOML("tidak bisa ditulis sebagai TOML: " + (letak + ": " jika letak != "" selain "") + alasan)
+}
+
+fungsi _teks_kutip(t, letak) {
+    variabel keluar = ["\""]
+    untuk c dalam daftar(t) {
+        jika punya(_ESCAPE_BALIK, c) {
+            tambah(keluar, _ESCAPE_BALIK[c])
+        } jika_lain c < " " atau c == chr(127) {
+            tambah(keluar, "\\u00" + _DIGIT_HEKSA[ord(c) // 16] + _DIGIT_HEKSA[ord(c) % 16])
+        } jika_lain c > "~" dan _terlarang(c) != kosong {
+            _galat_bentuk(letak, "teks bukan UTF-8 yang sah")
+        } selain {
+            tambah(keluar, c)
+        }
+    }
+    tambah(keluar, "\"")
+    kembalikan teks_gabung(keluar, "")
+}
+
+fungsi _teks_kunci(k, letak) {
+    jika jenis(k) != "teks" {
+        _galat_bentuk(letak, "kunci tabel harus teks, bukan " + jenis(k))
+    }
+    untuk c dalam daftar(k) {
+        jika tidak punya(_POLOS, c) {
+            kembalikan _teks_kutip(k, letak)
+        }
+    }
+    kembalikan k jika k != "" selain "\"\""
+}
+
+fungsi _sambung(letak, k) {
+    kembalikan _teks_kunci(k, letak) jika letak == "" selain letak + "." + _teks_kunci(k, letak)
+}
+
+fungsi _periksa_kedalaman(letak, d) {
+    jika d > BATAS_KEDALAMAN {
+        naikkan GalatTOML("tidak bisa ditulis sebagai TOML: kedalaman melebihi batas " + ke_teks(BATAS_KEDALAMAN)
+                          + " (atau data memuat dirinya sendiri)")
+    }
+}
+
+fungsi _teks_angka(v) {
+    jika v - v != 0 {
+        jika v != v {
+            kembalikan "nan"
+        }
+        kembalikan "inf" jika v > 0 selain "-inf"
+    }
+    # ke_teks menulis desimal bolak-balik terpendek dan selalu ber-titik atau
+    # ber-eksponen, jadi tipenya tetap desimal ketika diurai lagi.
+    kembalikan ke_teks(v)
+}
+
+# Nilai di sebelah kanan '='; wadah ditulis sebaris.
+fungsi _teks_nilai(v, letak, dalam_ke) {
+    variabel j = jenis(v)
+    jika j == "teks" {
+        kembalikan _teks_kutip(v, letak)
+    }
+    jika j == "logika" {
+        kembalikan "true" jika v selain "false"
+    }
+    jika j == "angka" {
+        kembalikan _teks_angka(v)
+    }
+    jika j == "daftar" atau j == "tupel" {
+        _periksa_kedalaman(letak, dalam_ke + 1)
+        kembalikan "[" + teks_gabung([_teks_nilai(e, letak, dalam_ke + 1) untuk e dalam v], ", ") + "]"
+    }
+    jika j == "kamus" {
+        _periksa_kedalaman(letak, dalam_ke + 1)
+        jika panjang(v) == 0 {
+            kembalikan "{}"
+        }
+        variabel bagian = daftar()
+        untuk k dalam kunci(v) {
+            tambah(bagian, _teks_kunci(k, letak) + " = " + _teks_nilai(v[k], _sambung(letak, k), dalam_ke + 1))
+        }
+        kembalikan "{ " + teks_gabung(bagian, ", ") + " }"
+    }
+    jika j == "objek" dan (adalah_instansi(v, TanggalWaktu) atau adalah_instansi(v, WaktuLokal)) {
+        kembalikan v.iso()
+    }
+    _galat_bentuk(letak, "nilai kosong tidak punya padanan" jika v adalah kosong selain "tipe '" + j + "' tidak didukung")
+}
+
+fungsi _adalah_larik_tabel(v) {
+    jika jenis(v) != "daftar" atau panjang(v) == 0 {
+        kembalikan salah
+    }
+    untuk e dalam v {
+        jika jenis(e) != "kamus" {
+            kembalikan salah
+        }
+    }
+    kembalikan benar
+}
+
+fungsi _tambah_header(keluar, header) {
+    jika panjang(keluar) > 0 {
+        tambah(keluar, "")
+    }
+    tambah(keluar, header)
+}
+
+# Pasangan biasa ditulis dulu: sesudah [header] anak, semua baris berikutnya
+# menjadi milik anak itu. `header` ditulis hanya bila tabel ini punya pasangan
+# atau kosong sama sekali, selebihnya tersirat dari header anaknya.
+fungsi _tulis_tabel(t, letak, dalam_ke, header, keluar) {
+    _periksa_kedalaman(letak, dalam_ke)
+    variabel ditunda = daftar()
+    variabel pasangan = daftar()
+    untuk k dalam kunci(t) {
+        variabel letak_k = _sambung(letak, k)
+        jika jenis(t[k]) == "kamus" atau _adalah_larik_tabel(t[k]) {
+            tambah(ditunda, [letak_k, t[k]])
+        } selain {
+            tambah(pasangan, _teks_kunci(k, letak) + " = " + _teks_nilai(t[k], letak_k, dalam_ke))
+        }
+    }
+    jika header != kosong dan (header[:2] == "[[" atau panjang(pasangan) > 0 atau panjang(t) == 0) {
+        _tambah_header(keluar, header)
+    }
+    untuk p dalam pasangan {
+        tambah(keluar, p)
+    }
+    untuk d dalam ditunda {
+        jika jenis(d[1]) == "kamus" {
+            _tulis_tabel(d[1], d[0], dalam_ke + 1, "[" + d[0] + "]", keluar)
+        } selain {
+            untuk e dalam d[1] {
+                _tulis_tabel(e, d[0], dalam_ke + 2, "[[" + d[0] + "]]", keluar)
+            }
+        }
+    }
+}
+
+# bentuk(data) -> teks TOML; urai(bentuk(data)) == data. Tupel menjadi larik.
+# GalatTOML bila data memuat kosong, kunci bukan teks, atau tipe lain.
+fungsi bentuk(data) {
+    jika jenis(data) != "kamus" {
+        naikkan GalatTipe("bentuk() memerlukan kamus")
+    }
+    variabel keluar = daftar()
+    _tulis_tabel(data, "", 0, kosong, keluar)
+    kembalikan teks_gabung(keluar, "\n") + "\n" jika panjang(keluar) > 0 selain ""
+}
