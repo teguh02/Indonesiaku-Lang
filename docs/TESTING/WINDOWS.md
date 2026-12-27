@@ -2058,6 +2058,41 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+#### BRK-04 — `jaringan.unduh(lanjutkan=benar)`: argumen, dan gagal tersambung tidak meninggalkan berkas
+
+Berkas `BRK-04.idk`:
+
+```indonesiaku
+# lanjutkan=benar: header Range tidak boleh diatur sendiri, dan gagal
+# tersambung tidak meninggalkan berkas apa pun
+impor jaringan
+coba {
+    jaringan.unduh("http://127.0.0.1:1/a", "brk04.bin", lanjutkan=benar, kepala={"Range": "bytes=5-"})
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+coba {
+    jaringan.unduh("http://127.0.0.1:1/a", "brk04.bin", lanjutkan=benar)
+} kecuali GalatOS sebagai e {
+    cetak(e.pesan)
+}
+cetak([n untuk n dalam isi_direktori(".") jika "brk04" dalam n])
+```
+
+Jalankan `indk BRK-04.idk`. **Kode keluar: `0`.** Tidak butuh internet.
+
+stdout yang diharapkan:
+
+```text
+unduh(): header Range diatur sendiri oleh lanjutkan=benar
+soket_sambung(): tidak dapat tersambung ke 127.0.0.1:1
+[]
+```
+
+stderr kosong. Melanjutkan sungguhan (206, ETag berubah, `Content-Range`
+keliru, 416, putus dua kali, antarproses) diuji otomatis oleh
+`tests/unduh_server.sh`.
+
 #### SRL-01 — Modul `surel`: menyusun email dan amplop
 
 Berkas `SRL-01.idk`:

@@ -601,7 +601,12 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   adding tree code. `_soket_baca_kepala` exists because splitting HTTP headers
   with `teks_cari` + slicing is per CHARACTER and corrupts binary bodies at the
   boundary -- split bytes in C. `unduh()` must keep writing to a temp file in the
-  DESTINATION directory (rename is only atomic within one filesystem). A user
+  DESTINATION directory (rename is only atomic within one filesystem).
+  With `lanjutkan=benar` that file has a FIXED name plus an `.info` holding the
+  validator and an owner token; `_Parsial.tulis` re-checks the token and
+  open-append-closes per chunk on purpose, because a handle kept open by a
+  superseded process could write into the finished file. Any 206 that does not
+  match offset, total AND validator must restart from zero, never append. A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`

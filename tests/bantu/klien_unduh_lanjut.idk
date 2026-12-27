@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien kedua untuk tests/unduh_server.sh: jaringan.unduh(lanjutkan=benar).
+# Setiap skenario server putus di 100000 byte lalu dipanggil lagi.
+
+impor jaringan
+dari jaringan impor GalatUnduhan
+impor berkas
+impor "tests/bantu/data_unduh.idk"
+
+variabel DASAR = "http://127.0.0.1:" + ambil_lingkungan("IDK_PORT")
+variabel HARAPAN = sha256(data_unduh())
+
+# Dipakai unduh_server.sh untuk memanggil dari dua proses terpisah.
+jika panjang(argumen) == 2 {
+    coba {
+        variabel h = jaringan.unduh(DASAR + "/r/" + argumen[0], argumen[1], lanjutkan=benar, sha256=HARAPAN)
+        cetak(h["ukuran"], "dari", h["dilanjutkan_dari"])
+    } kecuali GalatUnduhan sebagai e {
+        cetak("gagal")
+    }
+    keluar(0)
+}
+
+variabel D = berkas.direktori_sementara(awalan="unduh-uji-")
+
+fungsi coba_r(nama, tujuan, sha = kosong, kemajuan = kosong) {
+    coba {
+        variabel r = jaringan.unduh(DASAR + "/r/" + nama, tujuan, lanjutkan=benar, sha256=sha, kemajuan=kemajuan, timpa=benar)
+        kembalikan f"{r['ukuran']} dari {r['dilanjutkan_dari']} {berkas.sha256(tujuan) == HARAPAN}"
+    } kecuali GalatUnduhan sebagai e {
+        kembalikan ganti(e.pesan, DASAR, "")
+    }
+}
+
+fungsi log_r(nama) {
+    jaringan.unduh(DASAR + "/r-log/" + nama, D + "/log", timpa=benar)
+    kembalikan ganti(baca_semua(D + "/log"), "\n", " | ")
+}
+
+fungsi sisa_r(nama) {
+    kembalikan [f untuk f dalam terurut(isi_direktori(D)) jika nama dalam f]
+}
+
+untuk nama dalam ["etag", "waktu", "waktu-lemah", "lemah", "berubah", "rentang-salah",
+                  "etag-beda", "total-beda", "416", "503", "dua-kali"] {
+    variabel j = D + "/r_" + nama
+    tulis_semua(j, "lama")
+    cetak("lanjut", nama)
+    untuk i dalam rentang(3) {
+        variabel hasil = coba_r(nama, j)
+        cetak("  ", hasil, "" jika hasil[:5] != "unduh" selain sisa_r("r_" + nama))
+        jika hasil[:5] != "unduh" { hentikan }
+        jika baca_semua(j) != "lama" { cetak("   TUJUAN TERSENTUH") }
+    }
+    cetak("  ", log_r(nama), sisa_r("r_" + nama))
+    hapus_berkas(j)
+}
+
+# Potongan kedua rusak: checksum seluruh berkas menangkapnya, parsial dibuang.
+coba_r("rusak", D + "/rusak")
+cetak("rusak       :", coba_r("rusak", D + "/rusak", HARAPAN)[:39], sisa_r("rusak"))
+
+# Batal lewat kemajuan menyimpan yang sudah diterima.
+variabel terima = [0]
+fungsi stop(n, total) {
+    terima[0] = n
+    kembalikan salah
+}
+cetak("batal       :", coba_r("batal", D + "/batal", kosong, stop)[:18], berkas.info(D + "/.batal.unduh-parsial")["ukuran"] == terima[0])
+variabel lapor = []
+fungsi catat(n, total) {
+    lapor.tambah((n, total))
+}
+cetak("  diteruskan:", coba_r("batal", D + "/batal", HARAPAN, catat) == f"300008 dari {terima[0]} benar", lapor[-1], lapor[0][0] > terima[0])
+
+# Unduhan lain mengambil alih di tengah jalan: yang lama berhenti menulis.
+fungsi rebut(n, total) {
+    tulis_semua(D + "/.rebut.unduh-parsial.info", "milik orang lain")
+}
+cetak("rebut       :", coba_r("rebut", D + "/rebut", kosong, rebut), sisa_r("rebut"))
+hapus_berkas(D + "/.rebut.unduh-parsial")
+hapus_berkas(D + "/.rebut.unduh-parsial.info")
+
+# maks_ukuran dihitung atas seluruh berkas, bukan sisanya.
+fungsi galat_maks() {
+    coba {
+        jaringan.unduh(DASAR + "/r/maks", D + "/maks", lanjutkan=benar, maks_ukuran=250000)
+    } kecuali GalatUnduhan sebagai e {
+        kembalikan ganti(e.pesan, DASAR, "")
+    }
+}
+coba_r("maks", D + "/maks")
+cetak("maks sisa   :", galat_maks(), sisa_r("maks"))
+untuk n dalam ["log", "batal"] { hapus_berkas(D + "/" + n) }
+
+cetak("isi akhir   :", isi_direktori(D))
+berkas.hapus_direktori_bertingkat(D)
