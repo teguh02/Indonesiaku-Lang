@@ -45,7 +45,7 @@ fungsi kirim_r(klien, nama, kepala) {
     KE[nama] = n
     CATATAN[nama] = ambil(CATATAN, nama, "") + f"{n}: {ambil(kepala, 'range', '-')} {ambil(kepala, 'if-range', '-')}\n"
     variabel validator = ambil(VALIDATOR, nama, "ETag: \"v1\"\r\n")
-    jika n == 1 {
+    jika n == 1 dan nama != "p-baru" {
         kembalikan penuh(klien, validator, BADAN, PUTUS_DI)
     }
     jika tidak "range" dalam kepala {
@@ -71,7 +71,17 @@ fungsi kirim_r(klien, nama, kepala) {
 
 fungsi kirim(klien, jalur, kepala) {
     jika jalur[:3] == "/r/" {
-        kembalikan kirim_r(klien, jalur[3:], kepala)
+        kembalikan kirim_r(klien, teks_pisah(jalur[3:], "?")[0], kepala)
+    }
+    # /pindah/<nama>: pertama ke /r/<nama>, sesudahnya ke berkas lain dengan
+    # validator yang sama. /tetap/<nama>: berkas sama, kueri berubah.
+    jika jalur[:8] == "/pindah/" atau jalur[:7] == "/tetap/" {
+        variabel n = ambil(KE, jalur, 0) + 1
+        KE[jalur] = n
+        variabel nama = teks_pisah(jalur, "/")[2]
+        variabel akhiran = f"?ttd={n}" jika jalur[:7] == "/tetap/" selain ("" jika n == 1 selain "-baru")
+        soket_tulis(klien, "HTTP/1.0 302 Found\r\nLocation: /r/" + nama + akhiran + "\r\nContent-Length: 0\r\n\r\n")
+        kembalikan kosong
     }
     jika jalur[:7] == "/r-log/" {
         soket_tulis(klien, "HTTP/1.0 200 OK\r\n\r\n" + CATATAN[jalur[7:]])

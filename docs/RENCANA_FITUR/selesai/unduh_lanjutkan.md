@@ -33,8 +33,8 @@ apa pun, persis seperti sebelumnya.
 ## 3. Semantik
 
 - **Dua berkas di direktori tujuan:** `.<nama>.unduh-parsial` (isi) dan
-  `.<nama>.unduh-parsial.info` (SHA-256 URL yang diminta, validator, ukuran
-  total, penanda pemilik). Namanya tetap, bukan acak, supaya unduhan yang
+  `.<nama>.unduh-parsial.info` (SHA-256 URL yang diminta dan URL akhir tanpa
+  kueri, validator, ukuran total, penanda pemilik). Namanya tetap, bukan acak, supaya unduhan yang
   mati karena Ctrl+C atau listrik juga bisa dilanjutkan. URL disimpan sebagai
   hash karena sering memuat token.
 - **Kapan dilanjutkan.** Hanya bila respons sebelumnya memberi validator
@@ -44,7 +44,9 @@ apa pun, persis seperti sebelumnya.
 - **Kapan jawaban dipercaya.** Status 206 dengan `Content-Range: bytes
   N-(T-1)/T`, `T` sama dengan total yang dicatat, `Content-Length` (bila ada)
   sama dengan `T-N`, dan `ETag`/`Last-Modified` di 206 (bila ada) sama dengan
-  validator. Jawaban lain:
+  validator, dari URL akhir yang sama (tanpa kueri, sebab CDN menandatangani
+  ulang pengalihannya): `/latest` bisa pindah ke berkas lain yang kebetulan
+  bervalidator sama. Jawaban lain:
 
   | Jawaban | Tindakan |
   |---|---|
@@ -53,7 +55,9 @@ apa pun, persis seperti sebelumnya.
   | 4xx/5xx lain | `GalatUnduhan`, parsial tetap (bisa sementara) |
 
 - **Kapan parsial disimpan sesudah gagal:** koneksi putus, batas waktu,
-  dibatalkan lewat `kemajuan`. **Dibuang:** SHA-256 tidak cocok, melewati
+  dibatalkan lewat `kemajuan`, atau rename yang gagal (tujuan terkunci). Yang
+  sudah lengkap tidak diunduh ulang; hanya byte terakhirnya yang diminta untuk
+  membuktikan berkasnya belum berubah. **Dibuang:** SHA-256 tidak cocok, melewati
   `maks_ukuran`, badan melebihi panjang yang dijanjikan, ukuran akhir tidak
   cocok, atau tidak ada validator (tidak mungkin dilanjutkan).
 - **Jaminan yang tidak berubah:** SHA-256 dihitung atas seluruh berkas,
@@ -95,6 +99,10 @@ Golden `pustaka_jaringan` dan BRK-04 untuk validasi argumen.
 - **Kunci OS (`flock`/`LockFile`)** lebih kuat daripada penanda, tetapi butuh
   native baru; jendela yang tersisa (antara memeriksa penanda dan menulis)
   ditutup oleh pencocokan ukuran dan `sha256=`.
+- **Pemilik berkas tidak diperiksa**, hanya izinnya: program yang berjalan
+  sebagai root di direktori yang bisa ditulis orang lain bisa memakai parsial
+  0600 yang ditanam di sana. Jangan mengunduh sebagai root ke direktori
+  semacam itu tanpa `sha256=`.
 - **Mencoba ulang otomatis** ditolak: pemanggil yang tahu kebijakan jedanya.
 - Parsial yang tidak pernah dilanjutkan tertinggal di disk; itu yang diminta
   `lanjutkan=benar`, dan nama berkasnya didokumentasikan.

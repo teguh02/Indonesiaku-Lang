@@ -48,5 +48,10 @@ rusak       : unduh(): SHA-256 tidak cocok untuk /r/r []
 batal       : unduh(): dibatalka benar
   diteruskan: benar (300008, 300008) benar
 rebut       : unduh(): berkas parsial diambil alih unduhan lain ke tujuan yang sama [".rebut.unduh-parsial", ".rebut.unduh-parsial.info"]
+alih pindah : 0
+  log      : 1: bytes=100000- "v1" | 2: - - | 
+alih tetap  : 100000
+lengkap     : benar [".lengkap.unduh-parsial", ".lengkap.unduh-parsial.info", "lengkap"]
+   300008 dari 300008 benar 1: - - | 2: bytes=100000- "v1" | 3: bytes=300007- "v1" | 
 maks sisa   : unduh(): /r/maks berukuran 300008 bita, melebihi maks_ukuran 250000 []
 isi akhir   : []

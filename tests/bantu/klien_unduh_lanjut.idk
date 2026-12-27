@@ -86,6 +86,41 @@ cetak("rebut       :", coba_r("rebut", D + "/rebut", kosong, rebut), sisa_r("reb
 hapus_berkas(D + "/.rebut.unduh-parsial")
 hapus_berkas(D + "/.rebut.unduh-parsial.info")
 
+# Pengalihan: berkas lain dengan validator sama tidak disambung, tanda tangan
+# yang berubah di kueri tidak mengulang dari awal.
+fungsi coba_alih(j) {
+    coba {
+        variabel r = jaringan.unduh(DASAR + j, D + "/alih", lanjutkan=benar, timpa=benar, sha256=HARAPAN)
+        kembalikan r["dilanjutkan_dari"]
+    } kecuali GalatUnduhan sebagai e {
+        kembalikan ganti(e.pesan, DASAR, "")
+    }
+}
+fungsi uji_alih() {
+    coba_alih("/pindah/p")
+    cetak("alih pindah :", coba_alih("/pindah/p"))
+    cetak("  log      :", log_r("p-baru"))
+    coba_alih("/tetap/t")
+    cetak("alih tetap  :", coba_alih("/tetap/t"))
+    hapus_berkas(D + "/alih")
+}
+uji_alih()
+
+# Tujuan muncul di tengah unduhan: rename ditolak, tetapi berkas yang sudah
+# lengkap disimpan dan panggilan berikut hanya meminta byte terakhir.
+fungsi uji_lengkap() {
+    variabel j = D + "/lengkap"
+    coba_r("lengkap", j)
+    coba {
+        jaringan.unduh(DASAR + "/r/lengkap", j, lanjutkan=benar, kemajuan=fungsi(n, total) { tulis_semua(j, "x") })
+    } kecuali GalatOS sebagai e {
+        cetak("lengkap     :", "sudah ada" dalam e.pesan, sisa_r("lengkap"))
+    }
+    cetak("  ", coba_r("lengkap", j, HARAPAN), log_r("lengkap"))
+    hapus_berkas(j)
+}
+uji_lengkap()
+
 # maks_ukuran dihitung atas seluruh berkas, bukan sisanya.
 fungsi galat_maks() {
     coba {
