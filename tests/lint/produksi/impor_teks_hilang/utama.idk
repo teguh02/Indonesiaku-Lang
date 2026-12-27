@@ -1,0 +1,3 @@
+fungsi mungkin_dipakai() { kembalikan 1 }
+impor "tidak_ada.idk"
+cetak("x")

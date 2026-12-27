@@ -1,0 +1,18 @@
+fungsi pilih(mode) {
+    jika mode {
+        fungsi h(x) { kembalikan x }
+        kembalikan h(1)
+    } selain {
+        fungsi h(x) { kembalikan 0 }
+        kembalikan h(2)
+    }
+}
+fungsi ganti_builtin() {
+    fungsi panjang(isi) { kembalikan 1 }
+    kembalikan panjang([])
+}
+fungsi tunggal() {
+    fungsi g(sisa) { kembalikan 1 }
+    kembalikan g(2)
+}
+cetak(pilih(benar), pilih(salah), ganti_builtin(), tunggal())

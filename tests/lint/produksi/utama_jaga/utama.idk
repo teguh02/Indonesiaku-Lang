@@ -1,0 +1,3 @@
+fungsi publik() { kembalikan 1 }
+fungsi jalan() { kembalikan 2 }
+jika __nama__ == "__utama__" { cetak(jalan()) }

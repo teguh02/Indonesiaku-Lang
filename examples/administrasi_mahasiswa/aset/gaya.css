@@ -1,0 +1,60 @@
+/*
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+*/
+
+:root {
+    --kertas: #f7f4ec;
+    --tinta: #1d2a32;
+    --garis: #cfc8b8;
+    --utama: #0b5c56;
+    --bahaya: #a32a1c;
+    --fokus: #d98a00;
+    font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+    color: var(--tinta);
+    background: var(--kertas);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { font: 600 clamp(1.7rem, 1.2rem + 2vw, 2.5rem)/1.15 Georgia, serif; margin: 0 0 1.25rem; overflow-wrap: anywhere; }
+h2 { font: 600 1.35rem/1.2 Georgia, serif; margin: 2.5rem 0 .75rem; }
+h1 small { font-size: .5em; color: var(--utama); }
+a { color: var(--utama); }
+:focus-visible { outline: 3px solid var(--fokus); outline-offset: 2px; }
+.kepala { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .75rem 1.25rem; background: var(--utama); color: #fff; }
+.kepala form { display: flex; align-items: center; gap: .75rem; }
+.merek { color: #fff; font: 600 1.1rem Georgia, serif; text-decoration: none; }
+.judul { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+button, .tombol { font: inherit; font-weight: 600; padding: .5rem 1rem; border: 0; border-radius: 3px; background: var(--utama); color: #fff; text-decoration: none; cursor: pointer; }
+button:hover, .tombol:hover { background: #084641; }
+button.polos { padding: .15rem .5rem; background: none; color: inherit; text-decoration: underline; }
+input, select { font: inherit; padding: .5rem .6rem; border: 1px solid #857d6c; border-radius: 3px; background: #fff; color: inherit; max-width: 100%; }
+.kolom { display: grid; gap: .9rem; max-width: 28rem; }
+.kolom label { display: grid; gap: .25rem; font-weight: 600; }
+.kolom button { justify-self: start; }
+.cari { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
+.cari input { flex: 1; min-width: 0; }
+.galat { margin: 0; color: var(--bahaya); font-weight: 600; }
+main > .galat { margin-bottom: 1rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .6rem .5rem; text-align: left; border-bottom: 1px solid var(--garis); overflow-wrap: anywhere; }
+th { border-bottom: 2px solid var(--tinta); }
+.angka { font-variant-numeric: tabular-nums; }
+.status { border-bottom: 2px solid var(--fokus); }
+.halaman { display: flex; align-items: center; gap: 1rem; margin-top: 1.25rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.5rem; }
+dt { font-weight: 600; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.dokumen { padding: 0; list-style: none; }
+.dokumen li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--garis); overflow-wrap: anywhere; }
+.bahaya { margin-top: 3rem; padding-top: 1rem; border-top: 2px solid var(--bahaya); }
+.bahaya button { background: var(--bahaya); }
+@media (max-width: 40rem) {
+    thead { position: absolute; clip-path: inset(50%); }
+    tr { display: block; padding: .6rem 0; border-bottom: 1px solid var(--garis); }
+    td { display: inline-block; padding: .1rem .75rem .1rem 0; border: 0; }
+}

@@ -1,0 +1,3 @@
+kelas Barang { init() { diri.nama = "buku" } }
+kelas Gudang { }
+kelas Rak { }

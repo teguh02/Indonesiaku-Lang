@@ -1,0 +1,2 @@
+fungsi waktu_kini() { kembalikan 1 }
+fungsi antre() { kembalikan 2 }

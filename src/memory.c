@@ -140,6 +140,9 @@ static void blackenObject(Obj* object) {
             ObjGenerator* gen = (ObjGenerator*)object;
             markObject((Obj*)gen->closure);
             for (int i = 0; i < gen->slotCount; i++) markValue(gen->slots[i]);
+            for (ObjUpvalue* u = gen->upvalues; u != NULL; u = u->next) {
+                markObject((Obj*)u);
+            }
             break;
         }
         case OBJ_MODULE: {
@@ -250,10 +253,13 @@ static void freeObject(Obj* object) {
             // `source` is a Value owned by the GC; nothing extra to release.
             FREE(ObjIterator, object);
             break;
-        case OBJ_GENERATOR:
-            // slots are inline Values owned by the GC; nothing extra to free.
+        case OBJ_GENERATOR: {
+            // slots are inline Values owned by the GC.
+            ObjGenerator* gen = (ObjGenerator*)object;
+            FREE_ARRAY(GeneratorHandler, gen->handlers, gen->handlerCapacity);
             FREE(ObjGenerator, object);
             break;
+        }
         case OBJ_MODULE: {
             ObjModule* module = (ObjModule*)object;
             freeTable(&module->globals);

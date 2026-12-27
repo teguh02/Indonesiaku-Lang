@@ -533,6 +533,18 @@ if [ -f tests/keamanan_app.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Aplikasi administrasi mahasiswa: alur nyata lewat HTTP (masuk, peran, CRUD,
+# cari, unggah) beserta uji negatif keamanannya.
+if [ -f tests/administrasi_mahasiswa.sh ]; then
+    echo ""
+    if bash tests/administrasi_mahasiswa.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES administrasi-mahasiswa"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Bundel AOT V1 (Fase 8): skrip tunggal ditempel ke biner indk, dijalankan
 # tanpa argumen, keluaran harus identik dengan run biasa.
 if [ -f tests/bundel_aot.sh ]; then
@@ -855,6 +867,17 @@ if [ -f tests/test_paket.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES paket"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Generator proyek `indk buat` (Fase 14): hasilnya dijalankan sungguhan.
+if [ -f tests/test_buat.sh ]; then
+    echo ""
+    if bash tests/test_buat.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES buat"
     fi
     TOTAL=$((TOTAL+1))
 fi
