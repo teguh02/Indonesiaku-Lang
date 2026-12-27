@@ -17,6 +17,32 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
+  teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
+  STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
+  diverifikasi, `AUTH PLAIN`/`LOGIN`, batas waktu dan batas ukuran. Server
+  tanpa STARTTLS adalah galat, bukan penurunan ke koneksi polos; CR/LF di
+  header dan alamat ditolak; galat bertipe tidak pernah memuat sandi. Belum
+  ada: OAuth2, gambar sebaris, DKIM, antrean. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.35.
+- **Klien Redis V1: modul `redis` (Fase 21).** Indonesiaku murni di atas
+  soket, tanpa hiredis: `redis.sambung()` (AUTH, SELECT, TLS terverifikasi,
+  batas waktu baca/tulis), teks/TTL/penghitung/hash/daftar, `perintah()` untuk
+  perintah apa pun, `pipa()`, dan cache-aside `Tembolok` dengan ruang nama,
+  TTL wajib dan mode `toleran`. Argumen hanya dikirim sebagai larik berawalan
+  panjang sehingga nilai tidak bisa menyuntikkan perintah; balasan aman untuk
+  data biner dan dibatasi ukuran serta sarangnya; koneksi yang putus atau
+  melewati batas waktu tidak dipakai lagi; sandi tidak muncul di pesan galat.
+  **Belum ada:** batas waktu membuka koneksi TCP, *pool*, session store.
+  Diuji golden `pustaka_redis`, tiga pasangan `tests/galat`, dan
+  `tests/redis_driver.sh` (server palsu, TLS, Redis 7 di Docker).
+- **Contoh `examples/administrasi_mahasiswa/`: aplikasi SSR lengkap.** Masuk
+  dan keluar, sesi, CSRF, tiga peran, CRUD SQLite, validasi formulir,
+  pencarian berhalaman, dan unggah dokumen. Diuji lewat HTTP oleh
+  `tests/administrasi_mahasiswa.sh`, termasuk uji negatif keamanan. Celah yang
+  ditemukan dicatat di `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md`.
+- **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
+  sudah jadi. Nama atau nilai berisi baris baru ditolak.
 - **Generator proyek `indk buat` (Fase 14, DX-01, V1).**
   `indk buat aplikasi|pustaka|plugin <nama>` membuat proyek yang langsung
   jalan dan lulus `indk uji`, `indk periksa`, serta `indk rapikan --periksa`:
@@ -42,6 +68,16 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   golden `pustaka_penjadwal`/`pustaka_penjadwal_gelung` dengan jam palsu dan
   tiga pasangan `tests/galat`. Panduan: `07_PUSTAKA_STANDAR.md` §2.37,
   `08_DEPLOYMENT.md` §8.11.
+- **Antrean tugas latar belakang: modul `antrean` (Fase 21 langkah 5, V1).**
+  `Antrean(jalur).masukkan(nama, muatan)` menyimpan tugas di SQLite, dan
+  `Pekerja` di proses lain mengerjakannya. Klaim atomik aman untuk beberapa
+  pekerja, tugas dari pekerja yang mati diambil lagi setelah sewanya habis,
+  percobaan ulang dengan jeda berlipat yang dibatasi, kunci idempotensi, tugas
+  tertunda (`tunda`/`pada`), penampungan tugas mati yang bisa diulangi,
+  berhenti rapi, dan `statistik()`. Jaminannya *at least once*: penangan harus
+  aman diulang. Muatan hanya data JSON (16 KB) dan tidak pernah dijalankan.
+  **Belum ada:** backend Redis, lebih dari satu mesin, prioritas, SIGTERM.
+  Panduan: `07_PUSTAKA_STANDAR.md` §2.42, `08_DEPLOYMENT.md` §8.12.
 - **Modul `toml`: baca dan tulis TOML 1.0 (Fase 24).** `toml.urai(teks)` dan
   `toml.baca(jalur)` mengembalikan kamus dengan semua tipe TOML (tanggal dan
   jam menjadi `TanggalWaktu`, `TanggalLokal`, atau `WaktuLokal`), mengikuti
@@ -56,6 +92,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
+  kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
+  balasan.
 - **TLS 1.3 gagal di paket Windows (T-W14).** Sambungan ke server TLS 1.3
   berhenti dengan `SSL - Internal error`, padahal sertifikatnya sah. Paket
   Windows dibangun dengan GCC 15, dan mbedTLS 3.6.2 yang di-vendor bergantung
@@ -63,6 +102,21 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+- **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
+  (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
+  web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
+  `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+- **Unggahan biner di modul `web`.** Berkas berisi byte non-ASCII diurai dalam
+  waktu kuadratik (50 KB = 13,6 detik) dan kehilangan byte di batas potongan,
+  jadi setiap PNG rusak. Kini linear dan utuh. `filename` yang memuat `;`
+  tidak lagi terpotong.
+- **`%XX` non-ASCII** di formulir, query, dan parameter URL kini dibaca sebagai
+  UTF-8: `Jos%C3%A9` menjadi `José`, bukan `JosÃ©`.
+- **`app.statis()` di Windows** selalu menjawab 404. Pemeriksaan tautannya kini
+  juga mengikuti symlink dan junction di Windows.
+- `soket_baca()` tidak lagi menahan 64 KB memori untuk setiap potongan kecil.
+- `bita.ke_bita()` mengembalikan byte asli untuk teks yang bukan UTF-8 sah.
+- `teks_cari()`, `teks_pisah()`, dan `teks_pangkas()` linear pada teks non-ASCII.
 - Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
   satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
   `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
@@ -80,6 +134,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diubah
 
+- ⚠️ Modul `web` menjawab **400** untuk badan yang lebih pendek dari
+  `Content-Length` dan multipart tanpa pemisah penutup (dulu diproses sebagian),
+  menolak baris baru di nilai header dan tujuan `web.alihkan()`, serta menutup
+  koneksi bila kepala permintaan melewati 64 KB.
 - `indk paket` memakai modul `toml`. Bentuk manifest yang didukung tetap sama
   (larik, teks berkutip tunggal, kunci bertitik, desimal, dan tanggal tetap
   ditolak), dan galatnya kini menyebut kolom. Kini juga diterima: `1_000`,

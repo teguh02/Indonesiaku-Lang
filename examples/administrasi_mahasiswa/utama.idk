@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Administrasi mahasiswa — aplikasi SSR lengkap untuk memvalidasi Fase 10-13.
+#
+# Menjalankan dari akar repo:
+#   indk examples/administrasi_mahasiswa/utama.idk buat-pengguna budi admin
+#   indk examples/administrasi_mahasiswa/utama.idk jalankan 8095
+#
+# Tidak ada akun bawaan: akun pertama dibuat lewat perintah di atas, dan
+# sandinya dibaca dari stdin supaya tidak tersimpan di riwayat shell.
+#
+# Lingkungan (semuanya opsional):
+#   ADMINISTRASI_DATA     direktori basis data + dokumen  (data_administrasi)
+#   ADMINISTRASI_KODE     direktori berkas ini            (examples/administrasi_mahasiswa)
+#   ADMINISTRASI_HTTPS    1 bila di belakang proxy TLS: kuki sesi menjadi Secure
+#   ADMINISTRASI_PROXY    alamat proxy yang boleh mengisi X-Forwarded-For,
+#                         dipisah koma, mis. 127.0.0.1  (tidak ada)
+#   ADMINISTRASI_ITERASI  iterasi PBKDF2, minimal 100000  (600000)
+#
+# Server mendengarkan 127.0.0.1 saja; untuk publik pakai reverse proxy TLS,
+# lihat website/panduan/08_DEPLOYMENT.md.
+
+impor web
+impor jalur
+impor aplikasi
+impor data
+impor "pustaka/teks.idk"
+
+SANDI_MIN = 10
+ITERASI_MIN = 100000
+
+fungsi lingkungan_atau(nama, bawaan) {
+    variabel v = ambil_lingkungan(nama)
+    kembalikan bawaan jika v adalah kosong atau v == "" selain v
+}
+
+fungsi berhenti(pesan) {
+    tulis_galat(pesan + "\n")
+    keluar(1)
+}
+
+fungsi siapkan_direktori(d) {
+    jika tidak jalur.ada(d) { buat_direktori(d) }
+    kembalikan d
+}
+
+variabel DATA = siapkan_direktori(lingkungan_atau("ADMINISTRASI_DATA", "data_administrasi"))
+variabel KODE = lingkungan_atau("ADMINISTRASI_KODE", "examples/administrasi_mahasiswa")
+variabel BASIS_DATA = jalur.gabung(DATA, "administrasi.db")
+variabel ITERASI = ke_bulat(lingkungan_atau("ADMINISTRASI_ITERASI", ke_teks(web.ITERASI_SANDI)))
+jika ITERASI < ITERASI_MIN { berhenti("ADMINISTRASI_ITERASI minimal " + ke_teks(ITERASI_MIN)) }
+
+fungsi buat_pengguna(nama, peran) {
+    jika peran tidak dalam aplikasi.PERAN {
+        berhenti("peran harus salah satu dari: " + teks_gabung(aplikasi.PERAN, ", "))
+    }
+    jika nama == "" atau panjang(nama) > 64 { berhenti("nama harus 1..64 karakter") }
+    variabel sandi = input("Sandi untuk " + nama + ": ")
+    jika panjang(sandi) < SANDI_MIN { berhenti("sandi minimal " + ke_teks(SANDI_MIN) + " karakter") }
+    variabel k = data.buka(BASIS_DATA)
+    data.simpan_pengguna(k, nama, web.hash_sandi(sandi, ITERASI), peran)
+    k.tutup()
+    cetak("Pengguna '" + nama + "' disimpan sebagai " + peran + ".")
+}
+
+fungsi jalankan(port) {
+    variabel app = aplikasi.buat({
+        "basis_data": BASIS_DATA,
+        "unggahan": siapkan_direktori(jalur.gabung(DATA, "dokumen")),
+        "templat": jalur.gabung(KODE, "templat"),
+        "aset": jalur.gabung(KODE, "aset"),
+        "https": lingkungan_atau("ADMINISTRASI_HTTPS", "0") == "1",
+        "iterasi": ITERASI,
+        "proxy": [p untuk p dalam teks_pisah(lingkungan_atau("ADMINISTRASI_PROXY", ""), ",") jika p != ""]
+    })
+    cetak("Administrasi mahasiswa di http://127.0.0.1:" + ke_teks(port))
+    app.jalankan(port)
+}
+
+jika panjang(argumen) == 3 dan argumen[0] == "buat-pengguna" {
+    buat_pengguna(argumen[1], argumen[2])
+} jika_lain panjang(argumen) >= 1 dan panjang(argumen) <= 2 dan argumen[0] == "jalankan" {
+    jalankan(ke_bulat(argumen[1]) jika panjang(argumen) == 2 selain 8095)
+} selain {
+    berhenti("pemakaian: utama.idk jalankan [port] | utama.idk buat-pengguna NAMA PERAN")
+}

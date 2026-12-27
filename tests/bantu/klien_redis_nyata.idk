@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# Klien uji terhadap Redis sungguhan (lihat tests/redis_driver.sh).
+impor redis
+dari redis impor GalatServerRedis
+
+# Dua fungsi: satu chunk paling banyak memuat 256 konstanta.
+fungsi uji_perintah(r) {
+    r.perintah("FLUSHDB")
+    cetak("ping:", r.ping())
+    cetak("teks:", r.simpan("nama", "Siti 世界 😀"), r.ambil("nama"), r.ambil("hantu"))
+    r.simpan("biner", [0, 255, 13, 10])
+    cetak("biner:", r.ambil_bita("biner"), r.perintah("STRLEN", ["biner"]))
+    cetak("baru:", r.simpan("kunci", 1, hanya_baru=benar), r.simpan("kunci", 2, hanya_baru=benar), r.ambil("kunci"))
+    r.simpan_banyak({"a": 1, "b": 2.5})
+    cetak("banyak:", r.ambil_banyak(["a", "hantu", "b"]))
+
+    r.simpan("sesaat", "x", ttl=100)
+    cetak("ttl:", r.sisa_umur("sesaat") > 90, r.sisa_umur("a"), r.sisa_umur("hantu"))
+    cetak("kedaluwarsa:", r.kedaluwarsa("a", 50), r.kedaluwarsa("hantu", 50), r.abadikan("a"), r.sisa_umur("a"))
+    r.simpan("kilat", "x", ttl=2)
+    cetak("ada:", r.ada("kilat"), r.ada("hantu"))
+    cetak("angka:", r.naik("n"), r.naik("n", 10), r.turun("n", 4))
+    cetak("hapus:", r.hapus("a"), r.hapus(["a", "b"]), r.hapus([]))
+
+    cetak("hash:", r.hash_simpan("p", {"nama": "Budi", "umur": 20}), r.hash_ambil("p", "nama"),
+          r.hash_ambil("p", "hantu"), r.hash_semua("p"), r.hash_semua("hantu"))
+    cetak("hash2:", r.hash_ada("p", "umur"), r.hash_naik("p", "umur", 5), r.hash_hapus("p", ["umur", "x"]))
+
+    r.dorong_kanan("l", "b")
+    r.dorong_kanan("l", "c")
+    cetak("daftar:", r.dorong_kiri("l", "a"), r.irisan_daftar("l"), r.irisan_daftar("l", 0, 1))
+    cetak("cabut:", r.cabut_kiri("l"), r.cabut_kanan("l"), r.panjang_daftar("l"), r.cabut_kiri("hantu"))
+
+    coba { r.naik("nama") } kecuali GalatServerRedis sebagai e { cetak("galat:", e.kode, r.hidup()) }
+    coba { r.cabut_kiri("nama") } kecuali GalatServerRedis sebagai e { cetak("tipe:", e.kode) }
+}
+
+fungsi uji_lanjutan(r) {
+    pipa = daftar()
+    untuk i dalam rentang(500) { tambah(pipa, ["SET", f"k{i}", i]) tambah(pipa, ["GET", f"k{i}"]) }
+    hasil = r.pipa(pipa)
+    cetak("pipa:", panjang(hasil), hasil[1], hasil[999])
+    cetak("transaksi:", r.pipa([["MULTI"], ["INCR", "n"], ["GET", "n"], ["EXEC"]]))
+
+    besar = "é" * 30000
+    r.simpan("besar", besar)
+    cetak("besar:", r.ambil("besar") == besar)
+
+    t = redis.Tembolok(r, "toko", ttl=100)
+    fungsi hitung() { cetak("  dihitung") kembalikan {"id": 7} }
+    cetak("tembolok:", t.ingat("p7", hitung), t.ingat("p7", hitung), r.sisa_umur("toko:p7") > 90)
+    cetak("invalidasi:", t.hapus("p7"), t.ambil("p7"))
+
+    henti(2.2)
+    cetak("habis:", r.ada("kilat"))
+    r.perintah("FLUSHDB")
+}
+
+dengan redis.sambung({"port": ke_bulat(ambil_lingkungan("REDIS_PORT")),
+                      "sandi": ambil_lingkungan("REDIS_SANDI"), "basisdata": 3}) sebagai r {
+    uji_perintah(r)
+    uji_lanjutan(r)
+}
+
+coba {
+    redis.sambung({"port": ke_bulat(ambil_lingkungan("REDIS_PORT")), "sandi": "SANDI-SALAH-XYZ"})
+    cetak("sandi salah DITERIMA")
+} kecuali GalatServerRedis sebagai e { cetak("auth:", e.pesan) }

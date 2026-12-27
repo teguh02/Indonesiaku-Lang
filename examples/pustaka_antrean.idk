@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul `antrean`: memasukkan, menunda, idempotensi, mengerjakan, berhenti.
+# Jam palsu, jadi berjam-jam jadwal selesai tanpa menunggu.
+impor antrean
+impor log
+
+log.ambil_pencatat("antrean").atur_ambang(100)     # stderr golden harus kosong
+
+kelas JamPalsu {
+    init() {
+        diri.detik = 1000
+    }
+
+    kini() {
+        kembalikan diri.detik
+    }
+
+    maju(n) {
+        diri.detik = diri.detik + n
+    }
+}
+
+fungsi dasar() {
+    cetak("== masukkan dan kerjakan")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q)
+    p.tangani("sapa", fungsi(t) { cetak("  sapa", t.id, t.percobaan, repr(t.muatan), t.kunci) })
+    untuk m dalam [{"nama": "Budi", "umur": 17, "aktif": benar}, [1, 2.5, "é\n\"x\""], "teks", kosong] {
+        q.masukkan("sapa", m)
+    }
+    q.masukkan("lain", "tidak ada yang menangani")
+    selagi p.kerjakan_satu() { lewati }
+    j.maju(90)
+    cetak(q.statistik())
+    cetak(q.lihat(1))
+    cetak("tidak ada:", q.lihat(99))
+}
+
+fungsi tunda() {
+    cetak("== tunda")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q)
+    p.tangani("t", fungsi(t) { cetak("  detik", j.detik, t.muatan) })
+    q.masukkan("t", "kedua", tunda = 60)
+    q.masukkan("t", "pada", pada = "1970-01-01T07:18:20+07:00")      # detik 1100
+    q.masukkan("t", "pertama")
+    untuk detik dalam [0, 59, 1, 39, 1] {
+        j.maju(detik)
+        cetak(j.detik, p.kerjakan_satu(), p.kerjakan_satu())
+    }
+}
+
+fungsi idempotensi() {
+    cetak("== kunci idempotensi")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q)
+    p.tangani("bayar", fungsi(t) { cetak("  bayar", t.muatan) })
+    p.tangani("surel", fungsi(t) { cetak("  surel", t.muatan) })
+    variabel a = q.masukkan("bayar", 100, kunci = "pesanan-1")
+    cetak("sama:", q.masukkan("bayar", 999, kunci = "pesanan-1") == a)
+    cetak("nama lain:", q.masukkan("surel", 100, kunci = "pesanan-1") == a)
+    cetak("tanpa kunci:", q.masukkan("bayar", 5) == q.masukkan("bayar", 5))
+    selagi p.kerjakan_satu() { lewati }
+    cetak("sesudah selesai:", q.masukkan("bayar", 100, kunci = "pesanan-1") == a, p.kerjakan_satu())
+    j.maju(100)
+    cetak("terlalu muda:", q.bersihkan(101), "dihapus:", q.bersihkan(100))
+    cetak("kunci terlupakan, id baru:", q.masukkan("bayar", 100, kunci = "pesanan-1") > a, p.kerjakan_satu())
+}
+
+# Tugas ikut transaksi pemanggil: tersimpan bersama datanya atau tidak sama sekali.
+fungsi transaksi() {
+    cetak("== transaksi pemanggil")
+    variabel jalur = "_antrean_transaksi.db"
+    jika ada_berkas(jalur) { hapus_berkas(jalur) }
+    variabel q = antrean.Antrean(jalur, jam = JamPalsu().kini)
+    variabel d = db_buka(jalur)
+    db_eksekusi(d, "CREATE TABLE pesanan (id INTEGER PRIMARY KEY)")
+    untuk simpan dalam [salah, benar] {
+        db_mulai(d)
+        db_eksekusi(d, "INSERT INTO pesanan DEFAULT VALUES")
+        q.masukkan("surel", 1, koneksi = d)
+        jika simpan { db_komit(d) } selain { db_batal(d) }
+        cetak(simpan, "pesanan", db_ambil_satu(d, "SELECT count(*) AS n FROM pesanan")["n"], q.statistik())
+    }
+    db_tutup(d)
+    q.tutup()
+    hapus_berkas(jalur)
+}
+
+fungsi berhenti() {
+    cetak("== berhenti rapi")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q, jeda_kosong = 5, tidur = j.maju)
+    p.tangani("a", fungsi(t) {
+        cetak("  mulai", t.muatan)
+        jika t.muatan == 2 { p.berhenti() }
+        cetak("  tuntas", t.muatan)
+    })
+    untuk i dalam [1, 2, 3] {
+        q.masukkan("a", i)
+    }
+    p.jalankan()
+    cetak(q.statistik())
+    # henti_bila diperiksa sebelum setiap tugas, juga selagi antrean kosong.
+    p.jalankan(henti_bila = fungsi() { kembalikan j.detik >= 1020 })
+    cetak("detik", j.detik, q.statistik())
+}
+
+# Isi muatan, nama, dan kunci hanyalah data.
+fungsi data_saja() {
+    cetak("== data, bukan kode")
+    variabel q = antrean.Antrean(":memory:")
+    variabel jahat = "x'); DROP TABLE antrean_tugas; --"
+    variabel p = antrean.Pekerja(q)
+    p.tangani(jahat, fungsi(t) { cetak("  ", t.nama == jahat, t.kunci == jahat, t.muatan) })
+    q.masukkan(jahat, "keluar(9)", kunci = jahat)
+    cetak(p.kerjakan_satu(), panjang(q.statistik()))
+}
+
+dasar()
+tunda()
+idempotensi()
+transaksi()
+berhenti()
+data_saja()

@@ -1,0 +1,8 @@
+kepada tidak boleh memuat CR, LF, atau karakter kontrol
+[baris 59, kolom 94] dalam _satu_baris()
+    …eh memuat CR, LF, atau karakter kontrol")
+                                             ^
+[baris 135, kolom 28] dalam urai_alamat()
+[baris 168, kolom 43] dalam _daftar_alamat()
+[baris 345, kolom 55] dalam init()
+[baris 4, kolom 89] dalam skrip

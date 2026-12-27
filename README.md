@@ -206,7 +206,8 @@ merusak kompatibilitas sampai 2.0.
   `jalur`, `pola` (ekspresi reguler), `opsi` (argumen baris perintah), `log`,
   `proses` (menjalankan program lain), `bita`, `base64`, `csv`, dan `kura`
   (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML,
-  lingkungan, skema), `toml` (baca dan tulis TOML 1.0) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data)
+  lingkungan, skema), `toml` (baca dan tulis TOML 1.0) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
+  `antrean` (tugas latar belakang di atas SQLite)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`
 - **Perkakas** — `indk buat` (generator proyek), `indk paket` (manajer paket),
@@ -223,6 +224,7 @@ Daftar lengkap beserta contoh tiap fitur ada di
 |--------|-----|
 | `examples/todo_cli.idk` | Aplikasi CRUD Todo-list dengan penyimpanan JSON |
 | `examples/todo_server.idk` | Server REST API HTTP di atas soket TCP |
+| `examples/administrasi_mahasiswa/` | Aplikasi web SSR: masuk, peran, CRUD, unggah berkas |
 | `examples/db_sqlite.idk` | Penggunaan SQLite dengan parameter `?` |
 
 Selebihnya ada di folder [`examples/`](examples/) — sekaligus dipakai sebagai
