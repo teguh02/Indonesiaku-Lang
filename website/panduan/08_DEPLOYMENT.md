@@ -520,6 +520,46 @@ proses berjalan bersamaan; akibatnya, jadwal pada menit saat proses
 sebelumnya masih bekerja terlewat. Bila ada tugas yang lebih lama dari satu
 menit, pakai cara A atau pisahkan ke skrip dan berkas kunci tersendiri.
 
+## 8.12 Pekerja antrean tugas
+
+Modul `antrean` ([bab 7](07_PUSTAKA_STANDAR.md), §2.42) memerlukan proses
+pekerja di samping server web. Keduanya membuka berkas SQLite yang sama, jadi
+harus berada di satu mesin dan berbagi satu volume lokal (bukan NFS):
+
+```yaml
+  pekerja:
+    build: .
+    command: ["indk", "/app/pekerja.idk"]     # memanggil p.jalankan()
+    volumes: ["data:/data"]                   # volume yang sama dengan web
+    restart: unless-stopped
+    deploy:
+      replicas: 2                             # aman: klaim tugas atomik
+```
+
+`restart` wajib ada: pekerja berhenti dengan galat bila basis datanya tidak
+bisa dipakai, misalnya disk penuh.
+
+**Berhenti rapi.** SIGTERM belum ditangani, jadi `docker stop` memutus tugas
+yang sedang berjalan; tugas itu diambil lagi setelah sewanya habis dan
+**dikerjakan ulang**. Untuk membiarkannya selesai dulu, periksa berkas penanda:
+
+```indonesiaku-takjalan
+p.jalankan(henti_bila = fungsi() { kembalikan ada_berkas("/data/pekerja.berhenti") })
+```
+
+Buat berkas itu, tunggu pekerja keluar, baru hentikan kontainernya, lalu hapus
+berkasnya sebelum memulai lagi. Dengan `restart: unless-stopped` pekerja yang
+dimulai ulang langsung keluar lagi selama berkas itu ada.
+
+**Perawatan.** Tugas selesai tetap tersimpan sebagai ingatan kunci
+idempotensi. Hapus berkala dan pantau tugas mati, misalnya dari `penjadwal`
+(§8.11):
+
+```indonesiaku-takjalan
+q.bersihkan(7 * 86400)
+untuk t dalam q.tugas_mati() { cetak(t["id"], t["nama"], t["galat"]) }
+```
+
 ---
 
 Bab sebelumnya: [7. Referensi Pustaka Standar](07_PUSTAKA_STANDAR.md)

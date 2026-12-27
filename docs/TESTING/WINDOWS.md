@@ -2202,6 +2202,103 @@ app.toml:1:105: kedalaman melebihi batas 100
 
 BOM dan CRLF di masukan tidak mengubah hasil, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
 
+### ATR — Antrean tugas (Fase 21)
+
+#### ATR-01 — Modul `antrean`: jeda berlipat, tugas mati, diulangi, kunci idempotensi
+
+Berkas `ATR-01.idk`:
+
+```indonesiaku
+# Modul antrean: jeda berlipat, tugas mati, diulangi, kunci idempotensi
+impor antrean
+impor log
+log.ambil_pencatat("antrean").atur_ambang(100)
+kini = 0
+fungsi jam_palsu() {
+    kembalikan kini
+}
+fungsi tidur_palsu(n) {
+    global kini
+    kini += n
+}
+q = antrean.Antrean(":memory:", jam = jam_palsu)
+p = antrean.Pekerja(q, tidur = tidur_palsu)
+rusak = benar
+p.tangani("surel", fungsi(t) {
+    cetak(kini, "percobaan", t.percobaan, t.muatan)
+    jika rusak { naikkan "layanan mati" }
+}, ulang = 3, jeda_ulang = 10, jeda_maks = 25)
+id = q.masukkan("surel", {"pesanan": 17}, kunci = "surel-17")
+cetak("id sama:", q.masukkan("surel", {"pesanan": 17}, kunci = "surel-17") == id)
+p.jalankan(henti_bila = fungsi() { kembalikan panjang(q.tugas_mati()) == 1 })
+cetak(q.lihat(id)["status"], q.lihat(id)["galat"])
+rusak = salah
+cetak("diulangi:", q.ulangi(id))
+p.kerjakan_satu()
+cetak(q.statistik())
+```
+
+Jalankan `indk ATR-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+id sama: benar
+0 percobaan 1 {"pesanan": 17}
+10 percobaan 2 {"pesanan": 17}
+30 percobaan 3 {"pesanan": 17}
+55 percobaan 4 {"pesanan": 17}
+mati layanan mati
+diulangi: benar
+55 percobaan 1 {"pesanan": 17}
+{"surel": {"menunggu": 0, "berjalan": 0, "selesai": 1, "mati": 0, "telat": 0}}
+```
+
+Selesai seketika: jam hanya maju lewat `tidur_palsu`. Jeda 10, 20, lalu 25 (dibatasi `jeda_maks`).
+
+#### ATR-02 — Modul `antrean`: tugas dari proses yang mati di tengah kerja diambil lagi
+
+Berkas `ATR-02.idk`:
+
+```indonesiaku
+# Modul antrean: tugas dari proses yang mati di tengah kerja diambil lagi
+impor antrean
+impor proses
+jalur = "atr02.db"
+jika panjang(argumen) > 0 {
+    p = antrean.Pekerja(antrean.Antrean(jalur), sewa = 2)
+    p.tangani("a", fungsi(t) { keluar(9) })     # mati sebelum melapor
+    p.jalankan()
+}
+jika ada_berkas(jalur) { hapus_berkas(jalur) }
+q = antrean.Antrean(jalur)
+q.masukkan("a", "penting")
+cetak("pekerja 1 keluar dengan kode", proses.jalankan([jalur_indk(), "ATR-02.idk", "anak"]).kode_keluar)
+cetak("status", q.lihat(1)["status"])
+p = antrean.Pekerja(q)
+p.tangani("a", fungsi(t) {
+    cetak("pekerja 2: percobaan", t.percobaan, t.muatan)
+    p.berhenti()
+})
+p.jalankan()
+cetak("status", q.lihat(1)["status"])
+q.tutup()
+hapus_berkas(jalur)
+```
+
+Jalankan `indk ATR-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+pekerja 1 keluar dengan kode 9
+status berjalan
+pekerja 2: percobaan 2 penting
+status selesai
+```
+
+Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis

@@ -30,6 +30,16 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   golden `pustaka_penjadwal`/`pustaka_penjadwal_gelung` dengan jam palsu dan
   tiga pasangan `tests/galat`. Panduan: `07_PUSTAKA_STANDAR.md` §2.37,
   `08_DEPLOYMENT.md` §8.11.
+- **Antrean tugas latar belakang: modul `antrean` (Fase 21 langkah 5, V1).**
+  `Antrean(jalur).masukkan(nama, muatan)` menyimpan tugas di SQLite, dan
+  `Pekerja` di proses lain mengerjakannya. Klaim atomik aman untuk beberapa
+  pekerja, tugas dari pekerja yang mati diambil lagi setelah sewanya habis,
+  percobaan ulang dengan jeda berlipat yang dibatasi, kunci idempotensi, tugas
+  tertunda (`tunda`/`pada`), penampungan tugas mati yang bisa diulangi,
+  berhenti rapi, dan `statistik()`. Jaminannya *at least once*: penangan harus
+  aman diulang. Muatan hanya data JSON (16 KB) dan tidak pernah dijalankan.
+  **Belum ada:** backend Redis, lebih dari satu mesin, prioritas, SIGTERM.
+  Panduan: `07_PUSTAKA_STANDAR.md` §2.42, `08_DEPLOYMENT.md` §8.12.
 - **Modul `toml`: baca dan tulis TOML 1.0 (Fase 24).** `toml.urai(teks)` dan
   `toml.baca(jalur)` mengembalikan kamus dengan semua tipe TOML (tanggal dan
   jam menjadi `TanggalWaktu`, `TanggalLokal`, atau `WaktuLokal`), mengikuti
