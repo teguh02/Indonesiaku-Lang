@@ -241,6 +241,21 @@ if [ -f tests/pg_driver.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Klien Redis (Fase 21): server RESP palsu, TLS, dan Redis sungguhan di Docker.
+# Bagian yang alatnya tidak ada dilewati dengan pesan LEWAT.
+if [ -f tests/redis_driver.sh ]; then
+    if bash tests/redis_driver.sh > /tmp/idk_redis.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} redis_driver"
+        grep "LEWAT" /tmp/idk_redis.log
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} redis_driver"
+        sed 's/^/      /' /tmp/idk_redis.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES redis_driver"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # API bersama db.idk: satu skrip .idk dijalankan terhadap ketiga backend dan
 # harus menghasilkan keluaran identik (WDB-04).
 if [ -f tests/db_bersama.sh ]; then
@@ -518,6 +533,18 @@ if [ -f tests/keamanan_app.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Aplikasi administrasi mahasiswa: alur nyata lewat HTTP (masuk, peran, CRUD,
+# cari, unggah) beserta uji negatif keamanannya.
+if [ -f tests/administrasi_mahasiswa.sh ]; then
+    echo ""
+    if bash tests/administrasi_mahasiswa.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES administrasi-mahasiswa"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Bundel AOT V1 (Fase 8): skrip tunggal ditempel ke biner indk, dijalankan
 # tanpa argumen, keluaran harus identik dengan run biasa.
 if [ -f tests/bundel_aot.sh ]; then
@@ -695,6 +722,30 @@ if [ -f tests/unduh_server.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul antrean (Fase 21): beberapa proses pekerja berebut tugas, dan tugas
+# dari pekerja yang dibunuh diambil lagi.
+if [ -f tests/antrean_pekerja.sh ]; then
+    echo ""
+    if bash tests/antrean_pekerja.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES antrean-pekerja"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
+# server yang putus atau diam, dan sandi yang tidak pernah bocor.
+if [ -f tests/surel_server.sh ]; then
+    echo ""
+    if bash tests/surel_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES surel-server"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul berkas: tautan simbolik tidak pernah diikuti dalam operasi pohon.
 if [ -f tests/berkas_tautan.sh ]; then
     echo ""
@@ -816,6 +867,17 @@ if [ -f tests/test_paket.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES paket"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Generator proyek `indk buat` (Fase 14): hasilnya dijalankan sungguhan.
+if [ -f tests/test_buat.sh ]; then
+    echo ""
+    if bash tests/test_buat.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES buat"
     fi
     TOTAL=$((TOTAL+1))
 fi

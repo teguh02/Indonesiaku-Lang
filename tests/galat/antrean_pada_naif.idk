@@ -1,0 +1,2 @@
+impor antrean
+antrean.Antrean(":memory:").masukkan("a", pada = "2027-01-01T00:00:00")

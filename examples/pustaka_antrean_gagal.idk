@@ -1,0 +1,208 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul `antrean`: percobaan ulang, tugas mati, sewa habis, muatan rusak.
+impor antrean
+impor log
+dari antrean impor GalatAntrean
+
+log.ambil_pencatat("antrean").atur_ambang(100)     # stderr golden harus kosong
+
+kelas JamPalsu {
+    init() {
+        diri.detik = 0
+    }
+
+    kini() {
+        kembalikan diri.detik
+    }
+
+    maju(n) {
+        diri.detik = diri.detik + n
+    }
+}
+
+fungsi ringkas(q, id) {
+    variabel t = q.lihat(id)
+    cetak("  ", t["status"], "percobaan", t["percobaan"], "siap", t["siap_pada"], "galat", t["galat"])
+}
+
+fungsi ulang() {
+    cetak("== jeda berlipat, jatah habis, diulangi")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q, tidur = j.maju)
+    variabel rusak = [benar]
+    p.tangani("rapuh", fungsi(t) {
+        cetak("detik", j.detik, "percobaan", t.percobaan)
+        jika rusak[0] { naikkan "layanan mati" }
+    }, ulang = 4, jeda_ulang = 10, jeda_maks = 25)
+    variabel id = q.masukkan("rapuh")
+    p.jalankan(henti_bila = fungsi() { kembalikan panjang(q.tugas_mati()) > 0 })
+    ringkas(q, id)
+    cetak("mati:", q.tugas_mati()[0]["id"], q.statistik())
+    j.maju(1000)
+    rusak[0] = salah
+    cetak("ulangi:", q.ulangi(id), "dua kali:", q.ulangi(id), "tidak ada:", q.ulangi(99))
+    cetak(p.kerjakan_satu(), p.kerjakan_satu())
+    ringkas(q, id)
+    cetak("yang selesai tidak bisa diulangi:", q.ulangi(id))
+}
+
+# Galat satu tugas tidak menahan yang lain, apa pun bentuk galatnya.
+kelas GalatAneh < Galat {
+    init() {
+        diri.x = 1
+    }
+
+    _teks_() {
+        naikkan "tidak bisa ditampilkan"
+    }
+}
+
+fungsi bentuk_galat() {
+    cetak("== bentuk galat")
+    variabel q = antrean.Antrean(":memory:")
+    variabel p = antrean.Pekerja(q)
+    p.tangani("nol", fungsi(t) { kembalikan 1 / 0 }, ulang = 0)
+    p.tangani("aneh", fungsi(t) { naikkan GalatAneh() }, ulang = 0)
+    p.tangani("malas", fungsi(t) { hasilkan 1 }, ulang = 0)
+    p.tangani("panjang", fungsi(t) { naikkan "x" * 5000 }, ulang = 0)
+    p.tangani("sehat", fungsi(t) { cetak("  sehat") })
+    untuk n dalam ["nol", "aneh", "malas", "panjang", "sehat"] {
+        q.masukkan(n)
+    }
+    selagi p.kerjakan_satu() { lewati }
+    untuk t dalam q.tugas_mati() {
+        cetak(t["nama"], t["galat"] jika panjang(t["galat"]) < 200 selain panjang(t["galat"]))
+    }
+}
+
+fungsi muatan_rusak() {
+    cetak("== muatan rusak langsung mati, penangan tidak dipanggil")
+    variabel jalur = "_antrean_rusak.db"
+    jika ada_berkas(jalur) { hapus_berkas(jalur) }
+    variabel q = antrean.Antrean(jalur)
+    variabel p = antrean.Pekerja(q)
+    p.tangani("a", fungsi(t) { cetak("TIDAK BOLEH") })
+    variabel d = db_buka(jalur)
+    untuk m dalam ["{\"x\": ", "", "[1] 2", "[" * 30000, [255, 0]] {
+        variabel id = q.masukkan("a", 1)
+        db_eksekusi(d, "UPDATE antrean_tugas SET muatan = ? WHERE id = ?", [m, id])
+        cetak(p.kerjakan_satu(), q.lihat(id)["status"], q.lihat(id)["percobaan"], q.lihat(id)["galat"][:60])
+    }
+    db_tutup(d)
+    q.tutup()
+    hapus_berkas(jalur)
+}
+
+fungsi sewa() {
+    cetak("== sewa habis: diambil alih, laporan basi dibuang")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel cepat = antrean.Pekerja(q, sewa = 60)
+    cepat.tangani("a", fungsi(t) { cetak("  cepat, percobaan", t.percobaan) })
+    variabel lambat = antrean.Pekerja(q, sewa = 60)
+    lambat.tangani("a", fungsi(t) {
+        j.maju(59)
+        cetak("  lambat, percobaan", t.percobaan, "| dicuri sebelum habis:", cepat.kerjakan_satu())
+        t.perpanjang()
+        j.maju(59)
+        cetak("  diperpanjang | dicuri:", cepat.kerjakan_satu())
+        j.maju(1)
+        cetak("  habis | dicuri:", cepat.kerjakan_satu())
+        coba {
+            t.perpanjang()
+        } kecuali GalatAntrean sebagai e {
+            cetak("  " + e.pesan)
+        }
+        naikkan "laporan basi"
+    })
+    variabel id = q.masukkan("a")
+    lambat.kerjakan_satu()
+    ringkas(q, id)
+}
+
+# _klaim tanpa laporan = pekerja yang prosesnya mati di tengah tugas.
+fungsi pembunuh() {
+    cetak("== tugas yang selalu mematikan pekerjanya")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel p = antrean.Pekerja(q, sewa = 10)
+    p.tangani("a", fungsi(t) { cetak("TIDAK BOLEH") }, ulang = 1)
+    variabel id = q.masukkan("a")
+    untuk i dalam [1, 2] {
+        cetak("percobaan", q._klaim(["a"], 10)["percobaan"], "langsung diambil lagi:", p.kerjakan_satu())
+        j.maju(10)
+    }
+    cetak(p.kerjakan_satu())
+    ringkas(q, id)
+}
+
+# Percobaan terakhir melewati sewanya: divonis mati, tetapi laporan pekerja
+# yang ternyata hanya lambat tetap berlaku.
+fungsi terlambat() {
+    cetak("== percobaan terakhir yang lambat")
+    untuk sukses dalam [benar, salah] {
+        variabel j = JamPalsu()
+        variabel q = antrean.Antrean(":memory:", jam = j.kini)
+        variabel lain = antrean.Pekerja(q, sewa = 10)
+        lain.tangani("a", fungsi(t) { cetak("TIDAK BOLEH") }, ulang = 0)
+        variabel lambat = antrean.Pekerja(q, sewa = 10)
+        variabel id = q.masukkan("a")
+        lambat.tangani("a", fungsi(t) {
+            j.maju(10)
+            lain.kerjakan_satu()
+            ringkas(q, id)
+            coba { t.perpanjang() } kecuali GalatAntrean sebagai e { cetak("  " + e.pesan) }
+            jika tidak sukses { naikkan "galat asli" }
+        }, ulang = 0)
+        lambat.kerjakan_satu()
+        ringkas(q, id)
+        cetak("tidak hidup lagi:", lain.kerjakan_satu())
+    }
+}
+
+# Menurunkan `ulang` tidak membatalkan percobaan yang sudah dijadwalkan.
+fungsi jatah_diturunkan() {
+    cetak("== ulang diturunkan selagi tugas menunggu")
+    variabel j = JamPalsu()
+    variabel q = antrean.Antrean(":memory:", jam = j.kini)
+    variabel id = q.masukkan("a")
+    untuk jatah dalam [5, 5, 5, 1] {
+        variabel p = antrean.Pekerja(q)
+        p.tangani("a", fungsi(t) { naikkan f"galat asli {t.percobaan}" }, ulang = jatah)
+        cetak(p.kerjakan_satu())
+        ringkas(q, id)
+        j.maju(1000)
+    }
+}
+
+fungsi bersarang() {
+    cetak("== kedalaman muatan")
+    variabel q = antrean.Antrean(":memory:")
+    variabel p = antrean.Pekerja(q)
+    p.tangani("a", fungsi(t) { cetak("  terurai") })
+    untuk n dalam [100, 101] {
+        variabel m = []
+        untuk i dalam rentang(n - 1) { m = {"x": m} }
+        coba {
+            q.masukkan("a", m)
+            p.kerjakan_satu()
+        } kecuali GalatAntrean sebagai e {
+            cetak("  " + e.pesan)
+        }
+    }
+}
+
+ulang()
+bentuk_galat()
+muatan_rusak()
+sewa()
+pembunuh()
+terlambat()
+jatah_diturunkan()
+bersarang()

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# 'naikkan' boleh memakai nilai apa pun, bukan hanya instance Galat. Penangan
+# rute yang menaikkan teks tetap harus dijawab 500, bukan memutus koneksi.
+
+impor web
+
+variabel app = web.Aplikasi()
+app.galat(fungsi(req, e) {
+    cetak("tertangkap:", req["path"], e)
+    kembalikan web.teks(500, "maaf")
+})
+app.rute("GET", "/teks", fungsi(req) { naikkan "gagal" })
+app.rute("GET", "/angka", fungsi(req) { naikkan 7 })
+app.rute("GET", "/vm", fungsi(req) { kembalikan 1 // 0 })
+
+untuk p dalam ["/teks", "/angka", "/vm"] {
+    variabel res = app.tangani("GET " + p + " HTTP/1.1\r\n\r\n")
+    cetak("500 Internal Server Error" dalam res, "maaf" dalam res)
+}

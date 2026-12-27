@@ -280,14 +280,24 @@ agents alike:
 - **Installed packages are a resolution step, not an `INDK_PATH` entry.**
   `findInPackages` in `vm.c` maps `impor nama[.sub]` to
   `.indk_paket/nama/nama.idk` (or `nama/sub.idk`) in the nearest ancestor
-  holding `indonesiaku.toml` (walking up with `../`, no realpath); an
+  holding `indonesiaku.toml` (walking up by text with `parentDir`, never by
+  appending `../`: the resolved path is the module cache key, so
+  `tests/../x.idk` beside `x.idk` would load one file twice); an
   importer that is itself inside `.indk_paket/` uses the project that
-  contains it. It is the LAST step, after the stdlib roots, so a package can
-  never shadow or hijack a stdlib module -- keep it last. CLI subcommands
-  written in Indonesiaku (`indk paket`, `--periksa-pembaruan`) load their
-  script by absolute path through `jalankanPustakaCli`/`vmCariPustakaInterpreter`,
-  never `impor nama`, which would check the cwd first and let a project
-  replace the tool. `_info_jalur` FOLLOWS symlinks; code that copies or
+  contains it. It comes after the stdlib roots, so a package can never shadow
+  or hijack a stdlib module -- keep it there. When `.indk_paket/` has no such
+  module, the project root itself is tried (`<root>/nama[/sub].idk`), which is
+  how `tests/x.idk` imports the project's own modules; an importer inside
+  `.indk_paket/` deliberately does NOT get this last step. CLI subcommands
+  written in Indonesiaku (`indk paket`, `indk buat`, `--periksa-pembaruan`)
+  load their script by absolute path through
+  `jalankanPustakaCli`/`vmCariPustakaInterpreter`, never `impor nama`, which
+  would check the cwd first and let a project replace the tool. That alone is
+  not enough: `jalankanPustakaCli` must also `setScriptPath()` to that script,
+  or the tool's OWN imports (`toml`, `proses`) resolve from the cwd -- a cloned
+  project's `toml.idk` used to run inside `indk paket`. For the same reason
+  such scripts use `dari x impor f`, never `impor "pustaka/x.idk"`, whose
+  path is always tried in the cwd first. `_info_jalur` FOLLOWS symlinks; code that copies or
   deletes trees must ask `_adalah_tautan` first. All package-manager logic is
   in `pustaka/paket.idk`. Two traps found while building it:
   `jalur_indk()` returns `\` on Windows while `pustaka/jalur.idk` only knows
@@ -295,12 +305,27 @@ agents alike:
   read-only on Windows, so Indonesiaku cannot delete a clone it made — the
   git mirror cache in `.indk_paket/.cache/` is kept on purpose and test
   workspaces are removed by the `.sh`/`.ps1` wrappers. `kasus` is a keyword.
+- **`indk buat` templates (`pustaka/buat_templat.idk`) are user property.**
+  They carry NO Indonesiaku copyright notice, and every generated `.idk` must
+  pass `indk periksa` and `indk rapikan --periksa` unedited
+  (`tests/buat_cli.idk` checks all three kinds, and really runs them). A new
+  template module name or a new name a template binds must be added to
+  `_DIPAKAI_TEMPLAT` in `pustaka/buat.idk`, or a project of that name imports
+  itself. Name checks ask the real scanner and builtin table through the
+  internal native `_jenis_nama`; do not add a second keyword list.
 - **One TOML parser: `pustaka/toml.idk`.** `pustaka/paket.idk` calls its
   internal `_urai(..., ditolak)` with a list of refused forms, because
   `_sunting_dependensi` edits the manifest line by line: allowing arrays,
   multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
   corrupt a valid file. TOML errors must never quote a value (it may be a
   password); report the position and the key name only.
+- **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
+  split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
+  two workers then take the same row, and only `tests/antrean_pekerja.sh`
+  (real processes) shows it. `siap_pada` doubles as the lease expiry of a
+  running job and is NULL once a job has ended; every report is conditional
+  on the claim token, so a worker that lost its lease cannot overwrite the new
+  holder. The guarantee is at least once; do not document more.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.
@@ -606,6 +631,32 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   DESTINATION directory (rename is only atomic within one filesystem). A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
+- **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
+  (MIME, no network).** Every header value goes through `_satu_baris` and every
+  command through `_perintah`, which both reject CR/LF -- never write to the
+  socket around them. Server text never enters an AUTH error (it may echo the
+  credentials); elsewhere it goes through `_bersih`. A missing STARTTLS must stay
+  an error, and leftover plaintext after the 220 must abort. `tests/galat/surel_*`
+  contain line numbers from both files.
+- **SIGPIPE is ignored on POSIX once a program uses a socket**
+  (`sistemAbaikanSigpipe` via `indkEnsureWinsock`), otherwise writing to a closed peer
+  kills the process (exit 141) before `kecuali` runs. Any new code that creates a
+  socket must call it; child processes get `SIG_DFL` back in `src/sistem.c`.
+- **`pustaka/redis.idk` keeps one invariant: one command, one fully-read
+  reply.** Any error during an exchange closes the socket, so decode problems
+  (non-UTF-8 text, `-ERR` replies) must be RETURNED as objects from
+  `Pembaca.baca()` and raised only after the whole reply is consumed. Commands
+  that change the reply stream (`SUBSCRIBE`, `HELLO`, ...) stay in `_DILARANG`.
+- **Request bodies are BYTES; never cut them with `potong`/`teks[i]`.** Those count
+  characters and cost O(n) on non-ASCII text, so an upload both lost its 0x80-0xBF
+  bytes (every PNG starts with 0x89) and took quadratic time. Split with
+  `_teks_pisah(t, pemisah, maks)`, size with `panjang_byte`, percent-decode with
+  `_dekode_persen`. Response headers go through `_web_sisip_header`, which rejects
+  CR/LF. A web test script must also be in the Windows list of `test.yml`:
+  `app.statis()` returned 404 for everything on Windows until that was noticed.
+- **`_jalur_nyata` must resolve links on every OS** (`GetFinalPathNameByHandleW` on
+  Windows, not `_wfullpath`, which only tidies the text): `app.statis()` relies on it
+  to keep symlinks and junctions from escaping the root.
 - **`kecuali` takes a bare class name only**: `kecuali pola.GalatPola` is a compile error, so modules tell users to `dari pola impor GalatPola`. And `jenis()` returns `"angka"` for both bulat and desimal -- check for a whole number with `ke_bulat(x) adalah x` (identity distinguishes `1` from `1.0`).
 - **Fase 6 standard-library modules are namespace modules in `pustaka/`** (`koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`), used as `impor koleksi` / `dari koleksi impor Penghitung`, and deliberately **unprefixed** — unlike the older `pustaka/*.idk` files (`mat_`, `teks_`) that exist only for the shared-namespace `impor "..."` form. Both styles coexist; do not convert the old ones without checking every `examples/pustaka_*.idk`. `test_panduan.sh` runs every ```indonesiaku block, so a new module needs a runnable guide section.
 

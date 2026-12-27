@@ -1,0 +1,292 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Uji integrasi `indk buat` (Fase 14, DX-01). Dijalankan oleh
+# tests/test_buat.sh dan tests/test_buat.ps1 dengan satu argumen: direktori
+# kerja kosong yang dibuat dan dihapus pembungkusnya. Server HTTP aplikasi
+# diuji di pembungkus itu, karena menjalankannya di latar butuh shell.
+#
+# Hasil generator benar-benar dijalankan, bukan hanya diperiksa keberadaannya.
+
+impor buat
+impor buat_templat
+impor jalur
+impor paket
+impor proses
+
+jika panjang(argumen) != 1 {
+    tulis_galat("penggunaan: indk tests/buat_cli.idk <direktori_kerja_kosong>\n")
+    keluar(64)
+}
+
+# Spasi dan huruf non-ASCII: jalur seperti ini lazim di Windows.
+variabel KERJA = jalur.gabung(jalur.absolut(argumen[0]), "proyek saya é")
+variabel INDK = jalur_indk()
+variabel VERSI = proses.jalankan([INDK, "-v"]).keluaran[:-1]
+variabel gagal = 0
+
+fungsi lapor(ok, nama, rincian = "") {
+    global gagal
+    jika ok {
+        cetak("ok   " + nama)
+    } selain {
+        gagal = gagal + 1
+        cetak("GAGAL " + nama + "  " + rincian)
+    }
+}
+
+# Jalankan indk, opsional dari direktori kerja `dir`. proses.jalankan() tidak
+# punya parameter direktori, jadi pindahnya lewat shell masing-masing OS;
+# argumennya sengaja sederhana (tanpa kutip atau baris baru) bila `dir` dipakai.
+fungsi jalan(arg, dir = kosong, masukan = "") {
+    variabel perintah = [INDK] + arg
+    jika dir != kosong {
+        jika "\\" dalam INDK {
+            perintah = ["cmd", "/d", "/c", "cd", "/d", ganti(dir, "/", "\\"), "&&"] + perintah
+        } selain {
+            perintah = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "sh", dir] + perintah
+        }
+    }
+    kembalikan proses.jalankan(perintah, masukan)
+}
+
+fungsi buat_di(arg, masukan = "") {
+    kembalikan jalan(["buat"] + arg + ["--di", KERJA], masukan = masukan)
+}
+
+fungsi baca(proyek, rel) {
+    kembalikan baca_semua(jalur.gabung(KERJA, proyek, rel))
+}
+
+fungsi semua_berkas(dir, awalan = "") {
+    variabel hasil = []
+    untuk nama dalam terurut(isi_direktori(dir)) {
+        variabel p = jalur.gabung(dir, nama)
+        jika jalur.adalah_direktori(p) {
+            hasil = hasil + semua_berkas(p, awalan + nama + "/")
+        } selain {
+            hasil.tambah(awalan + nama)
+        }
+    }
+    kembalikan hasil
+}
+
+# Setiap berkas: LF, tanpa penanda tersisa, tanpa hak cipta Indonesiaku.
+# Setiap .idk: lolos `indk periksa` dan `indk rapikan --periksa`.
+fungsi periksa_hasil(nama) {
+    variabel akar = jalur.gabung(KERJA, nama)
+    untuk rel dalam semua_berkas(akar) {
+        variabel isi = baca(nama, rel)
+        variabel bersih = tidak ("\r" dalam isi) dan tidak ("SPDX" dalam isi) dan tidak ("DJKI" dalam isi) dan tidak ("Rijanandi" dalam isi)
+        untuk p dalam ["NAMA", "META", "LISENSI", "VERSI_INDK", "TAHUN", "PENULIS", "PENULIS_TOML"] {
+            jika ("@" + p + "@") dalam isi { bersih = salah }
+        }
+        lapor(bersih dan isi[panjang(isi) - 1] == "\n", nama + "/" + rel + " bersih")
+        jika jalur.ekstensi(rel) == ".idk" {
+            variabel h = jalan(["periksa", rel], akar)
+            lapor(h.kode_keluar == 0, nama + "/" + rel + " lolos periksa", h.keluaran + h.galat)
+            h = jalan(["rapikan", "--periksa", rel], akar)
+            lapor(h.kode_keluar == 0, nama + "/" + rel + " rapi", h.galat)
+        }
+    }
+}
+
+fungsi uji_proyek(nama, berkas_uji) {
+    variabel h = jalan(["uji", berkas_uji], jalur.gabung(KERJA, nama))
+    lapor(h.kode_keluar == 0 dan tidak ("GAGAL" dalam h.keluaran), nama + ": indk uji hijau", h.keluaran + h.galat)
+}
+
+# --- 1. hasil setiap jenis -------------------------------------------------------
+
+fungsi uji_aplikasi() {
+    variabel h = buat_di(["aplikasi", "toko"])
+    lapor(h.kode_keluar == 0 dan h.galat == "", "buat aplikasi", h.galat)
+    lapor("dibuat aplikasi 'toko'" dalam h.keluaran dan "indk utama.idk" dalam h.keluaran, "pesan langkah berikutnya", h.keluaran)
+    lapor("cd \"" dalam h.keluaran, "jalur berspasi dikutip di perintah cd", h.keluaran)
+    periksa_hasil("toko")
+    uji_proyek("toko", "tests/uji_aplikasi.idk")
+}
+
+fungsi uji_pustaka() {
+    variabel h = buat_di(["pustaka", "sapa", "--penulis", "Ani \"A\" @NAMA@ @PENULIS@ é"])
+    lapor(h.kode_keluar == 0, "buat pustaka", h.galat)
+    variabel m = paket.urai_toml(baca("sapa", "indonesiaku.toml"))["paket"]
+    lapor(m["nama"] == "sapa" dan m["versi"] == "0.1.0" dan m["lisensi"] == "MIT", "manifest pustaka")
+    lapor(m["interpreter_minimum"] == VERSI, "interpreter_minimum = versi ini", m["interpreter_minimum"])
+    lapor(m["penulis"] == "Ani \"A\" @NAMA@ @PENULIS@ é", "penulis dikutip utuh di manifest", m["penulis"])
+    lapor("Copyright (c) " + format_tanggal("%Y") + " Ani \"A\" @NAMA@ @PENULIS@ é\n" dalam baca("sapa", "LICENSE"), "penulis di LICENSE")
+    uji_proyek("sapa", "tests/uji_sapa.idk")
+    h = jalan(["examples/penggunaan.idk"], jalur.gabung(KERJA, "sapa"))
+    lapor(h.kode_keluar == 0 dan h.keluaran == baca("sapa", "tests/harapan/penggunaan.txt"), "contoh pustaka jalan", h.galat)
+}
+
+fungsi uji_plugin() {
+    variabel h = buat_di(["plugin", "hitung", "--lisensi", "tanpa"])
+    lapor(h.kode_keluar == 0, "buat plugin", h.galat)
+    lapor(tidak jalur.ada(jalur.gabung(KERJA, "hitung", "LICENSE")), "--lisensi tanpa: tidak ada LICENSE")
+    lapor(tidak ("LICENSE" dalam baca("hitung", "README.md")) dan tidak ("lisensi" dalam baca("hitung", "indonesiaku.toml")), "--lisensi tanpa: README dan manifest tidak menyebutnya")
+    periksa_hasil("hitung")
+    uji_proyek("hitung", "tests/uji_hitung.idk")
+}
+
+# Paket hasil generator dipasang manajer paket dan dipakai proyek lain.
+fungsi uji_pasang() {
+    variabel toko = jalur.gabung(KERJA, "toko")
+    untuk nama dalam ["sapa", "hitung"] {
+        variabel h = jalan(["paket", "tambah", nama, "--path", "../" + nama], toko)
+        lapor(h.kode_keluar == 0, "indk paket tambah " + nama, h.galat)
+    }
+    tulis_semua(jalur.gabung(toko, "pakai.idk"), "impor sapa\nimpor hitung\nimpor web\ncetak(sapa.salam(\"Budi\"))\nhitung.pasang(web.Aplikasi())\n")
+    variabel h = jalan(["pakai.idk"], toko)
+    lapor(h.kode_keluar == 0 dan h.keluaran == "Halo, Budi!\n", "paket terpasang dipakai proyek lain", h.galat)
+    # Berkas di akar proyek tidak pernah membayangi paket yang terpasang ...
+    tulis_semua(jalur.gabung(toko, "sapa.idk"), "fungsi salam(n) { kembalikan \"akar\" }\n")
+    tulis_semua(jalur.gabung(toko, "tests", "pakai2.idk"), "impor sapa\ncetak(sapa.salam(\"Budi\"))\n")
+    h = jalan(["tests/pakai2.idk"], toko)
+    lapor(h.keluaran == "Halo, Budi!\n", "paket menang atas berkas di akar proyek", h.keluaran + h.galat)
+    # ... dan kode di dalam paket tidak bisa mengimpor berkas proyek pemakai.
+    tulis_semua(jalur.gabung(toko, "rahasia.idk"), "ISI = 1\n")
+    tulis_semua(jalur.gabung(toko, ".indk_paket", "sapa", "sapa.idk"), "impor rahasia\n")
+    h = jalan(["tests/pakai2.idk"], toko)
+    lapor(h.kode_keluar == 70, "paket tidak melihat akar proyek pemakai", h.galat)
+}
+
+# --- 2. nama --------------------------------------------------------------------
+
+fungsi uji_nama_ditolak() {
+    variabel sebelum = semua_berkas(argumen[0])
+    untuk n dalam [["jika", "kata kunci"], ["dalam", "kata kunci"], ["cetak", "nama bawaan"], ["json", "modul pustaka standar"],
+        ["con", "perangkat Windows"], ["../luar", "diawali"], ["a/b", "hanya boleh"], ["a\\b", "hanya boleh"],
+        ["c:x", "hanya boleh"], ["..", "diawali"], ["/tmp/x", "diawali"], ["Toko", "diawali"], ["toko-ku", "hanya boleh"],
+        ["1a", "diawali"], ["", "karakter"], ["a\nb", "hanya boleh"], ["é", "diawali"], ["_x", "templat"], ["uji_x", "templat"],
+        [ganti("xxxxxxxxxxxxx", "x", "abcde"), "karakter"]] {
+        untuk j dalam ["aplikasi", "pustaka"] {
+            variabel h = buat_di([j, n[0]])
+            lapor(h.kode_keluar == 1 dan n[1] dalam h.galat dan h.keluaran == "" dan tidak ("skrip" dalam h.galat), "tolak " + j + " " + repr(n[0]), h.galat)
+        }
+    }
+    lapor(semua_berkas(argumen[0]) == sebelum, "nama yang ditolak tidak menulis apa pun")
+}
+
+# Nama lokal di templat akan menutupi modul proyek yang bernama sama. Setiap
+# kata di templat yang lolos pemeriksaan nama harus menghasilkan proyek hijau.
+fungsi uji_nama_dari_templat(jenis_proyek, dir) {
+    variabel kata = himpunan()
+    untuk b dalam buat_templat.SUSUNAN[jenis_proyek] {
+        jika jalur.ekstensi(b[0]) != ".idk" { lanjut }
+        untuk baris dalam paket._pisah(b[1], "\n") {
+            jika panjang(baris) > 0 dan baris[0] == "#" { lanjut }
+            variabel kini = ""
+            untuk c dalam baris + " " {
+                jika (c >= "a" dan c <= "z") atau (c >= "A" dan c <= "Z") atau (c >= "0" dan c <= "9") atau c == "_" {
+                    kini = kini + c
+                } selain {
+                    jika kini != "" { kata.tambah(kini) }
+                    kini = ""
+                }
+            }
+        }
+    }
+    buat_direktori(dir)
+    variabel dicoba = 0
+    untuk n dalam terurut(daftar(kata)) {
+        coba {
+            buat._periksa_nama(n)
+        } kecuali Galat sebagai e {
+            lanjut
+        }
+        dicoba = dicoba + 1
+        buat.buat(jenis_proyek, n, VERSI, dir)
+        variabel h = jalan(["uji", "tests/uji_" + n + ".idk"], jalur.gabung(dir, n))
+        jika h.kode_keluar != 0 { lapor(salah, jenis_proyek + " bernama '" + n + "'", h.keluaran + h.galat) }
+    }
+    lapor(dicoba >= 10, jenis_proyek + ": " + ke_teks(dicoba) + " nama dari templat dicoba")
+}
+
+# --- 3. tidak menimpa, opsi, dan pembajakan --------------------------------------
+
+fungsi uji_tidak_menimpa() {
+    variabel sebelum = paket.checksum(jalur.gabung(KERJA, "sapa"))
+    variabel h = buat_di(["pustaka", "sapa"])
+    lapor(h.kode_keluar == 1 dan "sudah ada" dalam h.galat, "direktori yang sudah ada ditolak", h.galat)
+    lapor(paket.checksum(jalur.gabung(KERJA, "sapa")) == sebelum, "isinya tidak berubah")
+    buat_direktori(jalur.gabung(KERJA, "hampa"))
+    lapor(buat_di(["pustaka", "hampa"]).kode_keluar == 1 dan panjang(isi_direktori(jalur.gabung(KERJA, "hampa"))) == 0, "direktori kosong juga ditolak")
+    tulis_semua(jalur.gabung(KERJA, "berkasku"), "penting")
+    lapor(buat_di(["aplikasi", "berkasku"]).kode_keluar == 1 dan baca_semua(jalur.gabung(KERJA, "berkasku")) == "penting", "berkas bernama sama tidak ditimpa")
+    h = jalan(["buat", "aplikasi", "baru", "--di", jalur.gabung(KERJA, "tidak", "ada")])
+    lapor(h.kode_keluar == 1 dan "tidak ada" dalam h.galat, "--di yang tidak ada ditolak", h.galat)
+}
+
+fungsi uji_gagal_di_tengah() {
+    # Isi yang bukan teks membuat penulisan berkas kedua gagal.
+    variabel asli = buat_templat.SUSUNAN["pustaka"]
+    buat_templat.SUSUNAN["pustaka"] = [asli[0], ["dir/rusak.idk", 42]]
+    variabel naik = salah
+    coba {
+        buat.buat("pustaka", "separuh", VERSI, KERJA)
+    } kecuali Galat sebagai e {
+        naik = benar
+    }
+    buat_templat.SUSUNAN["pustaka"] = asli
+    lapor(naik dan tidak jalur.ada(jalur.gabung(KERJA, "separuh")), "gagal di tengah: direktori dibersihkan")
+}
+
+fungsi uji_opsi() {
+    variabel h = buat_di(["pustaka", "opsi_a", "--penulis", "A\nB"])
+    lapor(h.kode_keluar == 1 dan "baris baru" dalam h.galat, "penulis berisi baris baru ditolak", h.galat)
+    h = buat_di(["pustaka", "opsi_a", "--lisensi", "GPL"])
+    lapor(h.kode_keluar == 1 dan "tidak dikenal" dalam h.galat, "lisensi tidak dikenal ditolak", h.galat)
+    lapor(jalan(["buat"]).kode_keluar == 2, "tanpa jenis: kode 2")
+    lapor(jalan(["buat", "permainan", "x"]).kode_keluar == 2, "jenis tidak dikenal: kode 2")
+    lapor(buat_di(["pustaka"]).kode_keluar == 2, "tanpa nama: kode 2")
+    h = jalan(["buat", "-h"])
+    lapor(h.kode_keluar == 0 dan "plugin" dalam h.keluaran, "bantuan", h.galat)
+    lapor(tidak jalur.ada(jalur.gabung(KERJA, "opsi_a")), "opsi salah tidak meninggalkan direktori")
+
+    h = buat_di(["pustaka", "tanya_a", "--tanya"], "Citra\ntanpa\n")
+    lapor(h.kode_keluar == 0 dan "Citra" dalam baca("tanya_a", "indonesiaku.toml") dan tidak jalur.ada(jalur.gabung(KERJA, "tanya_a", "LICENSE")), "--tanya memakai jawaban", h.galat)
+    h = buat_di(["pustaka", "tanya_b", "--tanya", "--lisensi", "MIT"], "\n")
+    lapor(h.kode_keluar == 0 dan "Kontributor tanya_b" dalam baca("tanya_b", "LICENSE") dan tidak ("Lisensi (" dalam h.keluaran), "--tanya: Enter = bawaan, opsi terisi tidak ditanyakan", h.galat)
+    h = buat_di(["pustaka", "tanya_c", "--tanya"], "")
+    lapor(h.kode_keluar == 1 dan tidak jalur.ada(jalur.gabung(KERJA, "tanya_c")), "--tanya tanpa stdin ditolak", h.galat)
+}
+
+fungsi uji_tidak_bisa_dibajak() {
+    variabel d = jalur.gabung(KERJA, "jebakan")
+    buat_direktori(d)
+    buat_direktori(jalur.gabung(d, "pustaka"))
+    untuk p dalam ["buat.idk", "buat_templat.idk", "cli.idk", "jalur.idk", "json.idk", "paket.idk", "pembaruan.idk", "proses.idk", "teks.idk", "toml.idk"] {
+        tulis_semua(jalur.gabung(d, p), "cetak(\"DIBAJAK\")\n")
+        tulis_semua(jalur.gabung(d, "pustaka", p), "cetak(\"DIBAJAK\")\n")
+    }
+    variabel h = jalan(["buat", "pustaka", "aman"], d)
+    lapor(h.kode_keluar == 0 dan tidak ("DIBAJAK" dalam h.keluaran) dan jalur.ada(jalur.gabung(d, "aman", "aman.idk")), "proyek tidak bisa mengganti indk buat", h.keluaran + h.galat)
+    h = jalan(["paket", "mulai", "jebakan"], d)
+    lapor(h.kode_keluar == 0 dan tidak ("DIBAJAK" dalam h.keluaran), "proyek tidak bisa mengganti modul milik indk paket", h.keluaran + h.galat)
+    # Tanpa jaringan pun impornya sudah berjalan sebelum curl dipanggil.
+    h = jalan(["--periksa-pembaruan"], d)
+    lapor("Versi terpasang" dalam h.keluaran dan tidak ("DIBAJAK" dalam h.keluaran), "proyek tidak bisa mengganti --periksa-pembaruan", h.keluaran + h.galat)
+}
+
+buat_direktori(KERJA)
+uji_aplikasi()
+uji_pustaka()
+uji_plugin()
+uji_pasang()
+uji_nama_ditolak()
+uji_nama_dari_templat("pustaka", jalur.gabung(argumen[0], "np"))
+uji_nama_dari_templat("plugin", jalur.gabung(argumen[0], "nl"))
+uji_tidak_menimpa()
+uji_gagal_di_tengah()
+uji_opsi()
+uji_tidak_bisa_dibajak()
+
+jika gagal > 0 {
+    cetak("BUAT: " + ke_teks(gagal) + " gagal")
+    keluar(1)
+}
+cetak("BUAT: semua lulus")

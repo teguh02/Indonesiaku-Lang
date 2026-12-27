@@ -1,0 +1,3 @@
+impor antrean
+fungsi kerja() { lewati }
+antrean.Antrean(":memory:").masukkan("a", {"kerja": kerja})
