@@ -62,6 +62,7 @@ README ini sengaja dibuat ringkas.
 | [05_CREATOR](website/panduan/05_CREATOR.md) | Profil dan motivasi pembuat |
 | [06_PENUTUP](website/panduan/06_PENUTUP.md) | Kesimpulan, FAQ, rujukan lain |
 | [07_PUSTAKA_STANDAR](website/panduan/07_PUSTAKA_STANDAR.md) | Referensi fungsi bawaan & pustaka standar |
+| [Referensi API](https://idk-lang.web.id/referensi/) | Cari satu fungsi: parameter, galat, contoh (sumber: `website/referensi/katalog.json`) |
 
 - Situs dokumentasi & playground: **[idk-lang.web.id](https://idk-lang.web.id)**
 - Ekstensi VS Code: pasang dari **[Marketplace](https://marketplace.visualstudio.com/items?itemName=teguh02.indonesiaku)** (`code --install-extension teguh02.indonesiaku`) — highlighting, formatter, dan LSP ([detail](editors/vscode-indonesiaku/README.md))

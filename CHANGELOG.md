@@ -17,6 +17,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Portal referensi API di situs (Fase 19 V1):** halaman `/referensi/` untuk
+  setiap builtin publik, kelas galat, dan sembilan modul (`teks`, `daftar`,
+  `kamus`, `matematika`, `json`, `berkas`, `http`, `web`, `db`): signature,
+  parameter, nilai kembali, galat, sejak versi, dan contoh beserta
+  keluarannya. Ada kategori, pencarian menurut nama, sinonim dan uraian,
+  indeks A-Z, serta tautan permanen (`/referensi/#terurut`), dalam bahasa
+  Indonesia dan Inggris. Modul lain didaftar sebagai belum tercakup.
+  `tests/referensi_api.sh` mencocokkan katalognya dengan kode dan menjalankan
+  setiap contoh.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu

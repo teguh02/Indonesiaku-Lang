@@ -160,6 +160,7 @@ incomplete, however good the C code is.
 | `examples/` + `tests/expected/` | one golden example exercising the feature (stdout only, stderr empty) |
 | `tests/galat/` | `.idk` + `.err` pair for anything that must fail |
 | `website/panduan/` | `03_PANDUAN_SINTAKS.md` for syntax, `07_PUSTAKA_STANDAR.md` for new builtins — these ARE the live site |
+| `website/referensi/katalog.json` | an entry for every new public builtin, error class, or function/class in a covered module (signature copied from the code, `id` + `en` text, runnable example, `"sejak": null` until a release tag has it); a new `pustaka/` module goes in `belum_tercakup` until it is documented. `tests/referensi_api.sh` fails otherwise and says what to add |
 | `editors/vscode-indonesiaku/` | new keywords/builtins → `language-data.js` + `syntaxes/indonesiaku.tmLanguage.json`; new syntax worth a snippet → `snippets/indonesiaku.code-snippets`; keep LSP providers working |
 | `CHANGELOG.md` | entry, marked ⚠️ when it breaks compatibility |
 | `docs/ROADMAP.md`, `docs/ANALISIS/02_PETA_FITUR_PYTHON.md` | flip status to ✅ |
@@ -646,6 +647,13 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - **Theme:** `darkMode: 'class'`; the inline pre-paint script in each `<head>` applies `dark` from `localStorage['indk-theme']` or `prefers-color-scheme`. Never move that script below the stylesheet or the page flashes light.
 - **SPA gotchas:** new pages must also load `marked` + `highlight.js` in the `<head>` (Senna does not swap `<head>`, so the docs reader would break when reached by SPA navigation); docs code uses `history.replaceState(history.state, …)` because plain `null` wipes Senna's history entry and breaks the back button.
 - `website/playground/index.html` is the playground client (plain HTML+JS, no build step). It `POST`s `{ kode }` to `/api/jalankan` and expects `{ stdout, stderr, kode_keluar, ms }`. The API is served by the same Docker bundle; until it exists the page shows a "backend tidak tersedia" state.
+- **`/referensi/` renders `website/referensi/katalog.json` directly** (no build
+  step; `assets/referensi.js`). Catalog text goes in through `textContent`,
+  never `innerHTML`. Slugs are permanent links: builtins and prefixed libraries
+  use the bare name, namespace modules (`berkas`, `web`, `db`) use
+  `modul.nama`. Example output is compared byte for byte, so an example must
+  print nothing that varies by OS, time, or port. When tagging a release, fill
+  the `sejak` of entries that the checker prints under `CATAT`.
 - **Aset statis diberi versi: `assets/site.css?v=1.0.0`.** Cloudflare men-cache
   `assets/*` sampai 4 jam, jadi tanpa query ini HTML baru bisa berpasangan
   dengan CSS/JS lama dan tata letak rusak di produksi (pernah terjadi pada
