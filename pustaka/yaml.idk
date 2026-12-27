@@ -344,6 +344,11 @@ kelas _Pengurai {
         kembalikan diri.c[diri.i] == h dan punya(_HAMPA, diri.c[diri.i + 1])
     }
 
+    # ':' yang mengakhiri kunci polos di gaya alir.
+    _titik_dua_alir() {
+        kembalikan diri._tanda(":") atau (diri.c[diri.i] == ":" dan punya(_ALIR, diri.c[diri.i + 1]))
+    }
+
     # Di "\n": maju ke isi baris tak-kosong berikutnya -> jumlah baris kosong.
     _lipat() {
         variabel jumlah_kosong = -1
@@ -557,7 +562,8 @@ kelas _Pengurai {
             k = diri._kunci_polos(diri._polos_alir(), pos)
         }
         diri._ke_token()
-        jika diri.c[diri.i] != ":" {
+        # `{"a":1}` sah seperti di JSON, tetapi `{a :1}` tidak.
+        jika diri.c[diri.i] != ":" atau (h != "\"" dan h != "'" dan tidak diri._titik_dua_alir()) {
             diri.galat("harapkan ': ' sesudah nama kunci")
         }
         jika punya(hasil, k) {
@@ -636,7 +642,7 @@ kelas _Pengurai {
             jika h == "" atau h == "#" atau (tidak alir dan tidak diri._menjorok(induk)) {
                 hentikan
             }
-            jika alir dan (punya(_ALIR, h) atau (h == ":" dan (punya(_HAMPA, c[diri.i + 1]) atau punya(_ALIR, c[diri.i + 1])))) {
+            jika alir dan (punya(_ALIR, h) atau diri._titik_dua_alir()) {
                 hentikan
             }
             _lipatan(bagian, jumlah_kosong)

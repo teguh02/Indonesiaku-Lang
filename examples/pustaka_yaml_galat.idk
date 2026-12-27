@@ -59,6 +59,7 @@ fungsi ambigu() {
     tolak("[a: 1]")
     tolak("{a}")
     tolak("{a:1}")
+    tolak("{a # x\n :1}")
     tolak("a: @x")
     tolak("a: `x`")
     tolak("a: %x")

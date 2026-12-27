@@ -1,9 +1,9 @@
 tidak bisa ditulis sebagai YAML: db.port: tipe 'himpunan' tidak didukung
-[baris 975, kolom 111] dalam _galat_tulis()
+[baris 981, kolom 111] dalam _galat_tulis()
     …: " jika letak != "" selain "") + alasan)
                                              ^
-[baris 1156, kolom 62] dalam _tulis()
-[baris 1135, kolom 111] dalam _tulis()
+[baris 1162, kolom 62] dalam _tulis()
+[baris 1141, kolom 111] dalam _tulis()
 [baris sebelumnya diulang 1 kali lagi]
-[baris 1165, kolom 40] dalam ke_yaml()
+[baris 1171, kolom 40] dalam ke_yaml()
 [baris 3, kolom 51] dalam skrip

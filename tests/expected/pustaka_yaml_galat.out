@@ -28,6 +28,7 @@ app.yaml:1:4: desimal di luar jangkauan (beri kutip bila ini teks)
 app.yaml:1:3: pasangan kunci-nilai harus di dalam { }
 app.yaml:1:3: harapkan ': ' sesudah nama kunci
 app.yaml:1:5: harapkan ': ' sesudah nama kunci
+app.yaml:2:2: harapkan ': ' sesudah nama kunci
 app.yaml:1:4: teks yang diawali tanda ini harus berkutip
 app.yaml:1:4: teks yang diawali tanda ini harus berkutip
 app.yaml:1:4: direktif tidak didukung (beri kutip bila ini teks)
