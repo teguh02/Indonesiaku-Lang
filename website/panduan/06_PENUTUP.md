@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+-->
+
 # 6. Penutup - Kesimpulan & Sumber Daya
 
 Terima kasih telah membaca dokumentasi Bahasa Pemrograman Indonesiaku! Bagian ini merangkum pokok-pokok penting dan menyediakan sumber daya tambahan.
@@ -517,6 +525,10 @@ Feedback sangat valuable untuk improvement!
 
 ## Lisensi & Atribusi
 ### Lisensi Sumber Terbuka
+Hak cipta © 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku, tercatat di
+DJKI, No. Pencatatan
+[001708421](https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874).
+
 Bahasa Pemrograman Indonesiaku dirilis di bawah lisensi MIT. Anda bebas:
 
 - ✅ Use commercially
@@ -525,8 +537,7 @@ Bahasa Pemrograman Indonesiaku dirilis di bawah lisensi MIT. Anda bebas:
 - ✅ Sublicense
 
 Dengan ketentuan:
-- ⚠️ Include license notice
-- ⚠️ Attribution appreciated
+- ⚠️ Pemberitahuan hak cipta dan lisensi wajib disertakan ([rincian](https://github.com/teguh02/Indonesiaku-Lang/blob/main/HAK_CIPTA.md))
 
 ### Citation
 

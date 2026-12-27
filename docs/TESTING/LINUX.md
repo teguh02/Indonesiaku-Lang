@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+-->
+
 # Rencana dan Hasil Uji — Linux
 
 Rencana uji paket rilis Indonesiaku di **Linux**, beserta hasil uji
@@ -1635,10 +1643,10 @@ stderr yang diharapkan:
 
 ```text
 dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
-[baris 215, kolom 41] dalam aead_dekripsi()
+[baris 221, kolom 41] dalam aead_dekripsi()
             naikkan GalatKripto(_PESAN_GAGAL)
                                             ^
-[baris 270, kolom 73] dalam dekripsi()
+[baris 276, kolom 73] dalam dekripsi()
 [baris 7, kolom 27] dalam skrip
 ```
 
@@ -2042,7 +2050,7 @@ stderr yang diharapkan:
 
 ```text
 salin_berkas(): 'diri.txt' berkas yang sama
-[baris 105, kolom 54] dalam salin_berkas()
+[baris 111, kolom 54] dalam salin_berkas()
     …rkas(asal, tujuan, timpa, "salin_berkas")
                                              ^
 [baris 5, kolom 56] dalam skrip

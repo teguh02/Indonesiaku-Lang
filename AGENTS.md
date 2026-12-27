@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+-->
+
 # AGENTS.md
 
 Indonesiaku: a Python-inspired language with Indonesian keywords, implemented as a bytecode VM in C11. Architecture follows *Crafting Interpreters* (clox): scanner → single-pass Pratt compiler → chunk (bytecode) → stack VM, with a mark-sweep garbage collector. Version constant: `INDK_VERSION` in `src/common.h` (currently `1.4.0`).
@@ -42,6 +50,16 @@ versi lokal. Jangan menambahkan disclaimer, lisensi, atau pernyataan afiliasi
 baru di luar file yang ada (`README.md`, `website/panduan/README.md`, dll)
 tanpa menyelaraskannya dengan isi yang sudah ada dan tidak memperlakukan proyek
 ini sebagai bahasa baru yang belum ada dokumentasinya.
+
+**Hak cipta (keputusan pemilik proyek):** karya ini tercatat di DJKI, No.
+Pencatatan 001708421, dan lisensinya **tetap MIT** sehingga kontribusi terbuka.
+Setiap berkas baru wajib memuat pemberitahuannya: jalankan
+`python3 tools/hak_cipta.py --tulis` (CI memeriksanya). Jangan pernah
+memasangnya di kode pihak ketiga (`src/sqlite3.*`, `src/vendor/`); daftarkan di
+`REUSE.toml`. Header ada di baris-baris awal, jadi menambah atau menghapusnya
+menggeser nomor baris: `tests/galat/*.err` yang menyebut `pustaka/*.idk` ikut
+berubah. Teks resminya hanya di `HAK_CIPTA.md` dan `LICENSE`; mengganti lisensi
+hanya boleh atas keputusan pemilik proyek.
 
 Poin yang wajib dijaga setiap kali dokumen publik disentuh:
 
