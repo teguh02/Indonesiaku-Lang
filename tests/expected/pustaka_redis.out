@@ -1,0 +1,72 @@
+== enkode ==
+*3\r\n$3\r\nSET\r\n$4\r\nnama\r\n$4\r\nBudi\r\n
+*3\r\n$3\r\nSET\r\n$4\r\nkota\r\n$5\r\né世\r\n
+*3\r\n$3\r\nSET\r\n$1\r\nx\r\n$13\r\na\r\nFLUSHALL\r\n\r\n
+*6\r\n$6\r\nINCRBY\r\n$1\r\nn\r\n$1\r\n5\r\n$2\r\n-1\r\n$3\r\n2.5\r\n$0\r\n\r\n
+[36, 52, 13, 10, 0, 255, 13, 10, 13, 10]
+redis: argumen harus teks, angka, atau daftar bita, bukan kosong
+redis: argumen harus teks, angka, atau daftar bita, bukan logika
+redis: argumen harus teks, angka, atau daftar bita, bukan kamus
+redis: argumen daftar harus berisi bita (bulat 0..255)
+redis: argumen daftar harus berisi bita (bulat 0..255)
+== dekode ==
+OK
+-42 9223372036854775807
+"é世a" "" kosong
+"\r\n\r\n"
+["a", 7, kosong, ["x", []]] kosong
+WRONGTYPE tipe salah
+[255, 0, 128]
+ERR ?
+ERR 1
+== posisi dan batas ==
+isi balasan bukan UTF-8 yang sah; minta dengan bita=benar
+OK 0
+ditolak: balasan Redis melebihi batas 1000 bita
+ditolak: balasan Redis melebihi batas 1000 bita
+ditolak: balasan Redis rusak: larik bersarang terlalu dalam
+ditolak: balasan Redis rusak: elemen larik terlalu banyak
+ditolak: balasan Redis rusak: panjang negatif
+ditolak: balasan Redis rusak: bilangan tidak sah
+ditolak: balasan Redis rusak: bilangan tidak sah
+ditolak: balasan Redis rusak: bilangan melebihi 64 bit
+ditolak: balasan Redis rusak: CRLF tidak ada di tempatnya
+ditolak: balasan Redis rusak: CRLF tidak ada di tempatnya
+ditolak: balasan Redis rusak: tipe tidak dikenal
+ditolak: balasan Redis rusak: baris terlalu panjang
+ditolak: balasan Redis melebihi batas 1000 bita
+ditolak: balasan Redis melebihi batas 1000 bita
+ditolak: balasan Redis rusak: elemen larik terlalu banyak
+ditolak: koneksi Redis ditutup server
+ditolak: koneksi Redis ditutup server
+== terlarang ==
+redis: perintah SUBSCRIBE mengubah aliran balasan dan tidak didukung
+redis: perintah MONITOR mengubah aliran balasan dan tidak didukung
+redis: perintah HELLO mengubah aliran balasan dan tidak didukung
+redis: perintah RESET mengubah aliran balasan dan tidak didukung
+redis: perintah CLIENT mengubah aliran balasan dan tidak didukung
+redis: subperintah CLIENT harus teks
+redis: nama perintah tidak boleh kosong atau memuat spasi; tulis subperintah sebagai argumen
+redis: nama perintah tidak boleh kosong atau memuat spasi; tulis subperintah sebagai argumen
+CLIENT
+== tembolok ==
+  dihitung
+  SET toko:produk:7 {"id":7,"nama":"Kopi"} 300
+{"id": 7, "nama": "Kopi"}
+{"id": 7, "nama": "Kopi"}
+  dihitung
+  SET toko:nihil null 5
+kosong
+kosong
+  SET toko:k {"1":"a"} 300
+{"1": "a"} {"1": "a"}
+bawaan
+benar salah
+  dihitung
+{"id": 7, "nama": "Kopi"} salah
+hapus: terputus
+redis.Tembolok: ruang harus teks tidak kosong tanpa ':'
+== jeda sambung ulang ==
+1
+terputus
+0

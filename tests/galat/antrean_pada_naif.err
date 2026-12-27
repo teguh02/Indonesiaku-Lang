@@ -1,0 +1,5 @@
+pada harus ber-offset, mis. "2027-01-01T00:00:00+07:00"
+[baris 165, kolom 45] dalam masukkan()
+    …            naikkan GalatAntrean(e.pesan)
+                                             ^
+[baris 2, kolom 71] dalam skrip

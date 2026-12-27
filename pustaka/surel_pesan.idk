@@ -1,0 +1,505 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/surel_pesan.idk - Menyusun pesan email (MIME) untuk modul `surel`.
+# Pakai lewat `impor surel`: surel.Pesan, surel.urai_alamat, surel.MAKS_UKURAN.
+# Tidak menyentuh jaringan, jadi boleh dipakai di `indk --sandbox`.
+
+impor bita
+dari bita impor GalatBita
+impor base64
+impor jalur
+impor kripto
+impor tanggal_waktu
+
+kelas GalatSurel < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+
+# Isi pesan, alamat, atau ukuran yang tidak sah; belum ada yang terkirim.
+kelas GalatPesanSurel < GalatSurel {}
+
+MAKS_UKURAN = 26214400          # 25 MiB, sesudah penyandian
+_LEBAR = 76                     # batas baris RFC 2045 dan RFC 2047
+_BITA_KATA = 39                 # 39 bita -> 52 base64 -> kata terkode 64 karakter
+_MAKS_KATA = 900                # batas keras satu baris adalah 998 (RFC 5322)
+_HEKS = "0123456789ABCDEF"
+_ALFANUMERIK = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+_LOKAL = _ALFANUMERIK + "!#$%&'*+-/=?^_`{|}~."
+_HARI = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_BULAN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+# Header yang disusun modul ini, atau yang memengaruhi amplop dan struktur.
+_KEPALA_DIKELOLA = himpunan(["from", "to", "cc", "bcc", "reply-to", "subject", "date",
+    "message-id", "mime-version", "sender", "return-path", "received"])
+
+_TIPE = {"txt": "text/plain", "csv": "text/csv", "html": "text/html",
+    "json": "application/json", "xml": "application/xml", "pdf": "application/pdf",
+    "zip": "application/zip", "gz": "application/gzip", "png": "image/png",
+    "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+    "webp": "image/webp", "ics": "text/calendar",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+# ------------------------------------------------------------ pemeriksaan
+
+# _satu_baris(nilai, apa) -> nilai; menolak CR, LF, NUL dan kontrol lain.
+# Inilah penjaga header injection: SEMUA nilai header lewat sini. Nilainya
+# tidak ikut dicetak karena sering berasal dari penyerang.
+fungsi _satu_baris(nilai, apa) {
+    jika jenis(nilai) != "teks" {
+        naikkan GalatPesanSurel(f"{apa} harus teks, bukan {jenis(nilai)}")
+    }
+    untuk c dalam daftar(nilai) {
+        jika ord(c) < 32 atau ord(c) == 127 {
+            naikkan GalatPesanSurel(f"{apa} tidak boleh memuat CR, LF, atau karakter kontrol")
+        }
+    }
+    kembalikan nilai
+}
+
+# _hanya(t, izin) -> benar bila t tidak kosong dan semua karakternya di izin.
+fungsi _hanya(t, izin) {
+    kembalikan t != "" dan semua([c dalam izin untuk c dalam daftar(t)])
+}
+
+fungsi _ascii(t) {
+    kembalikan panjang(t) == panjang_byte(t)
+}
+
+fungsi _belah(t, pemisah) {
+    variabel hasil = []
+    variabel mulai = 0
+    untuk i dalam rentang(panjang(t)) {
+        jika t[i] == pemisah {
+            hasil.tambah(t[mulai:i])
+            mulai = i + 1
+        }
+    }
+    hasil.tambah(t[mulai:])
+    kembalikan hasil
+}
+
+fungsi _domain_sah(d) {
+    jika panjang(d) > 253 {
+        kembalikan salah
+    }
+    untuk label dalam _belah(d, ".") {
+        jika tidak _hanya(label, _ALFANUMERIK + "-") atau panjang(label) > 63 atau label[0] == "-" atau label[-1] == "-" {
+            kembalikan salah
+        }
+    }
+    kembalikan benar
+}
+
+# Lebih ketat daripada validasi.adalah_email: hasilnya masuk ke perintah
+# SMTP, jadi hanya dot-atom ASCII (tanpa kutip, komentar, spasi, atau koma).
+fungsi _alamat_sah(a) {
+    variabel bagian = _belah(a, "@")
+    jika panjang(bagian) != 2 atau panjang(a) > 254 {
+        kembalikan salah
+    }
+    variabel lokal = bagian[0]
+    jika tidak _hanya(lokal, _LOKAL) atau panjang(lokal) > 64 {
+        kembalikan salah
+    }
+    jika lokal[0] == "." atau lokal[-1] == "." atau ".." dalam lokal {
+        kembalikan salah
+    }
+    kembalikan _domain_sah(bagian[1])
+}
+
+fungsi _pangkas(t) {
+    selagi t != "" dan t[0] == " " { t = t[1:] }
+    selagi t != "" dan t[-1] == " " { t = t[:-1] }
+    kembalikan t
+}
+
+# urai_alamat(a) -> (nama, alamat). Menerima "budi@x.id", "Budi <budi@x.id>",
+# atau tupel (nama, alamat). Satu teks = satu alamat: koma selalu ditolak,
+# sehingga masukan pengguna tidak bisa menambah penerima.
+fungsi urai_alamat(a, apa = "alamat") {
+    variabel nama = ""
+    variabel alamat = a
+    jika jenis(a) == "tupel" {
+        jika panjang(a) != 2 {
+            naikkan GalatPesanSurel(f"{apa}: tupel harus (nama, alamat)")
+        }
+        nama, alamat = a
+    }
+    _satu_baris(nama, apa)
+    _satu_baris(alamat, apa)
+    jika jenis(a) == "teks" dan a != "" dan a[-1] == ">" {
+        variabel i = panjang(a) - 1
+        selagi i >= 0 dan a[i] != "<" { i -= 1 }
+        jika i < 0 {
+            naikkan GalatPesanSurel(f"{apa} tidak sah: {repr(a)}")
+        }
+        nama = _pangkas(a[:i])
+        alamat = a[i + 1:-1]
+        jika panjang(nama) >= 2 dan nama[0] == "\"" dan nama[-1] == "\"" {
+            # Kutip tanpa escape di dalamnya berarti `"A" <a@x>, "B" <b@y>`:
+            # diterima, alamat pertama hilang diam-diam.
+            jika "\"" dalam ganti(ganti(nama[1:-1], "\\\\", ""), "\\\"", "") {
+                naikkan GalatPesanSurel(f"{apa} tidak sah: {repr(a)} (satu teks = satu alamat)")
+            }
+            nama = ganti(ganti(nama[1:-1], "\\\"", "\""), "\\\\", "\\")
+        } jika_lain "," dalam nama atau "<" dalam nama atau "@" dalam nama {
+            # `a@x.id, b <c@x.id>`: daftar alamat, bukan nama tampilan.
+            naikkan GalatPesanSurel(f"{apa} tidak sah: {repr(a)} (satu teks = satu alamat)")
+        }
+    }
+    jika tidak _alamat_sah(alamat) {
+        naikkan GalatPesanSurel(f"{apa} tidak sah: {repr(alamat)}")
+    }
+    kembalikan (nama, alamat)
+}
+
+# kosong, satu alamat, atau daftar alamat -> daftar (nama, alamat).
+fungsi _daftar_alamat(nilai, apa) {
+    jika nilai == kosong {
+        kembalikan []
+    }
+    jika jenis(nilai) != "daftar" {
+        kembalikan [urai_alamat(nilai, apa)]
+    }
+    kembalikan [urai_alamat(a, apa) untuk a dalam nilai]
+}
+
+# ------------------------------------------------------------- penyandian
+
+# _kata_terkode(t) -> daftar encoded-word RFC 2047; dipotong di batas karakter.
+fungsi _kata_terkode(t) {
+    variabel hasil = []
+    variabel kini = []
+    untuk c dalam daftar(t) {
+        variabel b = bita.ke_bita(c)
+        jika panjang(kini) + panjang(b) > _BITA_KATA {
+            hasil.tambah("=?UTF-8?B?" + base64.enkode(kini) + "?=")
+            kini = []
+        }
+        kini = kini + b
+    }
+    hasil.tambah("=?UTF-8?B?" + base64.enkode(kini) + "?=")
+    kembalikan hasil
+}
+
+# _token(t) -> potongan yang boleh dipisah baris. ASCII biasa tetap terbaca;
+# selain itu (termasuk teks yang MIRIP encoded-word, atau spasi yang akan
+# hilang saat dilipat) dikodekan.
+fungsi _token(t) {
+    jika t == "" {
+        kembalikan []
+    }
+    jika _ascii(t) dan tidak "=?" dalam t {
+        variabel kata = _belah(t, " ")
+        jika semua([k != "" dan panjang(k) <= _MAKS_KATA untuk k dalam kata]) {
+            kembalikan kata
+        }
+    }
+    kembalikan _kata_terkode(t)
+}
+
+# _token_kepala(nama, nilai) -> token header tambahan (kepala=). ASCII tidak
+# pernah dikodekan: RFC 2047 melarang encoded-word di header terstruktur
+# (List-Unsubscribe, References, ...), dan klien email akan mengabaikannya.
+fungsi _token_kepala(nama, nilai) {
+    jika tidak _ascii(nilai) {
+        jika huruf_kecil(nama)[:5] == "list-" atau huruf_kecil(nama) dalam ["references", "in-reply-to"] {
+            naikkan GalatPesanSurel(f"header {nama} hanya boleh berisi ASCII")
+        }
+        kembalikan _kata_terkode(nilai)
+    }
+    variabel kata = [k untuk k dalam _belah(nilai, " ") jika k != ""]
+    jika tidak semua([panjang(k) <= _MAKS_KATA untuk k dalam kata]) {
+        naikkan GalatPesanSurel(f"header {nama} memuat kata lebih dari {_MAKS_KATA} karakter")
+    }
+    kembalikan kata
+}
+
+# _kepala(nama, token) -> "Nama: ..." yang dilipat di sekitar 76 kolom.
+fungsi _kepala(nama, token) {
+    variabel baris = nama + ":"
+    variabel hasil = []
+    untuk t dalam token {
+        variabel awal = hasil == [] dan panjang(baris) == panjang(nama) + 1
+        # Token pertama tetap sebaris dengan namanya, kecuali kata terkode
+        # yang batas 76 kolomnya wajib (RFC 2047 §2).
+        jika panjang(baris) + 1 + panjang(t) > _LEBAR dan (tidak awal atau t[:2] == "=?") {
+            hasil.tambah(baris)
+            baris = ""
+        }
+        baris = baris + " " + t
+    }
+    hasil.tambah(baris)
+    kembalikan teks_gabung(hasil, "\r\n")
+}
+
+fungsi _token_alamat(pasangan) {
+    variabel hasil = []
+    untuk p dalam pasangan {
+        variabel nama = p[0]
+        variabel alamat = p[1]
+        jika nama == "" {
+            hasil.tambah(alamat)
+        } selain {
+            jika _ascii(nama) dan panjang(nama) <= 60 dan tidak "=?" dalam nama {
+                hasil.tambah("\"" + ganti(ganti(nama, "\\", "\\\\"), "\"", "\\\"") + "\"")
+            } selain {
+                hasil = hasil + _kata_terkode(nama)
+            }
+            hasil.tambah("<" + alamat + ">")
+        }
+        hasil[-1] = hasil[-1] + ","
+    }
+    hasil[-1] = hasil[-1][:-1]
+    kembalikan hasil
+}
+
+fungsi _persen(b, awalan) {
+    kembalikan awalan + _HEKS[b // 16] + _HEKS[b % 16]
+}
+
+# _qp(t) -> quoted-printable (RFC 2045), baris <= 76, selalu berakhir CRLF.
+fungsi _qp(t) {
+    variabel kar = daftar(ganti(ganti(t, "\r\n", "\n"), "\r", "\n"))
+    variabel n = panjang(kar)
+    variabel hasil = []
+    variabel kolom = 0
+    untuk i dalam rentang(n) {
+        variabel c = kar[i]
+        variabel k = ord(c)
+        jika k == 10 {
+            hasil.tambah("\r\n")
+            kolom = 0
+            lanjut
+        }
+        variabel p = c
+        # Spasi/tab di ujung baris dibuang sebagian server, jadi dikodekan.
+        variabel putih = k == 32 atau k == 9
+        jika putih dan (i + 1 == n atau kar[i + 1] == "\n") atau tidak putih dan (k < 33 atau k > 126 atau k == 61) {
+            p = teks_gabung([_persen(b, "=") untuk b dalam bita.ke_bita(c)], "")
+        }
+        jika kolom + panjang(p) > _LEBAR - 1 {
+            hasil.tambah("=\r\n")
+            kolom = 0
+        }
+        hasil.tambah(p)
+        kolom += panjang(p)
+    }
+    jika kolom > 0 {
+        hasil.tambah("\r\n")
+    }
+    kembalikan teks_gabung(hasil, "")
+}
+
+# _base64_baris(data) -> base64 76 kolom, tiap baris berakhir CRLF.
+fungsi _base64_baris(data) {
+    variabel b = base64.enkode(data)
+    variabel hasil = [b[i:i + _LEBAR] + "\r\n" untuk i dalam rentang(0, panjang(b), _LEBAR)]
+    kembalikan teks_gabung(hasil, "")
+}
+
+# _tanggal(w) -> "Sun, 27 Dec 2026 10:00:00 +0700" (nama Inggris: RFC 5322).
+fungsi _tanggal(w) {
+    variabel zona = w.format("%z")
+    kembalikan _HARI[w.hari_minggu() - 1] + ", " + w.format("%d ") + _BULAN[w.bulan - 1] + w.format(" %Y %H:%M:%S ") + (zona jika zona != "" selain "-0000")
+}
+
+fungsi _bagian_teks(subtipe, isi) {
+    kembalikan "Content-Type: text/" + subtipe + "; charset=utf-8\r\n" + "Content-Transfer-Encoding: quoted-printable\r\n\r\n" + _qp(isi)
+}
+
+# _multibagian(subtipe, bagian) -> gabungan multipart. Pembatas "=_..." tidak
+# mungkin muncul di dalam bagian: quoted-printable tidak pernah menghasilkan
+# "=_", dan alfabet base64 tidak memuat "_".
+fungsi _multibagian(subtipe, bagian) {
+    variabel batas = "=_indk_" + subtipe
+    variabel hasil = ["Content-Type: multipart/" + subtipe + "; boundary=\"" + batas + "\"\r\n\r\n"]
+    untuk b dalam bagian {
+        hasil.tambah("--" + batas + "\r\n" + b)
+    }
+    hasil.tambah("--" + batas + "--\r\n")
+    kembalikan teks_gabung(hasil, "")
+}
+
+# ------------------------------------------------------------------ pesan
+
+# Pesan(pengirim, kepada, subjek, teks=, html=, ...): satu email.
+#   kepada, tembusan, tembusan_buta   alamat atau daftar alamat; tembusan_buta
+#                                     hanya masuk amplop, tidak pernah ke header
+#   kepala       kamus header tambahan, mis. {"List-Unsubscribe": "<https://...>"}
+#   tanggal      tanggal_waktu.TanggalWaktu (bawaan: sekarang, UTC)
+#   id_pesan     isi Message-ID tanpa <> (bawaan: acak)
+#   maks_ukuran  batas bita pesan jadi, sesudah penyandian
+# Semua pemeriksaan terjadi di sini; GalatPesanSurel sebelum menyentuh jaringan.
+kelas Pesan {
+    init(pengirim, kepada, subjek, teks = kosong, html = kosong, tembusan = kosong,
+         tembusan_buta = kosong, balas_ke = kosong, kepala = kosong, tanggal = kosong,
+         id_pesan = kosong, maks_ukuran = MAKS_UKURAN) {
+        diri._pengirim = urai_alamat(pengirim, "pengirim")
+        diri._kepada = _daftar_alamat(kepada, "kepada")
+        diri._tembusan = _daftar_alamat(tembusan, "tembusan")
+        diri._buta = _daftar_alamat(tembusan_buta, "tembusan_buta")
+        diri._balas_ke = _daftar_alamat(balas_ke, "balas_ke")
+        jika diri.penerima() == [] {
+            naikkan GalatPesanSurel("pesan harus punya minimal satu penerima")
+        }
+        diri._subjek = _satu_baris(subjek, "subjek")
+        jika teks == kosong dan html == kosong {
+            naikkan GalatPesanSurel("pesan harus punya teks atau html")
+        }
+        untuk isi dalam [teks, html] {
+            jika isi != kosong dan jenis(isi) != "teks" {
+                naikkan GalatPesanSurel(f"isi pesan harus teks, bukan {jenis(isi)}")
+            }
+        }
+        diri._teks = teks
+        diri._html = html
+        diri._kepala = diri._periksa_kepala(kepala)
+        diri._tanggal = _tanggal(tanggal jika tanggal != kosong selain tanggal_waktu.sekarang())
+        jika id_pesan == kosong {
+            id_pesan = kripto.token_heksa(16) + "@" + _belah(diri._pengirim[1], "@")[1]
+        }
+        jika tidak _alamat_sah(_satu_baris(id_pesan, "id_pesan")) {
+            naikkan GalatPesanSurel("id_pesan harus berbentuk kiri@kanan")
+        }
+        diri.id_pesan = "<" + id_pesan + ">"
+        diri._maks_ukuran = maks_ukuran
+        diri._lampiran = []
+        diri._ukuran_lampiran = 0
+    }
+
+    _periksa_kepala(kepala) {
+        variabel hasil = []
+        jika kepala == kosong {
+            kembalikan hasil
+        }
+        untuk nama dalam kepala {
+            jika jenis(nama) != "teks" atau tidak _hanya(nama, _ALFANUMERIK + "-") atau panjang(nama) > 60 {
+                naikkan GalatPesanSurel("nama header tambahan hanya boleh huruf, angka, dan '-'")
+            }
+            variabel kecil = huruf_kecil(nama)
+            jika kecil dalam _KEPALA_DIKELOLA atau kecil[:8] == "content-" {
+                naikkan GalatPesanSurel(f"header {nama} diatur oleh modul surel, bukan lewat kepala=")
+            }
+            hasil.tambah((nama, _token_kepala(nama, _satu_baris(kepala[nama], "header " + nama))))
+        }
+        kembalikan hasil
+    }
+
+    # penerima() -> daftar alamat unik untuk amplop, termasuk tembusan buta.
+    penerima() {
+        variabel hasil = []
+        untuk p dalam diri._kepada + diri._tembusan + diri._buta {
+            jika tidak p[1] dalam hasil {
+                hasil.tambah(p[1])
+            }
+        }
+        kembalikan hasil
+    }
+
+    # alamat_pengirim() -> alamat untuk amplop (MAIL FROM).
+    alamat_pengirim() {
+        kembalikan diri._pengirim[1]
+    }
+
+    _periksa_ukuran(n) {
+        jika n > diri._maks_ukuran {
+            naikkan GalatPesanSurel(f"ukuran pesan {n} bita melebihi maks_ukuran {diri._maks_ukuran}")
+        }
+    }
+
+    # lampirkan(nama, data, tipe=) -> diri. `data` teks atau daftar bita;
+    # tipe ditebak dari ekstensi, jatuh ke application/octet-stream.
+    lampirkan(nama, data, tipe = kosong) {
+        _satu_baris(nama, "nama lampiran")
+        jika nama == "" atau panjang_byte(nama) > 255 atau "/" dalam nama atau "\\" dalam nama {
+            naikkan GalatPesanSurel("nama lampiran harus 1-255 bita tanpa '/' dan '\\'")
+        }
+        variabel n = 0
+        jika jenis(data) == "teks" {
+            n = panjang_byte(data)
+        } jika_lain jenis(data) == "daftar" {
+            n = panjang(data)
+            jika n > 0 dan (min(data) < 0 atau max(data) > 255) {
+                naikkan GalatPesanSurel("data lampiran harus daftar bita 0..255")
+            }
+        } selain {
+            naikkan GalatPesanSurel(f"data lampiran harus teks atau daftar bita, bukan {jenis(data)}")
+        }
+        # Ditolak sebelum penyandian yang mahal: base64 4/3 kali, CRLF 78/76.
+        variabel sandi_b64 = (n + 2) // 3 * 4
+        diri._periksa_ukuran(diri._ukuran_lampiran + sandi_b64 + sandi_b64 // 38)
+
+        jika tipe == kosong {
+            tipe = ambil(_TIPE, huruf_kecil(ganti(jalur.ekstensi(nama), ".", "")), "application/octet-stream")
+        }
+        variabel bagian = _belah(_satu_baris(tipe, "tipe lampiran"), "/")
+        jika panjang(bagian) != 2 atau tidak semua([_hanya(b, _ALFANUMERIK + "!#$&^_.+-") dan panjang(b) <= 100 untuk b dalam bagian]) {
+            naikkan GalatPesanSurel("tipe lampiran harus berbentuk 'jenis/subjenis' tanpa parameter")
+        }
+        jika huruf_kecil(bagian[0]) dalam ["multipart", "message"] {
+            naikkan GalatPesanSurel("tipe lampiran multipart/* dan message/* tidak didukung")
+        }
+        jika huruf_kecil(bagian[0]) == "text" dan jenis(data) == "teks" {
+            tipe = tipe + "; charset=utf-8"
+        }
+        # RFC 2231 untuk nama apa pun yang bukan ASCII sederhana, jadi tanda
+        # kutip dan garis miring terbalik tidak pernah perlu di-escape.
+        variabel berkas = "filename=\"" + nama + "\""
+        jika tidak _hanya(nama, _ALFANUMERIK + " ._-()") atau panjang(nama) > 60 {
+            berkas = "filename*=UTF-8''" + teks_gabung([
+                chr(b) jika b < 128 dan chr(b) dalam _ALFANUMERIK + "._-" selain _persen(b, "%")
+                untuk b dalam bita.ke_bita(nama)], "")
+        }
+        variabel jadi = "Content-Type: " + tipe + "\r\nContent-Transfer-Encoding: base64\r\n" + "Content-Disposition: attachment;\r\n " + berkas + "\r\n\r\n" + _base64_baris(data)
+        diri._ukuran_lampiran = diri._ukuran_lampiran + panjang(jadi)
+        diri._lampiran.tambah(jadi)
+        kembalikan diri
+    }
+
+    # lampirkan_berkas(j, nama=, tipe=) -> diri; berkas yang melebihi sisa
+    # maks_ukuran ditolak tanpa dibaca ke memori.
+    lampirkan_berkas(j, nama = kosong, tipe = kosong) {
+        variabel data = []
+        coba {
+            data = bita.baca_berkas(j, max(0, diri._maks_ukuran - diri._ukuran_lampiran))
+        } kecuali GalatBita sebagai e {
+            naikkan GalatPesanSurel("lampiran: " + e.pesan)
+        }
+        kembalikan diri.lampirkan(nama jika nama != kosong selain jalur.nama_dasar(jalur.dari_windows(j)), data, tipe)
+    }
+
+    # mime() -> teks pesan lengkap (7-bit, baris CRLF), siap dikirim.
+    mime() {
+        variabel kepala = [
+            _kepala("Date", [diri._tanggal]),
+            _kepala("From", _token_alamat([diri._pengirim])),
+            "Message-ID: " + diri.id_pesan,
+            _kepala("Subject", _token(diri._subjek))]
+        untuk p dalam [("To", diri._kepada), ("Cc", diri._tembusan), ("Reply-To", diri._balas_ke)] {
+            jika p[1] != [] {
+                kepala.tambah(_kepala(p[0], _token_alamat(p[1])))
+            }
+        }
+        untuk k dalam diri._kepala {
+            kepala.tambah(_kepala(k[0], k[1]))
+        }
+        kepala.tambah("MIME-Version: 1.0")
+
+        variabel badan = [_bagian_teks(b[0], b[1])
+                          untuk b dalam [("plain", diri._teks), ("html", diri._html)] jika b[1] != kosong]
+        badan = badan[0] jika panjang(badan) == 1 selain _multibagian("alternative", badan)
+        jika diri._lampiran != [] {
+            badan = _multibagian("mixed", [badan] + diri._lampiran)
+        }
+        variabel hasil = teks_gabung(kepala, "\r\n") + "\r\n" + badan
+        diri._periksa_ukuran(panjang(hasil))
+        kembalikan hasil
+    }
+}

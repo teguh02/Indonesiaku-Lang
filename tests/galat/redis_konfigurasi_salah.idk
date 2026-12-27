@@ -1,0 +1,4 @@
+# Salah ketik konfigurasi tidak boleh berarti "tersambung tanpa sandi".
+impor redis
+redis.sambung({"password": "x"})
+cetak("TIDAK BOLEH TERCETAK")
