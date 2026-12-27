@@ -6,6 +6,7 @@
 
 # yaml.ke_yaml(): urai(ke_yaml(x)) == x, dan teks yang mirip tipe lain dikutip.
 
+impor bita
 impor yaml
 dari yaml impor GalatYAML
 
@@ -74,9 +75,47 @@ fungsi ditolak() {
     tolak(kunci_panjang)
 }
 
+# Byte rusak sesudah karakter ASCII: menempel pada karakter itu, jadi mudah
+# terlewat (NBSP dan tanda pisah cp1252). Dibaca maupun ditulis harus ditolak.
+fungsi byte_rusak() {
+    variabel berkas = "_contoh_rusak.yaml"
+    untuk byte dalam [128, 150, 160] {
+        untuk awalan dalam ["port: 8080 ", "host:", "a: 1 #", "a: \"x", "a:\t"] {
+            bita.tulis_berkas(berkas, bita.ke_bita(awalan) + [byte] + bita.ke_bita("\nadmin: false\n"))
+            coba {
+                yaml.baca(berkas)
+                cetak("TIDAK DITOLAK:", awalan, byte)
+            } kecuali GalatYAML sebagai e {
+                cetak(e.pesan)
+            }
+            variabel isi = baca_semua(berkas)
+            tolak([isi])
+            tolak({isi: 1})
+        }
+    }
+    hapus_berkas(berkas)
+}
+
+# Nilai subnormal dan terbesar bolak-balik; wadah kosong ikut dihitung dalam
+# kedalaman, jadi yang diterima ke_yaml selalu bisa dibaca lagi.
+fungsi batas() {
+    variabel x = [5e-324, -1e-310, 2.2250738585072014e-308, 1.7976931348623157e308]
+    cetak(yaml.urai(yaml.ke_yaml(x)) == x, yaml.urai("5e-324"))
+    untuk dasar dalam [[], {}] {
+        variabel dalam_nya = dasar
+        untuk i dalam rentang(0, 99) {
+            dalam_nya = [dalam_nya]
+        }
+        cetak(yaml.urai(yaml.ke_yaml(dalam_nya)) == dalam_nya)
+        tolak([dalam_nya])
+    }
+}
+
 dokumen()
 teks_sulit()
 angka()
 # Tupel menjadi daftar.
 cetak(yaml.urai(yaml.ke_yaml((1, (2, 3)))))
 ditolak()
+byte_rusak()
+batas()

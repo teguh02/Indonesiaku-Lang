@@ -54,3 +54,53 @@ tidak bisa ditulis sebagai YAML: x: kunci harus teks, bilangan bulat, atau logik
 tidak bisa ditulis sebagai YAML: [0].b: tipe 'fungsi' tidak didukung
 tidak bisa ditulis sebagai YAML: kedalaman melebihi batas 100 (atau data memuat dirinya sendiri)
 tidak bisa ditulis sebagai YAML: kunci melebihi 1024 karakter
+_contoh_rusak.yaml:1:11: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:6: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:3: karakter kendali tidak diizinkan
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:11: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:6: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:3: karakter kendali tidak diizinkan
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:11: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:6: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:5: bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+_contoh_rusak.yaml:1:3: karakter kendali tidak diizinkan
+tidak bisa ditulis sebagai YAML: [0]: teks bukan UTF-8 yang sah
+tidak bisa ditulis sebagai YAML: teks bukan UTF-8 yang sah
+benar 5e-324
+benar
+tidak bisa ditulis sebagai YAML: kedalaman melebihi batas 100 (atau data memuat dirinya sendiri)
+benar
+tidak bisa ditulis sebagai YAML: kedalaman melebihi batas 100 (atau data memuat dirinya sendiri)

@@ -1,13 +1,13 @@
 aplikasi.yaml:2:10: teks tanpa kutip penutup
-[baris 195, kolom 71] dalam galat()
+[baris 199, kolom 71] dalam galat()
     …an, diri.sumber, baris, akhir - awal + 1)
                                              ^
-[baris 770, kolom 63] dalam _teks_kutip()
-[baris 405, kolom 42] dalam _nilai_blok()
-[baris 465, kolom 63] dalam _pemetaan_blok()
-[baris 422, kolom 60] dalam _nilai_blok()
-[baris 465, kolom 63] dalam _pemetaan_blok()
-[baris 422, kolom 60] dalam _nilai_blok()
-[baris 247, kolom 60] dalam dokumen()
-[baris 956, kolom 104] dalam urai()
+[baris 776, kolom 63] dalam _teks_kutip()
+[baris 410, kolom 42] dalam _nilai_blok()
+[baris 470, kolom 63] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 470, kolom 63] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 252, kolom 60] dalam dokumen()
+[baris 962, kolom 104] dalam urai()
 [baris 3, kolom 58] dalam skrip

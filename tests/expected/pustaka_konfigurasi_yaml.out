@@ -11,6 +11,7 @@ _contoh_konfigurasi.yaml:2: pemetaan harus dimulai di baris baru (beri kutip bil
 _contoh_konfigurasi.yaml: kunci 'a.b' ganda sesudah tabel diratakan
 _contoh_konfigurasi.yaml: akar dokumen harus pemetaan (kunci: nilai)
 _contoh_konfigurasi.yaml: kunci 200 harus teks (beri kutip)
+_contoh_konfigurasi.yaml: kunci benar harus teks (beri kutip)
 konfigurasi tidak sah:
   - 'port' dari berkas _contoh_konfigurasi.yaml bukan bulat: "x"
   - 'batas' dari berkas _contoh_konfigurasi.yaml bukan bulat: takhingga

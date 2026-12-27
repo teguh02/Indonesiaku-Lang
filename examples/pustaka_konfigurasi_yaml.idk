@@ -52,6 +52,7 @@ tolak("a: 1\nsandi: s3cret: x\n")
 tolak("\"a.b\": 1\na:\n  b: 2\n")
 tolak("- a\n- b\n")
 tolak("kode:\n  200: ok\n")
+tolak("a: [{b: 1, true: 2}]\n")
 tolak("port: x\nbatas: .inf\n", skema = {"port": "bulat", "batas": "bulat"})
 hapus_berkas(BERKAS)
 

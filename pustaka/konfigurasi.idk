@@ -296,13 +296,18 @@ fungsi urai_toml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) {
 # ---------------------------------------------------------------- YAML
 
 # _tolak_kunci_bukan_teks(v, sumber): nama konfigurasi harus teks, sedangkan
-# YAML juga mengenal kunci bulat dan logika.
+# YAML juga mengenal kunci bulat dan logika. Pemetaan di dalam daftar ikut
+# diperiksa.
 fungsi _tolak_kunci_bukan_teks(v, sumber) {
-    untuk k dalam kunci(v) {
-        jika jenis(k) != "teks" {
-            naikkan GalatKonfigurasi("kunci " + ke_teks(k) + " harus teks (beri kutip)", sumber)
+    jika jenis(v) == "daftar" {
+        untuk e dalam v {
+            _tolak_kunci_bukan_teks(e, sumber)
         }
-        jika jenis(v[k]) == "kamus" {
+    } jika_lain jenis(v) == "kamus" {
+        untuk k dalam kunci(v) {
+            jika jenis(k) != "teks" {
+                naikkan GalatKonfigurasi("kunci " + ke_teks(k) + " harus teks (beri kutip)", sumber)
+            }
             _tolak_kunci_bukan_teks(v[k], sumber)
         }
     }

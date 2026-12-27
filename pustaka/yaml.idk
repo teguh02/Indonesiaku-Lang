@@ -109,9 +109,19 @@ fungsi _tabel_ditolak() {
 _AWAL_DITOLAK = _tabel_ditolak()
 _LUAR_JANGKAUAN = "bilangan bulat di luar jangkauan 64-bit (beri kutip bila ini teks)"
 
+# benar bila c, satu unsur daftar(teks), adalah tepat satu karakter UTF-8 yang
+# sah. Byte lanjutan liar menempel pada karakter SEBELUMNYA (" \x80" menjadi
+# satu unsur), jadi unsur yang diawali ASCII pun bisa rusak.
+fungsi _utf8_sah(c) {
+    coba {
+        kembalikan chr(ord(c)) == c
+    } kecuali Galat {
+        kembalikan salah
+    }
+}
+
 # _terlarang(c) -> alasan bila c tidak boleh muncul mentah, atau kosong.
-# Pemanggil hanya memeriksa c < " " atau c > "~", jadi ASCII biasa tidak
-# membayar panggilan ini.
+# Pemanggil melewatkan ASCII biasa, yang tidak perlu membayar panggilan ini.
 fungsi _terlarang(c) {
     jika c == "\t" {
         kembalikan kosong
@@ -122,14 +132,7 @@ fungsi _terlarang(c) {
     jika c == _BOM {
         kembalikan "BOM hanya boleh di awal berkas"
     }
-    coba {
-        jika chr(ord(c)) == c {
-            kembalikan kosong
-        }
-    } kecuali Galat {
-        kembalikan "bukan UTF-8 yang sah"
-    }
-    kembalikan "bukan UTF-8 yang sah"
+    kembalikan kosong jika _utf8_sah(c) selain "bukan UTF-8 yang sah"
 }
 
 # _baris_baru(bagian, n): tambahkan n baris baru. Bukan "\n" * n, karena
@@ -173,6 +176,7 @@ kelas _Pengurai {
     init(isi, sumber, batas_kedalaman) {
         diri.c = daftar(isi)
         diri.n = panjang(diri.c)
+        diri.ascii = panjang_byte(isi) == diri.n
         tambah(diri.c, "")
         diri.i = 0
         diri.awal = 0
@@ -208,6 +212,7 @@ kelas _Pengurai {
     _penanda() {
         variabel c = diri.c
         variabel n = diri.n
+        variabel ascii = diri.ascii
         variabel hasil = daftar()
         variabel awal = 0
         variabel i = 0
@@ -215,7 +220,7 @@ kelas _Pengurai {
             variabel h = c[i]
             jika h == "\n" {
                 awal = i + 1
-            } jika_lain h < " " atau h > "~" {
+            } jika_lain h < " " atau h > "~" atau (tidak ascii dan panjang_byte(h) > 1) {
                 variabel alasan = _terlarang(h)
                 jika alasan != kosong {
                     diri.galat(alasan, i)
@@ -705,11 +710,12 @@ kelas _Pengurai {
         jika i != n {
             kembalikan t
         }
-        coba {
-            kembalikan ke_desimal(t)
-        } kecuali Galat {
+        # Bukan ke_desimal(): di glibc ia juga menolak nilai subnormal (5e-324).
+        variabel d = ke_angka(t)
+        jika d - d != 0 {         # tak hingga: 1e999
             diri.galat("desimal di luar jangkauan (beri kutip bila ini teks)", pos)
         }
+        kembalikan d
     }
 
     _bulat(t, a, pos) {
@@ -981,22 +987,29 @@ fungsi _galat_tulis(letak, alasan) {
     naikkan GalatYAML("tidak bisa ditulis sebagai YAML: " + (letak + ": " jika letak != "" selain "") + alasan)
 }
 
-# benar bila c (bukan ASCII biasa) aman ditulis mentah. U+0085, U+2028, dan
-# U+2029 adalah akhir baris bagi pembaca YAML 1.1.
-fungsi _bisa_mentah(c, letak) {
-    variabel alasan = _terlarang(c)
-    jika alasan == "bukan UTF-8 yang sah" {
-        _galat_tulis(letak, "teks bukan UTF-8 yang sah")
+fungsi _periksa_utf8(huruf, t, letak) {
+    jika panjang_byte(t) == panjang(huruf) {
+        kembalikan kosong
     }
-    kembalikan alasan == kosong dan c > chr(160) dan c != chr(8232) dan c != chr(8233)
+    untuk c dalam huruf {
+        jika panjang_byte(c) > 1 dan tidak _utf8_sah(c) {
+            _galat_tulis(letak, "teks bukan UTF-8 yang sah")
+        }
+    }
 }
 
-fungsi _dikutip(t, letak) {
+# benar bila c (bukan ASCII biasa) aman ditulis mentah. U+0085, U+2028, dan
+# U+2029 adalah akhir baris bagi pembaca YAML 1.1.
+fungsi _bisa_mentah(c) {
+    kembalikan _terlarang(c) == kosong dan c > chr(160) dan c != chr(8232) dan c != chr(8233)
+}
+
+fungsi _dikutip(huruf) {
     variabel keluar = ["\""]
-    untuk c dalam daftar(t) {
+    untuk c dalam huruf {
         jika punya(_ESCAPE_BALIK, c) {
             tambah(keluar, _ESCAPE_BALIK[c])
-        } jika_lain (c >= " " dan c <= "~") atau _bisa_mentah(c, letak) {
+        } jika_lain (c >= " " dan c <= "~") atau _bisa_mentah(c) {
             tambah(keluar, c)
         } selain {
             # Semua yang tidak bisa mentah berada di bawah U+10000.
@@ -1012,7 +1025,7 @@ fungsi _dikutip(t, letak) {
     kembalikan teks_gabung(keluar, "")
 }
 
-fungsi _bisa_polos(huruf, t, letak) {
+fungsi _bisa_polos(huruf, t) {
     variabel n = panjang(huruf)
     jika n == 0 atau huruf[-1] == " " atau huruf[-1] == ":" atau huruf_kecil(t) dalam _KATA_TIPE {
         kembalikan salah
@@ -1025,7 +1038,7 @@ fungsi _bisa_polos(huruf, t, letak) {
         jika punya(_ISI_POLOS, c) atau (c == ":" dan huruf[i + 1] != " ") {
             lanjut
         }
-        jika c <= "~" atau tidak _bisa_mentah(c, letak) {
+        jika c <= "~" atau tidak _bisa_mentah(c) {
             kembalikan salah
         }
     }
@@ -1034,7 +1047,7 @@ fungsi _bisa_polos(huruf, t, letak) {
 
 # benar bila t bisa ditulis sebagai `|`: diawali isi, paling banyak satu "\n"
 # di akhir, dan tanpa baris yang hanya berisi spasi.
-fungsi _bisa_blok(huruf, letak) {
+fungsi _bisa_blok(huruf) {
     variabel n = panjang(huruf)
     jika "\n" tidak dalam huruf atau punya(_HAMPA, huruf[0]) atau (huruf[-1] == "\n" dan huruf[-2] == "\n") {
         kembalikan salah
@@ -1051,7 +1064,7 @@ fungsi _bisa_blok(huruf, letak) {
             berisi = salah
         } jika_lain c != " " dan c != "\t" {
             berisi = benar
-            jika (c < " " atau c > "~") dan tidak _bisa_mentah(c, letak) {
+            jika (c < " " atau c > "~") dan tidak _bisa_mentah(c) {
                 kembalikan salah
             }
         }
@@ -1077,7 +1090,9 @@ fungsi _teks_angka(v) {
 fungsi _teks_kunci(k, letak) {
     variabel hasil = ""
     jika jenis(k) == "teks" {
-        hasil = k jika _bisa_polos(daftar(k), k, letak) selain _dikutip(k, letak)
+        variabel huruf = daftar(k)
+        _periksa_utf8(huruf, k, letak)
+        hasil = k jika _bisa_polos(huruf, k) selain _dikutip(huruf)
     } jika_lain jenis(k) == "logika" {
         hasil = "true" jika k selain "false"
     } jika_lain _adalah_bulat(k) {
@@ -1094,12 +1109,13 @@ fungsi _teks_kunci(k, letak) {
 # Menulis t sesudah `kepala`; baris `|` memakai indentasi `jorok`.
 fungsi _tulis_teks(t, kepala, jorok, letak, keluar) {
     variabel huruf = daftar(t)
-    jika _bisa_polos(huruf, t, letak) {
+    _periksa_utf8(huruf, t, letak)
+    jika _bisa_polos(huruf, t) {
         tambah(keluar, kepala + t)
         kembalikan kosong
     }
-    jika tidak _bisa_blok(huruf, letak) {
-        tambah(keluar, kepala + _dikutip(t, letak))
+    jika tidak _bisa_blok(huruf) {
+        tambah(keluar, kepala + _dikutip(huruf))
         kembalikan kosong
     }
     variabel berakhir_baris = huruf[-1] == "\n"
@@ -1123,11 +1139,12 @@ fungsi _tulis(v, kepala, jorok, dalam_ke, letak, keluar) {
     variabel j = jenis(v)
     variabel pisah = " " jika kepala != "" selain ""
     variabel deret = j == "daftar" atau j == "tupel"
+    # Wadah kosong ikut dihitung, sama seperti saat dibaca.
+    jika (deret atau j == "kamus") dan dalam_ke >= BATAS_KEDALAMAN {
+        naikkan GalatYAML("tidak bisa ditulis sebagai YAML: kedalaman melebihi batas " + ke_teks(BATAS_KEDALAMAN)
+                          + " (atau data memuat dirinya sendiri)")
+    }
     jika (deret atau j == "kamus") dan panjang(v) > 0 {
-        jika dalam_ke >= BATAS_KEDALAMAN {
-            naikkan GalatYAML("tidak bisa ditulis sebagai YAML: kedalaman melebihi batas " + ke_teks(BATAS_KEDALAMAN)
-                              + " (atau data memuat dirinya sendiri)")
-        }
         # Isi pertama menempel pada `- ` induknya, tetapi tidak pada `kunci:`.
         variabel depan = kepala + pisah
         jika kepala != "" dan kepala[-1] == ":" {

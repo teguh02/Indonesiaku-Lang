@@ -1,11 +1,11 @@
 <teks>:1:4: anchor dan alias tidak didukung (beri kutip bila ini teks)
-[baris 195, kolom 71] dalam galat()
+[baris 199, kolom 71] dalam galat()
     …an, diri.sumber, baris, akhir - awal + 1)
                                              ^
-[baris 589, kolom 40] dalam _tolak_awal()
-[baris 412, kolom 35] dalam _nilai_blok()
-[baris 465, kolom 63] dalam _pemetaan_blok()
-[baris 422, kolom 60] dalam _nilai_blok()
-[baris 247, kolom 60] dalam dokumen()
-[baris 956, kolom 104] dalam urai()
+[baris 594, kolom 40] dalam _tolak_awal()
+[baris 417, kolom 35] dalam _nilai_blok()
+[baris 470, kolom 63] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 252, kolom 60] dalam dokumen()
+[baris 962, kolom 104] dalam urai()
 [baris 3, kolom 56] dalam skrip

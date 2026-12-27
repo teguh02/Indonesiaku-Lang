@@ -308,6 +308,10 @@ agents alike:
   PyYAML using a YAML 1.2 core resolver; the known, intended differences are
   listed in `docs/RENCANA_FITUR/selesai/yaml.md` §7. Its lookup tables are
   built inside functions because one chunk holds only 256 constants.
+- **`daftar(teks)` glues a stray UTF-8 continuation byte to the character
+  before it**, so `" \x80"` is ONE element that starts with ASCII. A validity
+  check that only looks at elements above `"~"` misses it; test
+  `panjang_byte(c) > 1` as well (`_utf8_sah` in `pustaka/yaml.idk`).
 - **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
   split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
   two workers then take the same row, and only `tests/antrean_pekerja.sh`
