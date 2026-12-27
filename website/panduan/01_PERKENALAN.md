@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 # 1. Perkenalan - Bahasa Pemrograman Indonesiaku
 
 ## Apa itu Bahasa Pemrograman Indonesiaku?
@@ -237,12 +245,16 @@ cetak("Luas:", hitung_luas(10, 5))
 
 ---
 
-## Lisensi & Attribution
+## Hak Cipta & Lisensi
 
-Bahasa Pemrograman Indonesiaku dirilis di bawah **MIT License**, yang berarti:
+Hak cipta © 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku. Tercatat di
+DJKI, No. Pencatatan
+[001708421](https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874).
+
+Dirilis di bawah **Lisensi MIT**, yang berarti:
 - ✅ Gratis digunakan untuk keperluan komersial dan non-komersial
-- ✅ Boleh dimodifikasi dan didistribusikan
-- ✅ Harus menyertakan attribution
+- ✅ Boleh dimodifikasi, didistribusikan, dan menerima kontribusi
+- ⚠️ Pemberitahuan hak cipta wajib disertakan ([rincian](https://github.com/teguh02/Indonesiaku-Lang/blob/main/HAK_CIPTA.md))
 
 ---
 
