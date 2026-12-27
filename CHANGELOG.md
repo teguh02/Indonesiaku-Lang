@@ -73,6 +73,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **Pekerja antrean tidak lagi mati "database is locked" saat disk sibuk.**
+  `db_batas_tunggu()` kini mengecek ulang kunci tiap 5 ms, bukan 100 ms:
+  proses yang terus menulis hanya melepas kunci beberapa milidetik, sehingga
+  yang menunggu bisa selalu kalah sampai batasnya habis. Arti batas itu tidak
+  berubah, dan semua pemakai `db_*` ikut mendapat manfaatnya. `antrean.Pekerja`
+  menunggu sampai 60 detik; `masukkan()` tetap 5 detik.
 - **TLS 1.3 gagal di paket Windows (T-W14).** Sambungan ke server TLS 1.3
   berhenti dengan `SSL - Internal error`, padahal sertifikatnya sah. Paket
   Windows dibangun dengan GCC 15, dan mbedTLS 3.6.2 yang di-vendor bergantung

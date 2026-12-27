@@ -64,7 +64,7 @@ mengubah pesan galat yang sudah diuji.
 
 | Bagian | Perubahan |
 |---|---|
-| `src/db.c` | `nativeFnDbBatasTunggu` — validasi lalu `sqlite3_busy_timeout` |
+| `src/db.c` | `nativeFnDbBatasTunggu` — validasi lalu `sqlite3_busy_timeout` (sejak 1.9.0 penunggu sendiri, lihat `perbaikan_kelaparan_kunci_sqlite.md`) |
 | `src/native.h` | deklarasi |
 | `src/vm.c` | `defineNative("db_batas_tunggu", ...)` |
 

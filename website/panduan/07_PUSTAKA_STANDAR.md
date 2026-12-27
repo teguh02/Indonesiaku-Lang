@@ -4006,10 +4006,14 @@ Tugas `mati` karena sewanya habis belum tentu tidak jadi: pekerjanya bisa mati
 tepat sesudah pekerjaannya selesai. Periksa `galat` sebelum memanggil
 `ulangi()`.
 
+**Menunggu kunci.** `masukkan()` menunggu kunci SQLite paling lama 5 detik.
+`Pekerja(q)` menaikkannya menjadi 60 detik untuk `q` itu, jadi beri pekerja
+`Antrean` sendiri bila `q` juga dipakai untuk menjawab permintaan web.
+
 **Transaksi di dalam penangan** harus dibatalkan (`db_batal`) sebelum galatnya
 diteruskan. Bila berkasnya sama dengan antrean, transaksi yang ditinggalkan
 terbuka menguncinya: laporan gagal tidak bisa ditulis dan pekerja berhenti
-dengan "database is locked". Sebab aslinya tetap tercatat di log.
+setelah 60 detik dengan "database is locked". Sebab aslinya tetap tercatat di log.
 
 ```indonesiaku
 impor antrean
