@@ -189,7 +189,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `zipfile` / `tarfile` / `gzip` / `zlib` | `arsip` / `kompres` | `daftar_isi`, `ekstrak` (aman bawaan), `buat`; `gzip`/`buka_gzip`, `zlib`, `deflate`, `gzip_berkas`, `crc32`, `adler32` | ✅ V1 Fase 23 (miniz 3.1.2 di-vendor) | — |
 | `sqlite3` | `sqlite` | `db_buka`, `db_eksekusi`, `db_ambil_semua`, `db_ambil_satu`, `db_mulai/komit/batal`, `db_tutup` | | P1 — Fase 3 (embed amalgamation, public domain) |
 | `html` / `xml` | `html` / `xml` | `lolos`, pengurai sederhana | `json_escape` analog | P3 |
-| `tomllib` | `toml` | `muat` | | P3 |
+| `tomllib` | `toml` | `urai`, `baca`, `bentuk` | ✅ Fase 24 | — |
 
 ## 11. Teks & tampilan
 

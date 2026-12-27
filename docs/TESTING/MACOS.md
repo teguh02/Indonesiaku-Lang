@@ -2052,6 +2052,59 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+### TML — TOML (Fase 24)
+
+#### TML-01 — Modul `toml`: tipe nilai, larik tabel, bolak-balik, dokumen rusak
+
+Berkas `TML-01.idk`:
+
+```indonesiaku
+# Modul toml: tipe nilai, larik tabel, bolak-balik, dokumen rusak ditolak
+impor toml
+dari toml impor GalatTOML
+d = toml.urai(chr(65279) + "judul = 'Kafe ☕'\r\nbuka = 07:30:00\r\nlibur = 2026-08-17\r\n[[menu]]\r\nharga = 12_500\r\nopsi = { gula = true, ukuran = [1.5, 0xFF] }\r\n[[menu]]\r\nnama = \"\\u00e9\"\r\n")
+cetak(d)
+cetak(toml.bentuk(d))
+cetak(toml.urai(toml.bentuk(d)) == d)
+untuk s dalam ["sandi = rahasia", "[a]\n[a]", "a = 01", "a = 2026-02-30", "a = " + "[" * 5000] {
+    coba {
+        toml.urai(s, "app.toml")
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk TML-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+{"judul": "Kafe ☕", "buka": WaktuLokal("07:30:00"), "libur": TanggalLokal("2026-08-17"), "menu": [{"harga": 12500, "opsi": {"gula": benar, "ukuran": [1.5, 255]}}, {"nama": "é"}]}
+judul = "Kafe ☕"
+buka = 07:30:00
+libur = 2026-08-17
+
+[[menu]]
+harga = 12500
+
+[menu.opsi]
+gula = true
+ukuran = [1.5, 255]
+
+[[menu]]
+nama = "é"
+
+benar
+app.toml:1:9: nilai tidak dikenal (teks harus berkutip)
+app.toml:2:1: tabel [a] didefinisikan dua kali
+app.toml:1:5: angka tidak sah
+app.toml:1:5: tanggal atau jam tidak sah
+app.toml:1:105: kedalaman melebihi batas 100
+```
+
+BOM dan CRLF di masukan tidak mengubah hasil, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
