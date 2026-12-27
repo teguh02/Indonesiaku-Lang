@@ -3474,6 +3474,123 @@ menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 > jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan
 > (Fase 17 langkah 4–6) dan belum ada.
 
+### 2.37 `pustaka/penjadwal.idk` — tugas terjadwal
+
+Menjalankan fungsi sekali pada waktu tertentu, setiap sekian detik, atau
+menurut ekspresi cron. (Fase 21, V1.)
+
+```indonesiaku-takjalan
+impor penjadwal
+
+p = penjadwal.Penjadwal()
+p.tambah("laporan", penjadwal.Cron("0 6 * * 1-5", "+07:00"), buat_laporan,
+         ulang = 3, jeda_ulang = 30, jeda_maks = 600)
+p.tambah("bersih", penjadwal.Setiap(900), hapus_sesi, misfire = "lewati")
+p.tambah("migrasi", penjadwal.Sekali("2027-01-01T00:00:00+07:00"), migrasi)
+p.jalankan()          # memblokir: jalankan sebagai proses tersendiri
+```
+
+**Batas yang perlu diketahui lebih dulu.** VM Indonesiaku satu utas, jadi:
+
+- Tugas berjalan **berurutan**. Tugas yang lama menunda semua tugas lain, dan
+  tugas yang macet tidak bisa dihentikan penjadwal; beri batas waktu pada
+  soket atau proses di dalam tugas itu.
+- `p.jalankan()` dan `app.jalankan()` sama-sama memblokir. Keduanya perlu
+  proses masing-masing.
+- **Jalankan satu proses penjadwal saja.** Tidak ada kunci antarproses; dua
+  proses berarti setiap tugas berjalan dua kali.
+- Tidak ada yang disimpan ke disk. Jadwal yang lewat selagi proses mati tidak
+  dikejar, dan proses yang mati di tengah tugas tidak tahu sampai di mana.
+  Buat tugas yang aman bila terulang.
+
+#### Jadwal
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Cron(ekspresi, offset)` | Lima field pada offset UTC tetap. `offset` wajib: `"+07:00"`, atau `penjadwal.WIB`/`WITA`/`WIT`/`UTC` |
+| `Setiap(detik, mulai=kosong)` | Kisi tetap `mulai + n × detik`. Tanpa `mulai` kisinya berpangkal epoch UTC: `Setiap(3600)` jatuh di jam bulat UTC, juga setelah proses dimulai ulang |
+| `Sekali(kapan)` | Satu kali. `kapan` berupa `TanggalWaktu` ber-offset atau teks ISO 8601 ber-offset |
+| `.berikutnya(setelah)` | Pada semua jadwal: waktu berikutnya **setelah** `setelah`, dalam offset yang sama dengan `setelah`, atau `kosong`. Tidak membaca jam |
+
+```indonesiaku
+impor penjadwal
+dari penjadwal impor Cron, GalatPenjadwal
+
+w = "2026-12-31T23:59:30+07:00"
+cetak(Cron("*/15 * * * *", "+07:00").berikutnya(w))    # 2027-01-01T00:00:00+07:00
+cetak(Cron("0 0 31 * *", "+07:00").berikutnya(w))      # 2027-01-31T00:00:00+07:00
+cetak(Cron("0 0 29 2 *", "+07:00").berikutnya(w))      # 2028-02-29T00:00:00+07:00
+
+coba {
+    Cron("0 24 * * *", "+07:00")
+} kecuali GalatPenjadwal sebagai e {
+    cetak(e.pesan)      # cron "0 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+}
+```
+
+Ekspresi cron: `menit jam tanggal bulan hari`, masing-masing berisi `*`, angka,
+rentang `a-b`, langkah `*/n` atau `a-b/n`, atau daftar berkoma dari semuanya.
+Hari `0` dan `7` adalah Minggu. Seperti Vixie cron, bila **tanggal dan hari
+sama-sama dibatasi, cukup salah satu yang cocok**: `0 0 13 * 5` berarti setiap
+tanggal 13 *dan* setiap Jumat. Field yang diawali `*` tidak dihitung membatasi.
+`*/7` pada menit berarti menit 0, 7, …, 56 lalu 0 lagi, bukan tepat tiap 7
+menit; pakai `Setiap(420)` untuk itu.
+
+Ditolak saat pendaftaran: nama hari/bulan (`SEN`, `JAN`), `@daily`, field
+detik, `5/15` (tulis `5-59/15`), langkah yang terlalu besar (`*/60`), dan
+tanggal yang tidak pernah ada (`0 0 30 2 *`).
+
+#### `Penjadwal`
+
+| Nama | Deskripsi |
+|------|-----------|
+| `Penjadwal(jam=waktu, tidur=henti)` | `jam()` memberi detik epoch, `tidur(detik)` menunggu; ganti keduanya untuk pengujian |
+| `.tambah(nama, jadwal, kerja, misfire="sekali", toleransi=60, ulang=0, jeda_ulang=30, jeda_maks=3600)` | Daftarkan fungsi tanpa argumen. Nama harus unik. Boleh dipanggil dari dalam tugas |
+| `.jalankan()` | Gelung; kembali bila `berhenti()` dipanggil atau semua jadwal habis |
+| `.berhenti()` | Panggil dari dalam tugas: tugas itu diselesaikan, tidak ada tugas lain yang dimulai |
+| `.jalankan_jatuh_tempo()` | Untuk cron sistem, sekali per menit → daftar nama tugas yang gagal atau tidak sempat selesai karena `berhenti()` ([bab 8](08_DEPLOYMENT.md), §8.11) |
+| `.daftar_tugas()` | Daftar kamus `nama`, `jadwal`, `berikut` (UTC), `sukses`, `gagal`, `dilewati`, `galat_terakhir` |
+| `GalatPenjadwal` | Kesalahan pemakaian, dinaikkan saat pendaftaran |
+
+**Terlambat (misfire).** Sebuah jadwal terlambat bila tugasnya baru bisa mulai
+lebih dari `toleransi` detik sesudahnya, misalnya karena tugas lain lama atau
+komputer tidur. `"sekali"` menjalankannya satu kali, berapa pun jadwal yang
+terlewat. `"lewati"` membuangnya dan hanya menjalankan jadwal terakhir yang
+masih dalam toleransi, bila ada. Tidak ada mode "kejar semua".
+
+**Gagal.** Galat dari satu tugas dicatat dan tidak menghentikan tugas lain.
+Dengan `ulang = n`, tugas dicoba lagi setelah `jeda_ulang` detik, lalu dua
+kalinya, dan seterusnya sampai `jeda_maks`. Tugas lain tetap jalan selama
+menunggu; jadwal tugas itu sendiri yang lewat selama rangkaian percobaan
+digabung ke rangkaian itu.
+
+**Log** ditulis lewat pencatat `penjadwal` dari modul `log` (§2.16): gagal
+sebagai `GALAT`, percobaan ulang dan jadwal yang dilewati sebagai
+`PERINGATAN`, sukses sebagai `INFO`.
+
+#### Menguji tanpa menunggu
+
+```indonesiaku
+impor penjadwal
+
+kini = 0
+fungsi jam_palsu() { kembalikan kini }
+fungsi tidur_palsu(detik) {
+    global kini
+    kini += detik
+}
+
+p = penjadwal.Penjadwal(jam = jam_palsu, tidur = tidur_palsu)
+p.tambah("tiap jam", penjadwal.Setiap(3600), fungsi() { cetak("jam", kini // 3600) })
+p.tambah("tutup", penjadwal.Sekali("1970-01-01T03:00:00Z"), p.berhenti)
+p.jalankan()          # jam 0, jam 1, jam 2, jam 3 -- selesai seketika
+```
+
+> **Belum tersedia:** zona waktu IANA dan DST (offset tetap sudah tepat untuk
+> WIB/WITA/WIT), kunci antarproses, penyimpanan keadaan, batas waktu per
+> tugas, dan berhenti anggun lewat SIGTERM. `keluar()` di dalam tugas
+> mengakhiri seluruh proses.
+
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 
 Dua aplikasi contoh lengkap menunjukkan penggunaan pustaka standar untuk

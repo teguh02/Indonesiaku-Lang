@@ -1,0 +1,622 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# pustaka/penjadwal.idk - Penjadwal tugas (modul `penjadwal`, Fase 21).
+# Pemakaian:
+#     impor penjadwal
+#     p = penjadwal.Penjadwal()
+#     p.tambah("laporan", penjadwal.Cron("0 6 * * 1-5", "+07:00"), buat_laporan)
+#     p.tambah("bersih", penjadwal.Setiap(900), hapus_sesi, ulang = 3)
+#     p.jalankan()                       # proses tersendiri; memblokir
+#
+# Dari cron sistem, sekali per menit, tanpa proses yang terus hidup:
+#     gagal = p.jalankan_jatuh_tempo()
+#
+# Model:
+#   - Satu utas: tugas berjalan berurutan. Tugas yang lama menunda yang lain,
+#     dan tugas yang macet tidak dapat dihentikan penjadwal.
+#   - Tidak ada yang disimpan ke disk. Jadwal yang lewat selagi proses mati
+#     tidak dikejar. Jalankan SATU proses penjadwal; tidak ada kunci
+#     antarproses. Tugas sebaiknya idempoten.
+#   - Offset UTC tetap (WIB/WITA/WIT). Zona IANA dan DST belum didukung.
+#   - Semua waktu internal adalah detik epoch bulat.
+# Alasan tiap keputusan: docs/RENCANA_FITUR/selesai/penjadwal.md.
+
+impor tanggal_waktu
+impor log
+impor teks
+
+kelas GalatPenjadwal < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+UTC = tanggal_waktu.UTC
+WIB = tanggal_waktu.WIB
+WITA = tanggal_waktu.WITA
+WIT = tanggal_waktu.WIT
+
+# henti() di POSIX meluap di atas ±4294 detik. Potongan pendek juga membuat
+# lompatan jam sistem (NTP, laptop bangun dari tidur) cepat terlihat.
+_TIDUR_MAKS = 60
+# Seratus tahun: menolak salah satuan tanpa membatasi pemakaian nyata, dan
+# menjaga aritmetika detik jauh dari luapan int64.
+_DETIK_MAKS = 3155760000
+# 9999-01-01T00:00:00Z. Jadwal berakhir di sini supaya hasilnya selalu bisa
+# dinyatakan sebagai TanggalWaktu (tahun 1-9999) pada offset mana pun.
+_AKHIR = 253370764800
+
+fungsi _bulat(nama, v, lo, hi) {
+    # v - v != 0 menyaring nan/takhingga sebelum ke_bulat() sempat melempar.
+    jika jenis(v) != "angka" atau v - v != 0 atau tidak (ke_bulat(v) adalah v) {
+        naikkan GalatPenjadwal(f"{nama} harus bilangan bulat, bukan {repr(v)}")
+    }
+    jika v < lo atau v > hi {
+        naikkan GalatPenjadwal(f"{nama} {v} di luar rentang {lo}-{hi}")
+    }
+}
+
+# _titik(nama, w) -> TanggalWaktu ber-offset, dari objeknya atau teks ISO 8601.
+fungsi _titik(nama, w) {
+    variabel hasil = w
+    jika jenis(w) == "teks" {
+        coba {
+            hasil = tanggal_waktu.dari_iso(w)
+        } kecuali e {
+            naikkan GalatPenjadwal(nama + ": " + _pesan_galat(e))
+        }
+    }
+    jika tidak adalah_instansi(hasil, tanggal_waktu.TanggalWaktu) {
+        naikkan GalatPenjadwal(f"{nama} harus TanggalWaktu atau teks ISO 8601, bukan {jenis(w)}")
+    }
+    jika tidak hasil.punya_offset() {
+        naikkan GalatPenjadwal(f"{nama} harus ber-offset, mis. \"2027-01-01T00:00:00+07:00\"")
+    }
+    kembalikan hasil
+}
+
+# _pesan_galat(e) -> teks galat apa pun: bawaan, kelas buatan sendiri, teks.
+# Galat bisa membawa _teks_() yang ikut bergalat; itu tidak boleh lolos.
+fungsi _pesan_galat(e) {
+    coba {
+        jika jenis(e) == "objek" dan punya_atribut(e, "pesan") {
+            kembalikan ke_teks(e.pesan)
+        }
+        kembalikan ke_teks(e)
+    } kecuali lain {
+        kembalikan "(galat tanpa pesan yang dapat dibaca)"
+    }
+}
+
+# ------------------------------------------------------------------ jadwal
+
+# Dasar semua jadwal. Turunan mengisi _lanjut(detik) -> detik epoch
+# berikutnya SETELAH `detik`, atau kosong bila tidak ada lagi. Murni: tidak
+# membaca jam.
+kelas Jadwal {
+    # berikutnya(setelah) -> TanggalWaktu berikutnya, dengan offset yang sama
+    # dengan `setelah`, atau kosong.
+    berikutnya(setelah) {
+        variabel w = _titik("setelah", setelah)
+        variabel d = diri._lanjut(w.unix())
+        kembalikan kosong jika d == kosong selain tanggal_waktu.dari_unix(d, w.offset)
+    }
+}
+
+# Sekali(kapan): satu kali pada `kapan`.
+kelas Sekali < Jadwal {
+    init(kapan) {
+        variabel w = _titik("kapan", kapan)
+        diri._detik = w.unix()
+        jika diri._detik >= _AKHIR {
+            naikkan GalatPenjadwal("kapan harus sebelum tahun 9999")
+        }
+        diri._nama = "sekali " + w.iso()
+    }
+
+    _lanjut(detik) {
+        kembalikan diri._detik jika detik < diri._detik selain kosong
+    }
+
+    _teks_() {
+        kembalikan diri._nama
+    }
+}
+
+# Setiap(detik, mulai=): kisi tetap mulai + n * detik. Tanpa `mulai` kisinya
+# berpangkal epoch UTC, jadi Setiap(3600) jatuh di jam bulat dan tidak
+# berubah saat proses dimulai ulang.
+kelas Setiap < Jadwal {
+    init(detik, mulai = kosong) {
+        _bulat("selang", detik, 1, _DETIK_MAKS)
+        diri._selang = detik
+        diri._mulai = kosong jika mulai == kosong selain _titik("mulai", mulai).unix()
+    }
+
+    _lanjut(detik) {
+        jika diri._mulai != kosong dan detik < diri._mulai {
+            kembalikan diri._mulai
+        }
+        variabel pangkal = 0 jika diri._mulai == kosong selain diri._mulai
+        variabel d = pangkal + ((detik - pangkal) // diri._selang + 1) * diri._selang
+        kembalikan d jika d < _AKHIR selain kosong
+    }
+
+    _teks_() {
+        kembalikan f"setiap {diri._selang} detik"
+    }
+}
+
+# [nama, terkecil, terbesar] untuk kelima field cron.
+_FIELD = [["menit", 0, 59], ["jam", 0, 23], ["tanggal", 1, 31], ["bulan", 1, 12], ["hari", 0, 7]]
+
+fungsi _galat_cron(ekspresi, alasan) {
+    naikkan GalatPenjadwal(f"cron {repr(ekspresi)} tidak sah: {alasan}")
+}
+
+fungsi _angka_cron(ekspresi, nama, t) {
+    # Empat digit cukup untuk melaporkan nilai di luar rentang; lebih panjang
+    # dari itu ditolak di sini supaya ke_bulat() tidak meluap.
+    variabel sah = panjang(t) >= 1 dan panjang(t) <= 4
+    untuk c dalam t {
+        jika c < "0" atau c > "9" {
+            sah = salah
+        }
+    }
+    jika tidak sah {
+        _galat_cron(ekspresi, f"field {nama}: {repr(t)} bukan angka")
+    }
+    kembalikan ke_bulat(t)
+}
+
+# _bagian_cron -> [awal, akhir, langkah] dari satu anggota daftar koma.
+fungsi _bagian_cron(ekspresi, info, t) {
+    variabel nama = info[0]
+    variabel lo = info[1]
+    variabel hi = info[2]
+    jika t == "" {
+        _galat_cron(ekspresi, f"field {nama}: ada anggota daftar yang kosong")
+    }
+    variabel langkah = 1
+    variabel potongan = teks.teks_pisah(t, "/")
+    jika panjang(potongan) > 2 {
+        _galat_cron(ekspresi, f"field {nama}: lebih dari satu '/' pada {repr(t)}")
+    }
+    variabel badan = potongan[0]
+    variabel ujung = teks.teks_pisah(badan, "-")
+    jika panjang(potongan) == 2 {
+        langkah = _angka_cron(ekspresi, nama, potongan[1])
+        jika langkah < 1 atau langkah > hi {
+            _galat_cron(ekspresi, f"field {nama}: langkah {langkah} di luar rentang 1-{hi}")
+        }
+        jika badan != "*" dan panjang(ujung) == 1 {
+            _galat_cron(ekspresi, f"field {nama}: langkah hanya untuk '*' atau rentang; tulis \"{badan}-{hi}/{langkah}\"")
+        }
+    }
+    jika badan == "*" {
+        kembalikan [lo, hi, langkah]
+    }
+    jika panjang(ujung) > 2 atau (panjang(ujung) == 2 dan "" dalam ujung) {
+        _galat_cron(ekspresi, f"field {nama}: rentang {repr(badan)} harus berbentuk a-b")
+    }
+    variabel a = _angka_cron(ekspresi, nama, ujung[0])
+    variabel b = _angka_cron(ekspresi, nama, ujung[panjang(ujung) - 1])
+    untuk v dalam [a, b] {
+        jika v < lo atau v > hi {
+            _galat_cron(ekspresi, f"field {nama}: {v} di luar rentang {lo}-{hi}")
+        }
+    }
+    jika a > b {
+        _galat_cron(ekspresi, f"field {nama}: rentang {a}-{b} terbalik")
+    }
+    kembalikan [a, b, langkah]
+}
+
+# _urai_field -> daftar terurut nilai yang cocok, tanpa duplikat.
+fungsi _urai_field(ekspresi, info, t) {
+    variabel nilai = himpunan()
+    untuk bagian dalam teks.teks_pisah(t, ",") {
+        variabel r = _bagian_cron(ekspresi, info, bagian)
+        untuk v dalam rentang(r[0], r[1] + 1, r[2]) {
+            # Hari 7 adalah Minggu, sama dengan 0.
+            tambah(nilai, 0 jika info[0] == "hari" dan v == 7 selain v)
+        }
+    }
+    kembalikan terurut(nilai)
+}
+
+# Cron(ekspresi, offset): lima field "menit jam tanggal bulan hari" pada
+# offset UTC tetap. Aturan Vixie cron: bila tanggal DAN hari sama-sama
+# dibatasi, cukup salah satu yang cocok; field yang diawali '*' tidak
+# dihitung membatasi.
+kelas Cron < Jadwal {
+    init(ekspresi, offset) {
+        jika jenis(ekspresi) != "teks" {
+            naikkan GalatPenjadwal(f"ekspresi cron harus teks, bukan {jenis(ekspresi)}")
+        }
+        coba {
+            diri.offset = tanggal_waktu.urai_offset(offset)
+        } kecuali e {
+            naikkan GalatPenjadwal(_pesan_galat(e))
+        }
+        jika diri.offset == kosong {
+            naikkan GalatPenjadwal("cron memerlukan offset, mis. \"+07:00\" atau penjadwal.WIB")
+        }
+        variabel f = []
+        untuk t dalam teks.teks_pisah(ganti(ekspresi, "\t", " "), " ") {
+            jika t != "" {
+                tambah(f, t)
+            }
+        }
+        jika panjang(f) != 5 {
+            _galat_cron(ekspresi, f"harus 5 field (menit jam tanggal bulan hari), bukan {panjang(f)}")
+        }
+        diri.ekspresi = teks_gabung(f, " ")
+        diri._menit = _urai_field(ekspresi, _FIELD[0], f[0])
+        diri._jam = _urai_field(ekspresi, _FIELD[1], f[1])
+        diri._tanggal = _urai_field(ekspresi, _FIELD[2], f[2])
+        diri._bulan = _urai_field(ekspresi, _FIELD[3], f[3])
+        diri._hari = _urai_field(ekspresi, _FIELD[4], f[4])
+        diri._salah_satu = f[2][0] != "*" dan f[4][0] != "*"
+        jika tidak diri._mungkin() {
+            _galat_cron(ekspresi, "tanggal itu tidak pernah ada pada bulan yang dipilih")
+        }
+    }
+
+    # Tanpa ini "0 0 30 2 *" diterima dan diam-diam tidak pernah berjalan.
+    # Cukup memeriksa bulan/tanggal: dalam siklus 400 tahun setiap tanggal,
+    # termasuk 29 Februari, jatuh pada ketujuh hari.
+    _mungkin() {
+        jika diri._salah_satu {
+            kembalikan benar
+        }
+        untuk b dalam diri._bulan {
+            jika diri._tanggal[0] <= tanggal_waktu.hari_dalam_bulan(2000, b) {
+                kembalikan benar
+            }
+        }
+        kembalikan salah
+    }
+
+    _hari_cocok(tanggal, hari) {
+        variabel t = tanggal dalam diri._tanggal
+        variabel h = hari dalam diri._hari
+        kembalikan (t atau h) jika diri._salah_satu selain (t dan h)
+    }
+
+    # _jam_menit(awal) -> menit-dalam-hari pertama yang cocok >= awal, atau
+    # kosong.
+    _jam_menit(awal) {
+        untuk j dalam diri._jam {
+            jika j * 60 + 59 >= awal {
+                untuk m dalam diri._menit {
+                    jika j * 60 + m >= awal {
+                        kembalikan j * 60 + m
+                    }
+                }
+            }
+        }
+        kembalikan kosong
+    }
+
+    _lanjut(detik) {
+        jika detik >= _AKHIR {
+            kembalikan kosong
+        }
+        # Menit bulat pertama setelah `detik`, sebagai jam dinding ber-offset.
+        variabel w = tanggal_waktu.dari_unix((detik // 60 + 1) * 60, diri.offset)
+        variabel y = w.tahun
+        variabel b = w.bulan
+        variabel t = w.hari
+        variabel h = w.hari_minggu() % 7        # 0 = Minggu
+        variabel awal = w.jam * 60 + w.menit
+        selagi y < tanggal_waktu.TAHUN_MAKS {
+            variabel akhir = tanggal_waktu.hari_dalam_bulan(y, b)
+            variabel maju = 1
+            jika tidak (b dalam diri._bulan) {
+                maju = akhir - t + 1            # lompat ke awal bulan depan
+            } jika_lain diri._hari_cocok(t, h) {
+                variabel jm = diri._jam_menit(awal)
+                jika jm != kosong {
+                    kembalikan tanggal_waktu.buat(y, b, t, jm // 60, jm % 60, 0, 0, diri.offset).unix()
+                }
+            }
+            awal = 0
+            t += maju
+            h = (h + maju) % 7
+            jika t > akhir {
+                t = 1
+                b += 1
+                jika b > 12 {
+                    b = 1
+                    y += 1
+                }
+            }
+        }
+        kembalikan kosong
+    }
+
+    _teks_() {
+        kembalikan f"cron {diri.ekspresi} ({tanggal_waktu.teks_offset(diri.offset)})"
+    }
+}
+
+# --------------------------------------------------------------- penjadwal
+
+# Satu tugas terdaftar beserta keadaannya. Internal; yang dilihat pengguna
+# adalah kamus dari daftar_tugas().
+kelas _Tugas {
+    init(nama, jadwal, kerja, misfire, toleransi, ulang, jeda_ulang, jeda_maks) {
+        diri.nama = nama
+        diri.jadwal = jadwal
+        diri.kerja = kerja
+        diri.misfire = misfire
+        diri.toleransi = toleransi
+        diri.ulang = ulang
+        diri.jeda_ulang = jeda_ulang
+        diri.jeda_maks = jeda_maks
+        diri.berikut = kosong      # detik epoch: jadwal, atau percobaan ulang
+        diri.ke = 0                # percobaan ulang yang sedang ditunggu
+        diri.sukses = 0
+        diri.gagal = 0
+        diri.dilewati = 0
+        diri.galat_terakhir = kosong
+    }
+
+    # jeda(n) -> jeda sebelum percobaan ulang ke-n, dibatasi jeda_maks.
+    # Digandakan bertahap supaya `ulang` yang besar tidak meluapkan 2 ** n.
+    jeda(n) {
+        variabel d = diri.jeda_ulang
+        selagi n > 1 dan d < diri.jeda_maks {
+            d = d * 2
+            n -= 1
+        }
+        kembalikan min(d, diri.jeda_maks)
+    }
+}
+
+# Penjadwal(jam=, tidur=): `jam()` memberi detik epoch, `tidur(detik)`
+# menunggu. Keduanya bisa diganti supaya jadwal diuji tanpa menunggu.
+kelas Penjadwal {
+    init(jam = waktu, tidur = henti) {
+        jika tidak bisa_dipanggil(jam) atau tidak bisa_dipanggil(tidur) {
+            naikkan GalatPenjadwal("jam dan tidur harus fungsi")
+        }
+        diri._jam = jam
+        diri._tidur = tidur
+        diri._tugas = []
+        diri._berhenti = salah
+        diri._berjalan = salah
+        diri._satu_putaran = salah    # benar di jalankan_jatuh_tempo()
+        diri._catatan = log.ambil_pencatat("penjadwal")
+    }
+
+    _kini() {
+        kembalikan ke_bulat(lantai(diri._jam()))
+    }
+
+    # Pencatatan yang gagal (disk penuh, stderr tertutup) tidak boleh
+    # menghentikan tugas, dan tidak ada tempat lain untuk melaporkannya.
+    _catat(level, pesan, tugas) {
+        coba {
+            diri._catatan.catat(level, f"tugas {repr(tugas.nama)} {pesan}", {"tugas": tugas.nama})
+        } kecuali e {
+            lewati
+        }
+    }
+
+    # tambah(nama, jadwal, kerja, ...) mendaftarkan `kerja` (fungsi tanpa
+    # argumen). Boleh dipanggil dari dalam tugas yang sedang berjalan.
+    #   misfire    : "sekali" (jalankan satu kali) atau "lewati" bila mulai
+    #                lebih dari `toleransi` detik setelah jadwalnya
+    #   ulang      : jumlah percobaan ulang setelah galat
+    #   jeda_ulang : jeda pertama; berlipat dua sampai `jeda_maks`
+    tambah(nama, jadwal, kerja, misfire = "sekali", toleransi = 60, ulang = 0, jeda_ulang = 30, jeda_maks = 3600) {
+        jika jenis(nama) != "teks" atau nama == "" {
+            naikkan GalatPenjadwal("nama tugas harus teks yang tidak kosong")
+        }
+        untuk t dalam diri._tugas {
+            jika t.nama == nama {
+                naikkan GalatPenjadwal(f"tugas {repr(nama)} sudah terdaftar")
+            }
+        }
+        jika tidak adalah_instansi(jadwal, Jadwal) {
+            naikkan GalatPenjadwal("jadwal harus Sekali(...), Setiap(...), atau Cron(...)")
+        }
+        jika tidak bisa_dipanggil(kerja) {
+            naikkan GalatPenjadwal(f"kerja tugas {repr(nama)} harus fungsi, bukan {jenis(kerja)}")
+        }
+        jika tidak (misfire dalam ["sekali", "lewati"]) {
+            naikkan GalatPenjadwal(f"misfire harus \"sekali\" atau \"lewati\", bukan {repr(misfire)}")
+        }
+        _bulat("toleransi", toleransi, 0, _DETIK_MAKS)
+        _bulat("ulang", ulang, 0, 1000000)
+        _bulat("jeda_ulang", jeda_ulang, 1, _DETIK_MAKS)
+        _bulat("jeda_maks", jeda_maks, jeda_ulang, _DETIK_MAKS)
+        variabel baru = _Tugas(nama, jadwal, kerja, misfire, toleransi, ulang, jeda_ulang, jeda_maks)
+        # Jadwal tepat pada detik pendaftaran masih ikut. Selama
+        # jalankan_jatuh_tempo() tugas baru menunggu gelung berikutnya.
+        jika tidak diri._satu_putaran {
+            baru.berikut = jadwal._lanjut(diri._kini() - 1)
+        }
+        tambah(diri._tugas, baru)
+    }
+
+    # daftar_tugas() -> daftar kamus {nama, jadwal, berikut, sukses, gagal,
+    # dilewati, galat_terakhir}. `berikut` TanggalWaktu UTC atau kosong.
+    daftar_tugas() {
+        variabel hasil = []
+        untuk t dalam diri._tugas {
+            tambah(hasil, {
+                "nama": t.nama,
+                "jadwal": ke_teks(t.jadwal),
+                "berikut": kosong jika t.berikut == kosong selain tanggal_waktu.dari_unix(t.berikut, 0),
+                "sukses": t.sukses,
+                "gagal": t.gagal,
+                "dilewati": t.dilewati,
+                "galat_terakhir": t.galat_terakhir
+            })
+        }
+        kembalikan hasil
+    }
+
+    # berhenti(): dipanggil dari dalam tugas. Tugas itu diselesaikan, tidak
+    # ada tugas lain yang dimulai, lalu jalankan() kembali.
+    berhenti() {
+        diri._berhenti = benar
+    }
+
+    # _terdekat() -> tugas dengan jatuh tempo paling awal; seri dimenangkan
+    # yang lebih dulu didaftarkan. Memilih yang paling awal (bukan urutan
+    # daftar) menjamin tugas yang sering tidak menyisihkan yang lain.
+    _terdekat() {
+        variabel pilih = kosong
+        untuk t dalam diri._tugas {
+            jika t.berikut != kosong dan (pilih adalah kosong atau t.berikut < pilih.berikut) {
+                pilih = t
+            }
+        }
+        kembalikan pilih
+    }
+
+    _setelah(t, kini) {
+        t.ke = 0
+        t.berikut = kosong jika diri._satu_putaran selain t.jadwal._lanjut(kini)
+    }
+
+    # _lewat(t, kini) -> benar bila jadwal t dibuang oleh misfire "lewati"
+    # dan tidak ada jadwal lain yang masih dalam toleransi.
+    _lewat(t, kini) {
+        # Proses cron berikutnya tidak akan mengambil jadwal ini lagi, jadi
+        # membuangnya di sini berarti kehilangan, bukan penundaan.
+        jika diri._satu_putaran {
+            kembalikan salah
+        }
+        jika t.misfire != "lewati" atau t.ke > 0 atau kini - t.berikut <= t.toleransi {
+            kembalikan salah
+        }
+        t.dilewati = t.dilewati + 1
+        diri._catat(log.PERINGATAN, f"terlambat {kini - t.berikut} detik, dilewati", t)
+        variabel d = t.jadwal._lanjut(kini - t.toleransi - 1)
+        t.berikut = d
+        kembalikan d == kosong atau d > kini
+    }
+
+    # _kerjakan(t, kini): satu percobaan. Galat apa pun berhenti di sini.
+    _kerjakan(t, kini) {
+        variabel pesan = kosong
+        variabel kerja = t.kerja
+        coba {
+            # Fungsi ber-`hasilkan` hanya membuat generator; isinya belum
+            # jalan, jadi jangan dihitung sukses.
+            jika jenis(kerja()) == "generator" {
+                pesan = "kerja memakai 'hasilkan' sehingga isinya tidak dijalankan"
+            }
+        } kecuali e {
+            pesan = _pesan_galat(e)
+        }
+        jika pesan == kosong {
+            t.sukses = t.sukses + 1
+            t.galat_terakhir = kosong
+            diri._catat(log.INFO, "selesai", t)
+            diri._setelah(t, kini)
+            kembalikan kosong
+        }
+        t.galat_terakhir = pesan
+        jika t.ke < t.ulang {
+            t.ke = t.ke + 1
+            variabel jeda = t.jeda(t.ke)
+            # Dihitung dari saat gagal, bukan saat mulai: tugas yang gagal
+            # karena batas waktu 5 menit tetap mendapat jeda penuh.
+            t.berikut = diri._kini() + jeda
+            diri._catat(log.PERINGATAN, f"gagal: {pesan}; percobaan ulang {t.ke}/{t.ulang} dalam {jeda} detik", t)
+            kembalikan kosong
+        }
+        t.gagal = t.gagal + 1
+        diri._catat(log.GALAT, f"gagal: {pesan}", t)
+        diri._setelah(t, kini)
+    }
+
+    # _gelung(): kembali saat berhenti() dipanggil atau tidak ada jadwal lagi.
+    _gelung() {
+        selagi tidak diri._berhenti {
+            variabel t = diri._terdekat()
+            jika t adalah kosong {
+                kembalikan kosong
+            }
+            variabel kini = diri._kini()
+            jika t.berikut > kini {
+                diri._tidur(min(t.berikut - kini, _TIDUR_MAKS))
+            } jika_lain tidak diri._lewat(t, kini) {
+                diri._kerjakan(t, kini)
+            }
+        }
+    }
+
+    _mulai(satu_putaran) {
+        jika diri._berjalan {
+            naikkan GalatPenjadwal("penjadwal sudah berjalan")
+        }
+        diri._berjalan = benar
+        diri._berhenti = salah
+        diri._satu_putaran = satu_putaran
+        coba {
+            diri._gelung()
+        } akhirnya {
+            diri._berjalan = salah
+            diri._satu_putaran = salah
+        }
+    }
+
+    # jalankan(): gelung penjadwal. Memblokir sampai berhenti() dipanggil
+    # dari sebuah tugas atau semua jadwal habis.
+    jalankan() {
+        untuk t dalam diri._tugas {
+            jika t.berikut == kosong dan t.sukses + t.gagal + t.dilewati == 0 {
+                diri._catat(log.PERINGATAN, f"tidak akan berjalan: {ke_teks(t.jadwal)} sudah lewat", t)
+            }
+        }
+        diri._mulai(salah)
+    }
+
+    # jalankan_jatuh_tempo() -> daftar nama tugas yang gagal, atau yang tidak
+    # sempat selesai karena berhenti() dipanggil. Untuk dipanggil
+    # cron sistem sekali per menit. Menjalankan setiap tugas yang punya
+    # jadwal pada 60 detik yang berakhir di awal menit ini, sekali, beserta
+    # percobaan ulangnya, lalu kembali. Jendela itu tidak bergantung pada
+    # detik ke berapa cron memulai proses, jadi tiap jadwal tercakup tepat
+    # satu menit.
+    jalankan_jatuh_tempo() {
+        jika diri._berjalan {
+            naikkan GalatPenjadwal("penjadwal sudah berjalan")
+        }
+        variabel batas = diri._kini() // 60 * 60
+        variabel gagal_awal = {}
+        untuk t dalam diri._tugas {
+            variabel d = t.jadwal._lanjut(batas - 60)
+            t.ke = 0
+            t.berikut = d jika d != kosong dan d <= batas selain kosong
+            gagal_awal[t.nama] = t.gagal
+        }
+        variabel gagal = []
+        coba {
+            diri._mulai(benar)
+        } akhirnya {
+            variabel kini = diri._kini()
+            untuk t dalam diri._tugas {
+                # `berikut` masih terisi: berhenti() dipanggil sebelum tugas
+                # ini mulai, atau selagi percobaan ulangnya ditunggu.
+                jika t.gagal > ambil(gagal_awal, t.nama, 0) atau t.berikut != kosong {
+                    tambah(gagal, t.nama)
+                }
+                # Pulihkan keadaan biasa, supaya jalankan() sesudahnya jalan.
+                diri._setelah(t, kini)
+            }
+        }
+        kembalikan gagal
+    }
+}

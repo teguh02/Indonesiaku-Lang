@@ -59,10 +59,10 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 - ✅ Perbandingan: `==`, `!=`, `<`, `>`, `<=`, `>=` (juga membandingkan string)
 - ✅ Logika: `dan`, `atau`, `tidak`; keanggotaan: **`dalam`**
 
-**Pustaka Standar** (40 modul, lengkap di [07_PUSTAKA_STANDAR.md](07_PUSTAKA_STANDAR.md))
+**Pustaka Standar** (41 modul, lengkap di [07_PUSTAKA_STANDAR.md](07_PUSTAKA_STANDAR.md))
 - ✅ Dasar: `teks`, `daftar`, `kamus`, `matematika`, `statistik`, `iterasi`, `fungsional`
 - ✅ Data: `json`, `csv`, `xml` (aman), `base64`, `bita`, `pola` (regex), `koleksi`, `unicode`, `validasi`, `tanggal_waktu`
-- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP)
+- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP), `penjadwal` (tugas terjadwal, cron)
 - ✅ Web: `http` (klien), `jaringan` (unduhan), `web` (server HTTP, routing, kuki, sesi, CSRF, CORS, auth, health/metrics), `templat` (mesin templat HTML), `uji_http`
 - ✅ Keamanan: `kripto` (AEAD, HKDF, CSPRNG, hash sandi)
 - ✅ Database: `db` (SQLite), `pg` (PostgreSQL), `my` (MySQL), `migrasi`

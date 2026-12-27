@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# Perhitungan jadwal modul `penjadwal`: murni, tanpa membaca jam.
+impor penjadwal
+dari penjadwal impor Cron, Setiap, Sekali, GalatPenjadwal
+
+# n jadwal berturut-turut setelah `w`.
+fungsi deret(jadwal, w, n) {
+    variabel hasil = []
+    untuk i dalam rentang(n) {
+        w = jadwal.berikutnya(w)
+        jika w == kosong {
+            tambah(hasil, "habis")
+            hentikan
+        }
+        tambah(hasil, w.iso())
+    }
+    kembalikan teks_gabung(hasil, " ")
+}
+
+fungsi cron(ekspresi, w, n = 3) {
+    cetak(ekspresi, "|", deret(Cron(ekspresi, penjadwal.WIB), w, n))
+}
+
+fungsi kalender() {
+    cetak("== akhir bulan, kabisat, pergantian tahun")
+    cron("0 0 31 * *", "2026-01-31T00:00:00+07:00", 4)
+    cron("30 23 28-31 * *", "2026-02-27T23:30:00+07:00", 3)
+    cron("0 12 29 2 *", "2024-02-29T12:00:00+07:00", 2)
+    cron("0 0 29 2 *", "2096-02-29T00:00:00+07:00", 1)     # 2100 bukan kabisat
+    cron("59 23 31 12 *", "2026-12-31T23:58:59+07:00", 2)
+    cron("* * * * *", "2026-12-31T23:59:00+07:00", 2)
+    cron("0 0 1 1 *", "2026-12-31T23:59:59+07:00", 1)
+}
+
+fungsi langkah() {
+    cetak("== langkah, daftar, rentang")
+    cron("*/20 * * * *", "2026-05-01T10:40:00+07:00")
+    cron("*/20,*/15 * * * *", "2026-05-01T10:00:00+07:00", 6)   # tumpang tindih
+    cron("5-59/25 8-10/2 * * *", "2026-05-01T08:00:00+07:00", 5)
+    cron("0 9,17 * * 1-5", "2026-05-01T09:00:00+07:00", 3)      # Jumat -> Senin
+    cron("  0\t0  *  * 7 ", "2026-05-01T00:00:00+07:00", 2)     # 7 = Minggu
+    cron("0 0 * * 5-7", "2026-05-01T00:00:00+07:00", 4)
+}
+
+fungsi tanggal_atau_hari() {
+    cetak("== tanggal dan hari")
+    cron("0 0 13 * 5", "2026-11-01T00:00:00+07:00", 4)     # keduanya dibatasi: salah satu
+    cron("0 0 */2 * 5", "2026-11-01T00:00:00+07:00", 3)    # diawali '*': keduanya
+    cron("0 0 29 2 *", "2026-11-01T00:00:00+07:00", 1)
+}
+
+fungsi offset() {
+    cetak("== offset")
+    variabel w = "2026-08-17T00:00:00Z"
+    untuk o dalam ["+07:00", penjadwal.WITA, penjadwal.WIT, penjadwal.UTC, "-03:30"] {
+        variabel j = Cron("0 6 * * *", o)
+        cetak(j, "->", j.berikutnya(w))
+    }
+}
+
+fungsi selang() {
+    cetak("== Setiap dan Sekali")
+    cetak(deret(Setiap(3600), "2026-12-31T22:10:05+07:00", 3))
+    cetak(deret(Setiap(90), "2026-01-01T00:00:00Z", 3))
+    variabel j = Setiap(86400, mulai = "2026-03-01T02:30:00+07:00")
+    cetak(deret(j, "2020-01-01T00:00:00+07:00", 2))
+    cetak(deret(j, "2026-03-01T02:30:00+07:00", 1), j)
+    variabel s = Sekali("2027-01-01T00:00:00+07:00")
+    cetak(deret(s, "2026-12-31T23:59:59+07:00", 2), s)
+    cetak(deret(Cron("* * * * *", 0), "9998-12-31T23:58:00Z", 2))
+}
+
+fungsi galat() {
+    cetak("== ditolak")
+    untuk e dalam ["* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8",
+                   "5-1 * * * *", "*/0 * * * *", "*/60 * * * *", "5/15 * * * *", "1,,2 * * * *",
+                   "1-2-3 * * * *", "*/2/3 * * * *", "-1 * * * *", "* * * * SEN", "@daily",
+                   "99999999999999999999 * * * *", "0 0 30 2 *", "0 0 31 4,6,9,11 *", ""] {
+        coba {
+            Cron(e, "+07:00")
+            cetak("LOLOS", e)
+        } kecuali GalatPenjadwal sebagai g {
+            cetak(g.pesan)
+        }
+    }
+    untuk f dalam [fungsi() { Cron("* * * * *", kosong) }, fungsi() { Cron("* * * * *", "WIB") },
+                   fungsi() { Cron(5, 0) }, fungsi() { Setiap(0) }, fungsi() { Setiap(1.5) },
+                   fungsi() { Sekali("2027-01-01T00:00:00") }, fungsi() { Sekali("besok") },
+                   fungsi() { Sekali(17) }, fungsi() { Sekali("9999-12-31T23:00:00-12:00") }] {
+        coba {
+            f()
+            cetak("LOLOS")
+        } kecuali GalatPenjadwal sebagai g {
+            cetak(g.pesan)
+        }
+    }
+}
+
+kalender()
+langkah()
+tanggal_atau_hari()
+offset()
+selang()
+galat()

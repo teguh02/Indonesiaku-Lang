@@ -1,0 +1,181 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+#
+# Gelung modul `penjadwal` dengan jam palsu: berhari-hari jadwal, tanpa menunggu.
+impor penjadwal
+impor log
+dari tanggal_waktu impor dari_iso, dari_unix
+dari penjadwal impor Cron, Setiap, Sekali, GalatPenjadwal
+
+log.ambil_pencatat("penjadwal").atur_ambang(100)     # stderr golden harus kosong
+
+# Jam yang hanya maju bila ada yang "tidur" atau bekerja.
+kelas JamPalsu {
+    init(mulai) {
+        diri.detik = dari_iso(mulai).unix()
+        diri.tidur_terlama = 0
+    }
+
+    kini() {
+        kembalikan diri.detik
+    }
+
+    maju(n) {
+        diri.detik = diri.detik + n
+    }
+
+    tidur(n) {
+        diri.tidur_terlama = max(diri.tidur_terlama, n)
+        diri.maju(n)
+    }
+
+    teks() {
+        kembalikan dari_unix(diri.detik, "+07:00").format("%d/%m %H:%M:%S")
+    }
+}
+
+fungsi siapkan(mulai) {
+    variabel j = JamPalsu(mulai)
+    kembalikan [j, penjadwal.Penjadwal(jam = j.kini, tidur = j.tidur)]
+}
+
+fungsi ringkas(p) {
+    untuk t dalam p.daftar_tugas() {
+        cetak("  ", t["nama"], "sukses", t["sukses"], "gagal", t["gagal"], "dilewati", t["dilewati"],
+              "berikut", t["berikut"], "galat", t["galat_terakhir"])
+    }
+}
+
+fungsi urutan() {
+    cetak("== urutan, tahun baru, berhenti dari tugas")
+    j, p = siapkan("2026-12-31T23:58:30+07:00")
+    p.tambah("menit", Cron("* * * * *", "+07:00"), fungsi() { cetak(j.teks(), "menit") })
+    p.tambah("tahun", Cron("0 0 1 1 *", "+07:00"), fungsi() { cetak(j.teks(), "tahun baru") })
+    p.tambah("tutup", Sekali("2027-01-01T00:01:00+07:00"), fungsi() {
+        cetak(j.teks(), "tutup")
+        p.berhenti()
+        cetak("tugas ini tetap selesai")
+    })
+    p.tambah("sesudah", Sekali("2027-01-01T00:01:00+07:00"), fungsi() { cetak("TIDAK BOLEH") })
+    p.jalankan()
+    ringkas(p)
+}
+
+fungsi habis() {
+    cetak("== selesai sendiri; tugas menambah tugas; tidur dipotong")
+    j, p = siapkan("2026-03-01T00:00:00+07:00")
+    p.tambah("lampau", Sekali("2026-02-28T00:00:00+07:00"), fungsi() { cetak("TIDAK BOLEH") })
+    p.tambah("kini", Sekali("2026-03-01T00:00:00+07:00"), fungsi() {
+        cetak(j.teks(), "kini")
+        p.tambah("susulan", Sekali("2026-03-02T00:00:00+07:00"), fungsi() { cetak(j.teks(), "susulan") })
+    })
+    p.jalankan()
+    cetak("tidur terlama", j.tidur_terlama)
+    ringkas(p)
+}
+
+# Tugas pertama menahan utas 10 menit 30 detik.
+fungsi misfire() {
+    cetak("== misfire")
+    untuk toleransi dalam [60, 5] {
+        cetak("toleransi", toleransi)
+        j, p = siapkan("2026-05-01T07:59:59+07:00")
+        p.tambah("lama", Sekali("2026-05-01T08:00:00+07:00"), fungsi() { j.maju(630) })
+        p.tambah("sekali", Cron("* * * * *", "+07:00"), fungsi() { cetak(j.teks(), "sekali") }, toleransi = toleransi)
+        p.tambah("lewati", Cron("* * * * *", "+07:00"), fungsi() { cetak(j.teks(), "lewati") },
+                 misfire = "lewati", toleransi = toleransi)
+        p.tambah("hangus", Sekali("2026-05-01T08:01:00+07:00"), fungsi() { cetak("TIDAK BOLEH") },
+                 misfire = "lewati", toleransi = toleransi)
+        p.tambah("henti", Sekali("2026-05-01T08:11:30+07:00"), p.berhenti)
+        p.jalankan()
+        ringkas(p)
+    }
+}
+
+kelas GalatAneh < Galat {
+    init() {}
+    _teks_() {
+        naikkan "teks pun gagal"
+    }
+}
+
+fungsi ulang() {
+    cetak("== percobaan ulang; tugas lain tetap jalan")
+    j, p = siapkan("2026-05-01T08:00:00+07:00")
+    variabel n = 0
+    p.tambah("rapuh", Setiap(3600), fungsi() {
+        nonlokal n
+        n += 1
+        cetak(j.teks(), "rapuh percobaan", n)
+        jika n < 5 {
+            naikkan "layanan mati"
+        }
+    }, ulang = 4, jeda_ulang = 10, jeda_maks = 30)
+    p.tambah("nol", Setiap(3600), fungsi() { kembalikan 1 / 0 }, ulang = 1)
+    p.tambah("aneh", Setiap(3600), fungsi() { naikkan GalatAneh() })
+    p.tambah("generator", Setiap(3600), fungsi() { hasilkan 1 })
+    p.tambah("sehat", Setiap(30), fungsi() { cetak(j.teks(), "sehat") })
+    p.tambah("henti", Sekali("2026-05-01T08:01:40+07:00"), p.berhenti)
+    p.jalankan()
+    ringkas(p)
+}
+
+fungsi cron_sistem() {
+    cetak("== jalankan_jatuh_tempo, satu proses per menit")
+    untuk mulai dalam ["2026-05-01T05:59:58+07:00", "2026-05-01T06:00:07+07:00", "2026-05-01T06:01:59+07:00"] {
+        j, p = siapkan(mulai)
+        variabel gagal = 0
+        p.tambah("laporan", Cron("0 6 * * *", "+07:00"), fungsi() { cetak(j.teks(), "laporan") }, misfire = "lewati", toleransi = 0)
+        p.tambah("rapuh", Cron("0 6 * * *", "+07:00"), fungsi() {
+            cetak(j.teks(), "rapuh")
+            naikkan "gagal terus"
+        }, ulang = 2, jeda_ulang = 5)
+        p.tambah("sering", Setiap(20), fungsi() { cetak(j.teks(), "sering") })
+        cetak("gagal:", p.jalankan_jatuh_tempo())
+    }
+    ringkas(p)       # jadwal gelung biasa dipulihkan
+    # Tugas yang tidak sempat jalan karena berhenti() ikut dilaporkan.
+    j, p = siapkan("2026-05-01T06:00:07+07:00")
+    p.tambah("henti", Cron("* * * * *", "+07:00"), p.berhenti)
+    p.tambah("terlewat", Cron("* * * * *", "+07:00"), fungsi() { cetak("TIDAK BOLEH") })
+    cetak("gagal:", p.jalankan_jatuh_tempo())
+}
+
+fungsi pendaftaran() {
+    cetak("== pendaftaran ditolak")
+    j, p = siapkan("2026-05-01T08:00:00+07:00")
+    variabel f = fungsi() { lewati }
+    p.tambah("a", Setiap(60), f)
+    untuk coba_ini dalam [
+        fungsi() { p.tambah("a", Setiap(60), f) },
+        fungsi() { p.tambah("", Setiap(60), f) },
+        fungsi() { p.tambah("b", "* * * * *", f) },
+        fungsi() { p.tambah("b", Setiap(60), 5) },
+        fungsi() { p.tambah("b", Setiap(60), f, misfire = "semua") },
+        fungsi() { p.tambah("b", Setiap(60), f, ulang = -1) },
+        fungsi() { p.tambah("b", Setiap(60), f, jeda_ulang = 10, jeda_maks = 5) },
+        fungsi() { penjadwal.Penjadwal(jam = 5) }
+    ] {
+        coba {
+            coba_ini()
+            cetak("LOLOS")
+        } kecuali GalatPenjadwal sebagai g {
+            cetak(g.pesan)
+        }
+    }
+    # Gelung di dalam gelung menjadi galat tugas itu, bukan macet.
+    p.tambah("sarang", Sekali("2026-05-01T08:00:00+07:00"), p.jalankan)
+    p.tambah("henti", Sekali("2026-05-01T08:00:01+07:00"), p.berhenti)
+    p.jalankan()
+    ringkas(p)
+}
+
+urutan()
+habis()
+misfire()
+ulang()
+cron_sistem()
+pendaftaran()

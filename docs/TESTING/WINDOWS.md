@@ -2058,6 +2058,97 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+### JDW — Penjadwal (Fase 21)
+
+#### JDW-01 — Modul `penjadwal`: cron pada akhir bulan, kabisat, tahun baru, ekspresi tidak sah
+
+Berkas `JDW-01.idk`:
+
+```indonesiaku
+# Modul penjadwal: jadwal cron berikutnya pada akhir bulan, kabisat, tahun baru
+impor penjadwal
+dari penjadwal impor Cron, Setiap, GalatPenjadwal
+w = "2026-12-31T23:59:30+07:00"
+untuk e dalam ["* * * * *", "0 0 31 * *", "0 0 29 2 *", "*/20 9 * * 1-5", "0 0 13 * 5"] {
+    cetak(e, "->", Cron(e, "+07:00").berikutnya(w))
+}
+cetak(Setiap(3600).berikutnya(w))
+untuk e dalam ["0 24 * * *", "5/15 * * * *", "0 0 30 2 *"] {
+    coba {
+        Cron(e, "+07:00")
+    } kecuali GalatPenjadwal sebagai g {
+        cetak(g.pesan)
+    }
+}
+```
+
+Jalankan `indk JDW-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+* * * * * -> 2027-01-01T00:00:00+07:00
+0 0 31 * * -> 2027-01-31T00:00:00+07:00
+0 0 29 2 * -> 2028-02-29T00:00:00+07:00
+*/20 9 * * 1-5 -> 2027-01-01T09:00:00+07:00
+0 0 13 * 5 -> 2027-01-01T00:00:00+07:00
+2027-01-01T00:00:00+07:00
+cron "0 24 * * *" tidak sah: field jam: 24 di luar rentang 0-23
+cron "5/15 * * * *" tidak sah: field menit: langkah hanya untuk '*' atau rentang; tulis "5-59/15"
+cron "0 0 30 2 *" tidak sah: tanggal itu tidak pernah ada pada bulan yang dipilih
+```
+
+29 Februari berikutnya setelah 2026 ada di 2028. `0 0 13 * 5` cocok pada tanggal 13 atau hari Jumat; 1 Januari 2027 adalah Jumat. Hasil tidak bergantung pada jam atau zona waktu sistem.
+
+#### JDW-02 — Modul `penjadwal`: gelung dengan jam palsu, percobaan ulang, berhenti
+
+Berkas `JDW-02.idk`:
+
+```indonesiaku
+# Modul penjadwal: gelung dengan jam palsu, percobaan ulang, berhenti dari tugas
+impor penjadwal
+impor log
+log.ambil_pencatat("penjadwal").atur_ambang(100)
+kini = 0
+fungsi jam_palsu() {
+    kembalikan kini
+}
+fungsi tidur_palsu(n) {
+    global kini
+    kini += n
+}
+p = penjadwal.Penjadwal(jam = jam_palsu, tidur = tidur_palsu)
+fungsi rapuh() {
+    cetak(kini, "rapuh")
+    naikkan "layanan mati"
+}
+p.tambah("rapuh", penjadwal.Setiap(3600), rapuh, ulang = 2, jeda_ulang = 10)
+p.tambah("sehat", penjadwal.Setiap(20), fungsi() { cetak(kini, "sehat") })
+p.tambah("henti", penjadwal.Sekali("1970-01-01T00:00:40Z"), p.berhenti)
+p.jalankan()
+untuk t dalam p.daftar_tugas() {
+    cetak(t["nama"], t["sukses"], t["gagal"], t["galat_terakhir"])
+}
+```
+
+Jalankan `indk JDW-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+0 rapuh
+0 sehat
+10 rapuh
+20 sehat
+30 rapuh
+40 sehat
+rapuh 0 1 layanan mati
+sehat 3 0 kosong
+henti 1 0 kosong
+```
+
+Selesai seketika: jam hanya maju lewat `tidur_palsu`. Galat `rapuh` (mulai, +10 detik, +20 detik) tidak menahan `sehat`.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
