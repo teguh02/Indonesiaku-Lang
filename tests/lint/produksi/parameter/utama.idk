@@ -1,0 +1,40 @@
+fungsi hitung(a, mubazir, _sengaja) { kembalikan a }
+fungsi berbaris(
+    a,
+    b_mati,
+    c=1
+) {
+    kembalikan a + c
+}
+fungsi di_closure(p) {
+    fungsi isi() { kembalikan p }
+    kembalikan isi
+}
+fungsi di_bawaan(p, q=p) { kembalikan q }
+fungsi di_teks(p) { kembalikan f"{p}" }
+fungsi callback(req) { kembalikan 1 }
+fungsi kosongan(x) { }
+fungsi dilewati(x) { lewati }
+fungsi belum(x) { naikkan Galat }
+fungsi varian(x) { kembalikan 1 }
+fungsi varian(x) { kembalikan 2 }
+fungsi hias(f) { kembalikan f }
+fungsi tanggal(format) { kembalikan "tetap" }
+cetak(tanggal("x"))
+@hias
+fungsi dihias(x) { kembalikan 1 }
+fungsi luar() {
+    fungsi lokal_param(z_mati) { kembalikan 1 }
+    fungsi lokal_mati() { kembalikan 1 }
+    fungsi lokal_nilai(req) { kembalikan 1 }
+    kelas LokalMati { }
+    fungsi _lokal_sengaja() { kembalikan 1 }
+    kembalikan [lokal_param(1), lokal_nilai]
+}
+kelas K {
+    metode(tak_dipakai) { kembalikan 1 }
+}
+cetak(hitung(1, 2, 3), berbaris(1, 2), di_closure(1)(), di_bawaan(1), di_teks(1))
+cetak(daftar(peta(callback, [1])), kosongan(1), dilewati(1), varian(1), dihias(1), K().metode(1))
+cetak(panjang(luar()))
+jika 1 > 2 { belum(1) }

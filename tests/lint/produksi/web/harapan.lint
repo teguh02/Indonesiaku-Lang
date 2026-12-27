@@ -1,0 +1,3 @@
+rute_siswa.idk:8  peringatan: fungsi 'hapus_siswa' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:8  peringatan: fungsi 'lama' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+2 temuan

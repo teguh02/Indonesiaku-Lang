@@ -1,0 +1,7 @@
+bersama.idk:2  peringatan: fungsi 'bersama_mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+fasad.idk:2  peringatan: impor 'Gudang' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+inti.idk:3  peringatan: kelas 'Rak' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+layanan/harga.idk:3  peringatan: fungsi 'lama' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+layanan/pajak.idk:2  peringatan: fungsi 'tarif_lama' hanya dipakai kode yang juga tidak terpakai; hapus, atau tandai '# periksa: abai'
+layanan/pajak.idk:3  peringatan: fungsi '_rahasia' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+6 temuan
