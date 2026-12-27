@@ -73,6 +73,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
+  kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
+  balasan.
 - **TLS 1.3 gagal di paket Windows (T-W14).** Sambungan ke server TLS 1.3
   berhenti dengan `SSL - Internal error`, padahal sertifikatnya sah. Paket
   Windows dibangun dengan GCC 15, dan mbedTLS 3.6.2 yang di-vendor bergantung
