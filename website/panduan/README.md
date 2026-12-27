@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 # Dokumentasi Bahasa Pemrograman Indonesiaku
 
 Selamat datang di dokumentasi lengkap **Bahasa Pemrograman Indonesiaku** - Bahasa pemrograman yang menggunakan sintaks dan keyword dalam bahasa Indonesia.
@@ -169,7 +177,9 @@ cetak("Hasil penjumlahan:", jumlah)
 ---
 
 ## 📄 Lisensi
-Bahasa Pemrograman Indonesiaku dirilis di bawah **MIT License**. Silakan lihat file [LICENSE](../LICENSE) untuk detail lengkap.
+Hak cipta © 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku, tercatat di DJKI
+(No. 001708421). Dirilis di bawah **Lisensi MIT**: boleh dipakai, diubah, dan
+dikontribusikan. Lihat [HAK_CIPTA.md](https://github.com/teguh02/Indonesiaku-Lang/blob/main/HAK_CIPTA.md).
 
 ---
 
