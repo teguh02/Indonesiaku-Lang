@@ -1367,6 +1367,11 @@ untuk angka dalam hitung_mundur(3) {
 - Tidak ada daftar besar di memori; nilai dihitung satu per satu.
 - Sumber tak terbatas aman selama dipotong dengan `hentikan`.
 - `iter()` dan `lanjutkan()` juga bekerja pada generator.
+- `coba ... kecuali` boleh membungkus `hasilkan`. `kecuali`-nya hanya menangkap
+  galat dari badan generator, bukan galat dari kode yang memakainya. `hasilkan`
+  di dalam `coba` yang punya `akhirnya` belum didukung.
+- Closure yang dibuat di dalam generator berbagi variabel dengan badannya,
+  juga setelah `hasilkan`.
 
 > Contoh: [`examples/oop/generator.idk`](../examples/oop/generator.idk)
 

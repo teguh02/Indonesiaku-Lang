@@ -1051,7 +1051,7 @@ kalkulator-indonesiaku/
 
 ### Fase 20 — Asynchronous I/O dan concurrency yang terukur
 
-**Status:** ⬜ belum — rancangan langkah 1–3 berstatus *usulan* di [`async_concurrency.md`](RENCANA_FITUR/async_concurrency.md), menunggu keputusan pemilik proyek. **Target RC rekomendasi:** `v1.15.0-rc.1`. **Target stabil rekomendasi:** `v1.15.0`. **Ketergantungan:** VM/GC (fase awal), networking Fase 11, keamanan runtime Fase 18.
+**Status:** ⬜ belum — rancangan langkah 1–3 **disetujui pemilik proyek** (27 Desember 2026): tugas kooperatif, modul `asinkron` tanpa kata kunci baru, `app.jalankan()` tetap satu per satu kecuali diminta serentak. Lihat [`async_concurrency.md`](RENCANA_FITUR/async_concurrency.md). Langkah 0 rancangan (perbaikan generator) selesai; primitif asinkron belum ada. **Target RC rekomendasi:** `v1.15.0-rc.1`. **Target stabil rekomendasi:** `v1.15.0`. **Ketergantungan:** VM/GC (fase awal), networking Fase 11, keamanan runtime Fase 18.
 
 **Tujuan:** mendukung tugas I/O yang berjalan bersamaan tanpa memblokir seluruh layanan, terutama REST API, koneksi jaringan dan operasi file. Jangan menganggap kemampuan async yang baru otomatis aman untuk beban produksi atau setara multithreading.
 
@@ -1229,7 +1229,7 @@ kalkulator-indonesiaku/
 | 17 | cp/file, FTP/FTPS, SSH/SFTP dan download HTTP(S) | 🟨 sebagian — V1 selesai: `berkas` (salin/pindah/hapus pohon, aman dari symlink) dan `jaringan.unduh` (streaming, checksum); **belum ada**: resume Range, FTP/FTPS, SSH/SFTP |
 | 18 | Enkripsi/kriptografi dan keamanan interpreter/VM | 🟨 sebagian — modul `kripto` V1 selesai (AES-256-GCM, ChaCha20-Poly1305, HKDF, CSPRNG, hash kata sandi PBKDF2); Argon2id belum tersedia (mbedTLS belum mendukung); keamanan runtime/VM (sandbox lanjutan) belum diaudit terpisah |
 | 19 | Kelengkapan pustaka, XML, validasi, dokumentasi ala kategori W3Schools | 🟨 sebagian — modul `validasi`, `tanggal_waktu`, `xml` V1 selesai; dokumentasi gaya W3Schools (per-kategori interaktif) belum dikerjakan |
-| 20 | Async I/O, concurrency dan cancellation | ⬜ belum — rancangan diusulkan (`docs/RENCANA_FITUR/async_concurrency.md`); belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
+| 20 | Async I/O, concurrency dan cancellation | ⬜ belum — rancangan disetujui (`docs/RENCANA_FITUR/async_concurrency.md`); belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
 | 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — SMTP V1 (`pustaka/surel.idk`), penjadwal V1 (`pustaka/penjadwal.idk`), antrean tugas V1 (`pustaka/antrean.idk`); status bagian lain ada di Fase 21 |
 | 22 | Logging, profiling, observability, kompatibilitas dan keamanan rilis | 🟨 sebagian — Observability V1 selesai (`app.pantau()`: /health, /ready, /metrics Prometheus; `log.idk` format JSON + request_id); profiling (`indk profil`) sudah ada dari fase sebelumnya; kompatibilitas rilis lintas-OS belum diaudit penuh |
 | 23 | Byte/buffer, streaming, ZIP/TAR/gzip dan keamanan arsip | 🟨 sebagian — V1 gzip/zlib + TAR/TAR.GZ/ZIP dengan ekstraksi aman; tipe `bita`/stream belum |

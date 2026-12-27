@@ -73,6 +73,18 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
   `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+- **`coba` tidak menangkap galat VM di dalam generator, `peta`/`saring`, metode
+  ajaib, dan badan modul.** Pembagian dengan nol, indeks di luar jangkauan, dan
+  galat VM lain melewati `kecuali` di tempat itu; hanya `naikkan` yang
+  tertangkap. Kini semuanya tertangkap seperti di kode biasa.
+- **`coba` di dalam generator tidak ikut tertunda.** Selama generator berhenti
+  di `hasilkan`, `kecuali`-nya bisa menangkap galat milik pemanggil. Sesudah
+  dilanjutkan, `kecuali`-nya sendiri tidak lagi bekerja.
+- **Closure di dalam generator terputus dari variabelnya setelah `hasilkan`.**
+  Badan generator dan closure kini tetap berbagi satu variabel, seperti Python.
+- **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
+  pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
+  pengimpor bisa menangkapnya.
 
 ### Keamanan
 
