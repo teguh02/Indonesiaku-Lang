@@ -25,6 +25,17 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   header dan alamat ditolak; galat bertipe tidak pernah memuat sandi. Belum
   ada: OAuth2, gambar sebaris, DKIM, antrean. Panduan:
   `07_PUSTAKA_STANDAR.md` §2.35.
+- **Klien Redis V1: modul `redis` (Fase 21).** Indonesiaku murni di atas
+  soket, tanpa hiredis: `redis.sambung()` (AUTH, SELECT, TLS terverifikasi,
+  batas waktu baca/tulis), teks/TTL/penghitung/hash/daftar, `perintah()` untuk
+  perintah apa pun, `pipa()`, dan cache-aside `Tembolok` dengan ruang nama,
+  TTL wajib dan mode `toleran`. Argumen hanya dikirim sebagai larik berawalan
+  panjang sehingga nilai tidak bisa menyuntikkan perintah; balasan aman untuk
+  data biner dan dibatasi ukuran serta sarangnya; koneksi yang putus atau
+  melewati batas waktu tidak dipakai lagi; sandi tidak muncul di pesan galat.
+  **Belum ada:** batas waktu membuka koneksi TCP, *pool*, session store.
+  Diuji golden `pustaka_redis`, tiga pasangan `tests/galat`, dan
+  `tests/redis_driver.sh` (server palsu, TLS, Redis 7 di Docker).
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
@@ -69,10 +80,6 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
-- **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
-  (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
-  web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
-  `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
 - **`coba` tidak menangkap galat VM di dalam generator, `peta`/`saring`, metode
   ajaib, dan badan modul.** Pembagian dengan nol, indeks di luar jangkauan, dan
   galat VM lain melewati `kecuali` di tempat itu; hanya `naikkan` yang
@@ -88,6 +95,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
   pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
   pengimpor bisa menangkapnya.
+- **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
+  (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
+  web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
+  `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
 
 ### Keamanan
 
