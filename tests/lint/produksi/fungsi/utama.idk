@@ -1,0 +1,54 @@
+# Positif
+fungsi mati() { kembalikan 1 }
+fungsi rekursif(n) { kembalikan rekursif(n - 1) }
+fungsi pangkal() { kembalikan ujung() }
+fungsi ujung() { kembalikan 2 }
+fungsi bayangan(x) { kembalikan x }
+fungsi total() { kembalikan 0 }
+
+# Negatif
+fungsi langsung() { kembalikan rantai() }
+fungsi rantai() { kembalikan 3 }
+fungsi dikirim(x) { kembalikan x * 2 }
+fungsi di_kamus() { kembalikan 4 }
+fungsi di_fstring() { kembalikan 5 }
+fungsi di_fstring_bersarang() { kembalikan {"a": 6} }
+fungsi bawaan() { kembalikan 7 }
+fungsi pakai_bawaan(x=bawaan()) { kembalikan x }
+fungsi bernama(isi=0) { kembalikan isi }
+fungsi nilai_bernama() { kembalikan 8 }
+fungsi di_pembangkit(x) { kembalikan x }
+fungsi di_metode() { kembalikan 9 }
+fungsi pabrik() {
+    simpan = 10
+    fungsi dalam_pabrik() { kembalikan simpan + di_closure() }
+    kembalikan dalam_pabrik
+}
+fungsi di_closure() { kembalikan 11 }
+fungsi lewat_global() { kembalikan 12 }
+fungsi pembaca() {
+    global lewat_global
+    kembalikan lewat_global()
+}
+fungsi dekorator(f) { kembalikan f }
+@dekorator
+fungsi dihias() { kembalikan 13 }
+fungsi uji_sesuatu() { pastikan benar }
+
+kelas Kotak {
+    init() { diri.isi = di_metode() }
+    mati() { kembalikan 1 }
+}
+
+# Parameter dan lokal bernama sama tidak membuat fungsi di atas hidup.
+fungsi membayangi(bayangan) {
+    total = 1
+    total = total + bayangan
+    kembalikan total
+}
+
+aksi = {"a": di_kamus}
+cetak(langsung(), daftar(peta(dikirim, [1])), aksi["a"]())
+cetak(f"{di_fstring()} {di_fstring_bersarang()["a"]}")
+cetak(pakai_bawaan(), bernama(isi=nilai_bernama()), [di_pembangkit(x) untuk x dalam [1]])
+cetak(Kotak().isi, pabrik()(), pembaca(), membayangi(2))

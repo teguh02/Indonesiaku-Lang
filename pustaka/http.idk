@@ -36,11 +36,11 @@ fungsi http_urai_request(teks) {
     hasil["badan"] = ""
 
     # Pisahkan header dari badan pada baris kosong pertama (\r\n\r\n).
-    variabel pemisah = teks_cari(teks, "\r\n\r\n")
-    variabel bagian_header = teks
-    jika pemisah != 0 - 1 {
-        bagian_header = potong(teks, 0, pemisah)
-        hasil["badan"] = potong(teks, pemisah + 4, panjang(teks) - pemisah - 4)
+    # Per byte, bukan per karakter: badan bisa biner.
+    variabel dua = _teks_pisah(teks, "\r\n\r\n", 1)
+    variabel bagian_header = dua[0]
+    jika panjang(dua) == 2 {
+        hasil["badan"] = dua[1]
     }
 
     variabel baris = teks_pisah(bagian_header, "\r\n")

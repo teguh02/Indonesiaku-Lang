@@ -1,0 +1,36 @@
+variabel MATI = 1
+hanya_ditulis = 0
+_sengaja = 2
+variabel DIPAKAI = 3
+penghitung = 0
+bersama = 4
+kiri, kanan = 1, 2
+variabel ditulis_fungsi = 0
+fungsi naik() {
+    global penghitung, ditulis_fungsi
+    penghitung = penghitung + 1
+    ditulis_fungsi = 5
+}
+fungsi membayangi() {
+    MATI = 9
+    kembalikan MATI
+}
+fungsi mati() {
+    variabel lokal_di_kode_mati = 1
+    kembalikan hanya_di_mati
+}
+fungsi komprehensi(isi) { kembalikan [{"n": e} untuk e dalam isi] }
+cetak(komprehensi([1]))
+hanya_di_mati = 6
+jika DIPAKAI > 1 {
+    hanya_ditulis = 1
+    variabel lokal_blok = 2
+    lokal_blok = 3
+    cetak(lokal_blok)
+}
+untuk i dalam rentang(2) { naik() }
+fungsi hidup() {
+    variabel lokal_mati = 1
+    kembalikan bersama
+}
+cetak(hidup(), membayangi())

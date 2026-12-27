@@ -1,0 +1,4 @@
+impor isi
+fungsi publik() { kembalikan isi.susun() }
+fungsi publik_lain() { kembalikan 1 }
+fungsi _mati() { kembalikan 1 }

@@ -16,7 +16,9 @@
 # direktori tujuan. Berkas itu baru di-rename ke tujuan setelah statusnya 2xx,
 # panjangnya cocok dengan Content-Length, tidak melewati maks_ukuran, dan
 # SHA-256-nya cocok (bila diminta). Galat apa pun menghapus berkas sementara:
-# tujuan tidak pernah berisi unduhan setengah jadi.
+# tujuan tidak pernah berisi unduhan setengah jadi. Dengan lanjutkan=benar
+# berkas itu bernama tetap dan disimpan bila koneksi putus, lalu diteruskan
+# lewat Range + If-Range (docs/RENCANA_FITUR/selesai/unduh_lanjutkan.md).
 #
 # Ditolak (GalatIzin) di `indk --sandbox` karena memakai soket_sambung.
 
@@ -41,6 +43,11 @@ fungsi _bulat_non_negatif(nilai, apa) {
     }
 }
 
+# Paling panjang 18 digit: lebih dari itu ke_bulat() bisa meluap.
+fungsi _digit(t) {
+    kembalikan t != "" dan panjang(t) <= 18 dan semua([c >= "0" dan c <= "9" untuk c dalam t])
+}
+
 fungsi _sha256_sah(nilai) {
     jika jenis(nilai) != "teks" atau panjang(nilai) != 64 {
         naikkan GalatNilai(f"unduh(): sha256 harus 64 karakter heksa, bukan {repr(nilai)}")
@@ -54,16 +61,16 @@ fungsi _sha256_sah(nilai) {
     kembalikan kecil
 }
 
-# _permintaan(bagian, kepala) -> teks permintaan GET HTTP/1.0.
+# _permintaan(bagian, kepala, rentang_lanjut) -> teks permintaan GET HTTP/1.0.
 # Accept-Encoding: identity -- badan disimpan apa adanya, bukan dikompresi.
-fungsi _permintaan(bagian, kepala) {
+fungsi _permintaan(bagian, kepala, rentang_lanjut) {
     variabel host = bagian[0]
     variabel port = bagian[1]
     variabel port_bawaan = 443 jika bagian[3] selain 80
     variabel host_kepala = host jika port == port_bawaan selain host + ":" + ke_teks(port)
     variabel baris = ["GET " + bagian[2] + " HTTP/1.0", "Host: " + host_kepala,
                       "User-Agent: Indonesiaku", "Accept-Encoding: identity",
-                      "Connection: close"]
+                      "Connection: close"] + rentang_lanjut
     jika kepala bukan adalah kosong {
         untuk nama dalam kepala {
             baris.tambah(_http_aman(ke_teks(nama), "nama header", salah) + ": "
@@ -81,7 +88,7 @@ fungsi _urai_kepala(mentah, url) {
         naikkan GalatUnduhan(f"unduh(): baris status tidak sah dari {url}: {repr(baris[0])}")
     }
     variabel kode = status[1]
-    jika panjang(kode) != 3 atau tidak semua([c >= "0" dan c <= "9" untuk c dalam kode]) {
+    jika panjang(kode) != 3 atau tidak _digit(kode) {
         naikkan GalatUnduhan(f"unduh(): kode status tidak sah dari {url}: {repr(kode)}")
     }
     variabel hasil = kamus()
@@ -100,32 +107,279 @@ fungsi _panjang_konten(kepala, url) {
         kembalikan kosong
     }
     variabel t = teks_pangkas(kepala["content-length"])
-    jika t == "" atau tidak semua([c >= "0" dan c <= "9" untuk c dalam t]) {
+    jika tidak _digit(t) {
         naikkan GalatUnduhan(f"unduh(): Content-Length tidak sah dari {url}: {repr(t)}")
     }
     kembalikan ke_bulat(t)
 }
 
-# _tulis_badan(...) -> jumlah byte yang ditulis. `awal` adalah byte badan yang
-# sudah ikut terbaca bersama kepala.
-fungsi _tulis_badan(s, awal, total, jalur_tmp, maks_ukuran, kemajuan, url) {
-    jika maks_ukuran bukan adalah kosong dan total bukan adalah kosong dan total > maks_ukuran {
-        naikkan GalatUnduhan(f"unduh(): {url} berukuran {total} bita, melebihi maks_ukuran {maks_ukuran}")
+# ------------------------------------------------------------- penampung
+# Tempat badan ditulis sebelum menjadi tujuan. Antarmuka keduanya sama:
+#   ada              byte yang sudah tersimpan dari unduhan sebelumnya
+#   minta()          baris header Range/If-Range (daftar, bisa kosong)
+#   cocok(h, url)    benar bila respons 206 meneruskan byte yang tersimpan
+#   mulai_baru(h, total, url), tulis(potongan), tutup()
+#   gagal()          bersihkan sesudah galat; `simpan` salah = jangan disimpan
+
+# Berkas sementara bernama acak yang selalu dihapus bila gagal.
+kelas _Sekali {
+    init(tujuan, dir) {
+        diri.ada = 0
+        diri.simpan = salah
+        # Di direktori tujuan, bukan /tmp: rename hanya atomik di sistem
+        # berkas yang sama.
+        diri.jalur = berkas.berkas_sementara(
+            awalan="." + jalur.nama_dasar(tujuan) + ".", akhiran=".unduh", direktori=dir)
+        diri._f = kosong
     }
-    variabel f = buka_berkas(jalur_tmp, "t")
-    variabel diterima = 0
+
+    minta() {
+        kembalikan []
+    }
+
+    mulai_baru(h, total, url) {
+        diri._f = buka_berkas(diri.jalur, "t")
+    }
+
+    tulis(potongan) {
+        tulis(diri._f, potongan)
+    }
+
+    tutup() {
+        jika diri._f bukan adalah kosong {
+            tutup(diri._f)
+            diri._f = kosong
+        }
+    }
+
+    selesai() {
+        lewati
+    }
+
+    gagal() {
+        diri.tutup()
+        hapus_berkas(diri.jalur)
+    }
+}
+
+_VERSI_INFO = "indk-unduh-1"
+_MAKS_INFO = 4096
+
+# _validator(h) -> (nama header, nilai) yang cukup kuat untuk If-Range, atau
+# kosong. ETag lemah tidak menjamin byte yang sama; Last-Modified yang sama
+# dengan Date bisa berubah lagi dalam detik itu (RFC 9110 §8.8.2.2).
+fungsi _validator(h) {
+    variabel nama = "ETag"
+    variabel nilai = ambil(h, "etag", "")
+    jika panjang(nilai) < 2 atau nilai[0] != "\"" atau nilai[-1] != "\"" {
+        nama = "Last-Modified"
+        nilai = ambil(h, "last-modified", "")
+        jika nilai == "" atau ambil(h, "date", nilai) == nilai {
+            kembalikan kosong
+        }
+    }
+    # Nilai ini disimpan per baris dan dikirim lagi sebagai header.
+    jika panjang(nilai) > 1024 atau tidak semua([ord(c) > 31 dan ord(c) != 127 untuk c dalam nilai]) {
+        kembalikan kosong
+    }
+    kembalikan (nama, nilai)
+}
+
+# _tanpa_kueri(url): alamat berkas untuk dibandingkan antarunduhan. Kueri
+# diabaikan karena CDN menandatangani ulang URL pengalihan setiap kali.
+fungsi _tanpa_kueri(url) {
+    kembalikan teks_pisah(teks_pisah(url, "#")[0], "?")[0]
+}
+
+# Berkas parsial bernama tetap yang bertahan sesudah koneksi putus. Berkas
+# .info mencatat dari mana byte itu berasal dan siapa yang sedang menulis.
+kelas _Parsial {
+    init(tujuan, dir, url) {
+        diri.jalur = jalur.gabung(dir, "." + jalur.nama_dasar(tujuan) + ".unduh-parsial")
+        diri._jalur_info = diri.jalur + ".info"
+        # URL sering memuat token, jadi hanya hash-nya yang ditulis ke disk.
+        diri._url = sha256(url)
+        diri._penanda = berkas._heksa_acak(16)
+        diri._info = kosong         # isi .info selama berkas ini milik kita
+        diri._validator = kosong
+        diri._total = kosong
+        diri._sumber = kosong       # hash URL yang menjawab (sesudah pengalihan)
+        diri.simpan = benar
+        diri.ada = 0
+        jika diri._baca_info() {
+            # Rebut dulu, baru ukur: pemilik lama berhenti menulis.
+            diri._tulis_info()
+            diri.ada = _info_lengkap(diri.jalur)[1]
+            jika diri._total bukan adalah kosong dan diri.ada > diri._total {
+                diri.ada = 0
+            }
+        }
+    }
+
+    # Hanya berkas biasa yang tidak bisa disentuh pengguna lain: di direktori
+    # bersama, orang lain bisa menanam awal berkas atau sebuah tautan.
+    _aman(j) {
+        variabel t = _info_lengkap(j)
+        kembalikan t bukan adalah kosong dan t[0] == "berkas" dan (t[3] adalah kosong atau (t[3] & 0o077) == 0)
+    }
+
+    _baca_info() {
+        jika tidak diri._aman(diri.jalur) atau tidak diri._aman(diri._jalur_info) atau _info_lengkap(diri._jalur_info)[1] > _MAKS_INFO {
+            kembalikan salah
+        }
+        variabel b = teks_pisah(baca_semua(diri._jalur_info), "\n")
+        jika panjang(b) != 7 atau b[0] != _VERSI_INFO atau b[1] != diri._url {
+            kembalikan salah
+        }
+        # Lewat _validator() lagi: .info dibaca dari disk, bukan dipercaya.
+        variabel v = _validator({huruf_kecil(b[2]): b[3], "date": ""})
+        jika v adalah kosong atau v[0] != b[2] atau tidak (b[4] == "-" atau _digit(b[4])) {
+            kembalikan salah
+        }
+        diri._validator = v
+        diri._sumber = b[5]
+        diri._total = kosong jika b[4] == "-" selain ke_bulat(b[4])
+        kembalikan benar
+    }
+
+    _tulis_info() {
+        variabel v = diri._validator jika diri._validator bukan adalah kosong selain ("-", "-")
+        diri._info = teks_gabung([_VERSI_INFO, diri._url, v[0], v[1],
+                                  "-" jika diri._total adalah kosong selain ke_teks(diri._total),
+                                  diri._sumber, diri._penanda], "\n")
+        tulis_semua(diri._jalur_info, diri._info)
+    }
+
+    _milik_kita() {
+        kembalikan diri._info bukan adalah kosong dan ada_berkas(diri._jalur_info) dan baca_semua(diri._jalur_info) == diri._info
+    }
+
+    _wajib_milik_kita() {
+        jika tidak diri._milik_kita() {
+            naikkan GalatUnduhan("unduh(): berkas parsial diambil alih unduhan lain ke tujuan yang sama")
+        }
+    }
+
+    # Semua byte sudah ada (mati atau gagal tepat sebelum rename).
+    lengkap() {
+        kembalikan diri.ada > 0 dan diri.ada == diri._total
+    }
+
+    # Berkas yang lengkap tetap ditanyakan, lewat byte terakhirnya: rentang
+    # kosong tidak bisa diminta, dan 206 membuktikan isinya belum berubah.
+    _awal() {
+        kembalikan diri.ada - 1 jika diri.lengkap() selain diri.ada
+    }
+
+    minta() {
+        jika diri.ada == 0 {
+            kembalikan []
+        }
+        kembalikan [f"Range: bytes={diri._awal()}-", "If-Range: " + diri._validator[1]]
+    }
+
+    cocok(h, url) {
+        variabel t = teks_pangkas(ambil(h, "content-range", ""))
+        jika tidak teks_mulai_dengan(huruf_kecil(t), "bytes ") {
+            kembalikan salah
+        }
+        variabel b = teks_pisah(ganti(t[6:], "/", "-"), "-")
+        jika panjang(b) != 3 atau tidak semua([_digit(x) untuk x dalam b]) {
+            kembalikan salah
+        }
+        variabel total = ke_bulat(b[2])
+        variabel n = _panjang_konten(h, url)
+        # Pengalihan bisa menunjuk berkas lain yang kebetulan bervalidator sama.
+        jika sha256(_tanpa_kueri(url)) != diri._sumber {
+            kembalikan salah
+        }
+        jika ke_bulat(b[0]) != diri._awal() atau ke_bulat(b[1]) != total - 1 atau total <= diri._awal() {
+            kembalikan salah
+        }
+        jika n bukan adalah kosong dan n != total - diri._awal() {
+            kembalikan salah
+        }
+        jika diri._total bukan adalah kosong dan diri._total != total {
+            kembalikan salah
+        }
+        diri._total = total
+        kembalikan ambil(h, huruf_kecil(diri._validator[0]), diri._validator[1]) == diri._validator[1]
+    }
+
+    total() {
+        kembalikan diri._total
+    }
+
+    mulai_baru(h, total, url) {
+        diri.kosongkan()
+        jika tidak _buat_eksklusif(diri.jalur, salah, "unduh") atau tidak _buat_eksklusif(diri._jalur_info, salah, "unduh") {
+            naikkan GalatUnduhan("unduh(): berkas parsial dipakai unduhan lain ke tujuan yang sama")
+        }
+        diri._validator = _validator(h)
+        diri._sumber = sha256(_tanpa_kueri(url))
+        diri._total = total
+        diri._tulis_info()
+    }
+
+    # Buka-tambah-tutup per potongan: pegangan yang terus terbuka masih bisa
+    # menulis ke berkas yang sudah diselesaikan proses lain.
+    tulis(potongan) {
+        diri._wajib_milik_kita()
+        tambah_berkas(diri.jalur, potongan)
+    }
+
+    tutup() {
+        lewati
+    }
+
+    kosongkan() {
+        jika diri._info bukan adalah kosong {
+            # Yang sudah tersusul tidak boleh menghapus milik penggantinya.
+            diri._wajib_milik_kita()
+        }
+        diri.ada = 0
+        untuk j dalam [diri.jalur, diri._jalur_info] {
+            jika _info_lengkap(j) bukan adalah kosong {
+                hapus_berkas(j)
+            }
+        }
+        diri._info = kosong
+    }
+
+    selesai() {
+        coba {
+            hapus_berkas(diri._jalur_info)
+        } kecuali GalatOS {
+            # Tujuan sudah terpasang; .info yatim diabaikan panggilan berikut.
+        }
+    }
+
+    gagal() {
+        jika diri._milik_kita() dan (tidak diri.simpan atau diri._validator adalah kosong) {
+            diri.kosongkan()
+        }
+    }
+}
+
+# _tulis_badan(...) -> ukuran seluruh berkas. `awal` adalah byte badan yang
+# sudah ikut terbaca bersama kepala; `total` ukuran seluruh berkas (atau
+# kosong), termasuk tampung.ada byte dari unduhan sebelumnya.
+fungsi _tulis_badan(s, awal, total, tampung, maks_ukuran, kemajuan, url) {
+    variabel diterima = tampung.ada
     coba {
         variabel potongan = awal
         selagi benar {
             jika potongan != "" {
                 diterima += panjang_byte(potongan)
                 jika maks_ukuran bukan adalah kosong dan diterima > maks_ukuran {
+                    tampung.simpan = salah
                     naikkan GalatUnduhan(f"unduh(): {url} melebihi maks_ukuran {maks_ukuran} bita")
                 }
                 jika total bukan adalah kosong dan diterima > total {
+                    tampung.simpan = salah
                     naikkan GalatUnduhan(f"unduh(): {url} mengirim lebih dari Content-Length {total}")
                 }
-                tulis(f, potongan)
+                tampung.tulis(potongan)
                 jika kemajuan bukan adalah kosong dan kemajuan(diterima, total) adalah salah {
                     naikkan GalatUnduhan(f"unduh(): dibatalkan setelah {diterima} bita")
                 }
@@ -136,7 +390,7 @@ fungsi _tulis_badan(s, awal, total, jalur_tmp, maks_ukuran, kemajuan, url) {
             }
         }
     } akhirnya {
-        tutup(f)
+        tampung.tutup()
     }
     jika total bukan adalah kosong dan diterima < total {
         naikkan GalatUnduhan(f"unduh(): koneksi terputus setelah {diterima} dari {total} bita")
@@ -144,10 +398,44 @@ fungsi _tulis_badan(s, awal, total, jalur_tmp, maks_ukuran, kemajuan, url) {
     kembalikan diterima
 }
 
-# _ambil_ke(...) -> kamus {"url", "ukuran", "tipe"} setelah badan tertulis di
-# jalur_tmp. Mengikuti pengalihan dengan aturan http_ambil(): batas lompatan,
-# tolak penurunan https -> http, tolak putaran.
-fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengalihan, kepala) {
+# _terima(...) -> kamus hasil: memutuskan dari status apakah badan ini
+# meneruskan byte yang tersimpan atau menggantikannya, lalu menulisnya.
+# kosong = byte yang tersimpan tidak bisa diteruskan, minta ulang dari awal.
+fungsi _terima(s, r, awal, tampung, maks_ukuran, kemajuan, url) {
+    variabel status = r[0]
+    jika tampung.ada > 0 dan (status == 416 atau status == 206 dan tidak tampung.cocok(r[2], url)) {
+        tampung.kosongkan()
+        kembalikan kosong
+    }
+    jika status < 200 atau status > 299 {
+        naikkan GalatUnduhan(f"unduh(): {status} {r[1]} untuk {url}")
+    }
+    variabel meneruskan = tampung.ada > 0 dan status == 206
+    variabel total = tampung.total() jika meneruskan selain _panjang_konten(r[2], url)
+    jika maks_ukuran bukan adalah kosong dan total bukan adalah kosong dan total > maks_ukuran {
+        tampung.simpan = salah
+        naikkan GalatUnduhan(f"unduh(): {url} berukuran {total} bita, melebihi maks_ukuran {maks_ukuran}")
+    }
+    jika tidak meneruskan {
+        jika status == 206 dan tampung.simpan {
+            naikkan GalatUnduhan(f"unduh(): {url} mengirim sebagian berkas (206) tanpa diminta")
+        }
+        tampung.ada = 0
+        tampung.mulai_baru(r[2], total, url)
+    }
+    variabel dari_byte = tampung.ada
+    variabel n = dari_byte
+    jika tidak (meneruskan dan tampung.lengkap()) {
+        n = _tulis_badan(s, awal, total, tampung, maks_ukuran, kemajuan, url)
+    }
+    kembalikan {"url": url, "ukuran": n, "tipe": ambil(r[2], "content-type", kosong),
+                "dilanjutkan_dari": dari_byte}
+}
+
+# _ambil_ke(...) -> kamus {"url", "ukuran", "tipe", "dilanjutkan_dari"}
+# setelah badan tertulis di tampung.jalur. Mengikuti pengalihan dengan aturan
+# http_ambil(): batas lompatan, tolak penurunan https -> http, tolak putaran.
+fungsi _ambil_ke(url, tampung, batas_waktu, maks_ukuran, kemajuan, maks_pengalihan, kepala) {
     variabel kini = url
     variabel dikunjungi = [url]
     selagi benar {
@@ -159,7 +447,7 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
             jika bagian[3] {
                 tls_mulai(s, bagian[0])
             }
-            soket_tulis(s, _permintaan(bagian, kepala))
+            soket_tulis(s, _permintaan(bagian, kepala, tampung.minta()))
             variabel h = _soket_baca_kepala(s, _MAKS_KEPALA)
             jika h adalah kosong {
                 naikkan GalatUnduhan(f"unduh(): respons dari {kini} tidak lengkap")
@@ -168,24 +456,25 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
                 naikkan GalatUnduhan(f"unduh(): kepala respons dari {kini} melebihi {_MAKS_KEPALA} bita")
             }
             variabel r = _urai_kepala(h[0], kini)
-            variabel status = r[0]
-            jika status dalam _PENGALIHAN dan "location" dalam r[2] dan maks_pengalihan > 0 {
+            jika r[0] dalam _PENGALIHAN dan "location" dalam r[2] dan maks_pengalihan > 0 {
                 jika panjang(dikunjungi) > maks_pengalihan {
                     naikkan GalatUnduhan(f"unduh(): pengalihan melebihi {maks_pengalihan} lompatan: "
                                          + teks_gabung(dikunjungi, " -> "))
                 }
                 lanjut_ke = _http_gabung_url(kini, teks_pangkas(r[2]["location"]))
             } selain {
-                jika status < 200 atau status > 299 {
-                    naikkan GalatUnduhan(f"unduh(): {status} {r[1]} untuk {kini}")
+                variabel hasil = _terima(s, r, h[1], tampung, maks_ukuran, kemajuan, kini)
+                jika hasil bukan adalah kosong {
+                    kembalikan hasil
                 }
-                variabel n = _tulis_badan(s, h[1], _panjang_konten(r[2], kini), jalur_tmp,
-                                          maks_ukuran, kemajuan, kini)
-                variabel tipe = r[2]["content-type"] jika "content-type" dalam r[2] selain kosong
-                kembalikan {"url": kini, "ukuran": n, "tipe": tipe}
             }
         } akhirnya {
             soket_tutup(s)
+        }
+        jika lanjut_ke adalah kosong {
+            # Paling banyak sekali: tampung.ada sudah 0, jadi permintaan
+            # berikut tanpa Range.
+            lanjut
         }
         # Penurunan https -> http ditolak: permintaan berikut (termasuk
         # header kepala= seperti Authorization) akan dikirim polos.
@@ -202,8 +491,9 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
 }
 
 # unduh(url, tujuan, timpa=salah, batas_waktu=30, maks_ukuran=kosong,
-#       sha256=kosong, kemajuan=kosong, maks_pengalihan=5, kepala=kosong)
-#   -> kamus {"jalur", "url", "ukuran", "sha256", "tipe"}
+#       sha256=kosong, kemajuan=kosong, maks_pengalihan=5, kepala=kosong,
+#       lanjutkan=salah)
+#   -> kamus {"jalur", "url", "ukuran", "sha256", "tipe", "dilanjutkan_dari"}
 #
 #   timpa            tujuan yang sudah ada ditolak kecuali benar
 #   batas_waktu      detik per operasi baca/tulis soket (bukan total)
@@ -214,8 +504,12 @@ fungsi _ambil_ke(url, jalur_tmp, batas_waktu, maks_ukuran, kemajuan, maks_pengal
 #                    untuk membatalkan
 #   maks_pengalihan  0 = jangan ikuti pengalihan
 #   kepala           kamus header tambahan (mis. Authorization)
+#   lanjutkan        simpan yang sudah diterima bila koneksi putus, dan
+#                    teruskan pada panggilan berikut bila server menjamin
+#                    berkasnya belum berubah; selain itu diulang dari awal
 fungsi unduh(url, tujuan, timpa = salah, batas_waktu = 30, maks_ukuran = kosong,
-             sha256 = kosong, kemajuan = kosong, maks_pengalihan = 5, kepala = kosong) {
+             sha256 = kosong, kemajuan = kosong, maks_pengalihan = 5, kepala = kosong,
+             lanjutkan = salah) {
     jika jenis(tujuan) != "teks" atau tujuan == "" {
         naikkan GalatTipe(f"unduh(): tujuan harus teks tidak kosong, bukan {repr(tujuan)}")
     }
@@ -236,6 +530,16 @@ fungsi unduh(url, tujuan, timpa = salah, batas_waktu = 30, maks_ukuran = kosong,
     jika kepala bukan adalah kosong dan jenis(kepala) != "kamus" {
         naikkan GalatTipe(f"unduh(): kepala harus kamus, bukan {jenis(kepala)}")
     }
+    jika jenis(lanjutkan) != "logika" {
+        naikkan GalatTipe(f"unduh(): lanjutkan harus logika, bukan {jenis(lanjutkan)}")
+    }
+    jika lanjutkan dan kepala bukan adalah kosong {
+        untuk nama dalam kepala {
+            jika huruf_kecil(ke_teks(nama)) dalam ["range", "if-range"] {
+                naikkan GalatNilai(f"unduh(): header {nama} diatur sendiri oleh lanjutkan=benar")
+            }
+        }
+    }
     # Skema lain (file://, ftp://) ditolak sebelum menyentuh disk atau jaringan.
     jika jenis(url) != "teks" {
         naikkan GalatTipe(f"unduh(): url harus teks, bukan {jenis(url)}")
@@ -255,31 +559,44 @@ fungsi unduh(url, tujuan, timpa = salah, batas_waktu = 30, maks_ukuran = kosong,
             naikkan GalatUnduhan(f"unduh(): '{tujuan}' sudah ada (pakai timpa=benar)")
         }
     }
-    variabel dir = jalur.nama_direktori(tujuan)
+    # Modul jalur hanya mengenal "/". Di POSIX "\" bagian sah dari nama berkas,
+    # jadi hanya diubah di Windows (jalur_indk() memuat "\" hanya di sana).
+    variabel terurai = jalur.dari_windows(tujuan) jika "\\" dalam jalur_indk() selain tujuan
+    variabel dir = jalur.nama_direktori(terurai)
     jika dir == "" {
         dir = "."
     }
-    # Di direktori tujuan, bukan /tmp: rename hanya atomik di sistem berkas
-    # yang sama.
-    variabel sementara = berkas.berkas_sementara(
-        awalan="." + jalur.nama_dasar(tujuan) + ".", akhiran=".unduh", direktori=dir)
+    variabel tampung = _Parsial(terurai, dir, url) jika lanjutkan selain _Sekali(terurai, dir)
     variabel selesai = salah
     coba {
-        variabel hasil = _ambil_ke(url, sementara, batas_waktu, maks_ukuran, kemajuan,
+        variabel hasil = _ambil_ke(url, tampung, batas_waktu, maks_ukuran, kemajuan,
                                    maks_pengalihan, kepala)
-        hasil["sha256"] = berkas.sha256(sementara)
+        jika lanjutkan {
+            tampung._wajib_milik_kita()
+        }
+        variabel di_disk = _info_lengkap(tampung.jalur)[1]
+        jika di_disk != hasil["ukuran"] {
+            tampung.simpan = salah
+            naikkan GalatUnduhan(f"unduh(): berkas di disk {di_disk} bita, seharusnya {hasil['ukuran']}")
+        }
+        hasil["sha256"] = berkas.sha256(tampung.jalur)
         jika harapan bukan adalah kosong dan hasil["sha256"] != harapan {
+            tampung.simpan = salah
             naikkan GalatUnduhan(f"unduh(): SHA-256 tidak cocok untuk {hasil['url']}: "
                                  + f"diharapkan {harapan}, didapat {hasil['sha256']}")
         }
-        _ganti_nama(sementara, tujuan, timpa, "unduh")
+        jika lanjutkan {
+            tampung._wajib_milik_kita()
+        }
+        _ganti_nama(tampung.jalur, tujuan, timpa, "unduh")
         selesai = benar
+        tampung.selesai()
         hasil["jalur"] = tujuan
         kembalikan hasil
     } akhirnya {
         jika tidak selesai {
             coba {
-                hapus_berkas(sementara)
+                tampung.gagal()
             } kecuali GalatOS {
                 # Gagal membersihkan tidak boleh menutupi galat aslinya.
             }
