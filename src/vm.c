@@ -28,12 +28,14 @@
 #include "pola.h"
 #include "kripto.h"
 #include "sistem.h"
+#include "tugas.h"
 
 VM vm;
 
 static void closeUpvalues(Value* last);
 static void suspendFrameState(ObjGenerator* gen, CallFrame* frame);
 static InterpretResult runWithHandlers(void);
+static InterpretResult resumeHandlers(InterpretResult result);
 static ObjInstance* newError(ObjClass* klass, const char* message);
 
 // Magic method names (K19), indexed by MagicKind. Interned into vm.magicNames
@@ -325,7 +327,7 @@ static ObjString* errorMessage(ObjInstance* instance) {
 // perlu punya 'init' sendiri.
 static bool isErrorClass(ObjClass* klass) {
     for (AncestorIter it = ancestors(klass); ancestorNext(&it); ) {
-        if (it.klass == vm.galat) return true;
+        if (it.klass == vm.galat || it.klass == vm.galatDibatalkan) return true;
     }
     return false;
 }
@@ -737,6 +739,7 @@ void initVM() {
     defineErrorClass("GalatImpor", vm.galat);
     vm.galatRekursi = defineErrorClass("GalatRekursi", vm.galat);
     vm.galatPenegasan = defineErrorClass("GalatPenegasan", vm.galat);
+    vm.galatDibatalkan = defineErrorClass("GalatDibatalkan", NULL);
     vm.hentiIterasi = defineErrorClass("HentiIterasi", vm.galat);
     defineErrorClass("GalatSintaks", vm.galat);
 
@@ -860,6 +863,15 @@ void initVM() {
     defineNative("peta", nativeFnPeta);
     defineNative("saring", nativeFnSaring);
 
+    defineNative("_tugas_jalankan", nativeTugasJalankan);
+    defineNative("_tugas_mulai", nativeTugasMulai);
+    defineNative("_tugas_kini", nativeTugasKini);
+    defineNative("_tugas_periksa", nativeTugasPeriksa);
+    defineNative("_tugas_parkir", nativeTugasParkir);
+    defineNative("_tugas_bangunkan", nativeTugasBangunkan);
+    defineNative("_tugas_batalkan", nativeTugasBatalkan);
+    defineNative("_tugas_lingkup_masuk", nativeTugasLingkupMasuk);
+    defineNative("_tugas_lingkup_keluar", nativeTugasLingkupKeluar);
     defineNative("soket_dengar", nativeFnSoketDengar);
     defineNative("soket_terima", nativeFnSoketTerima);
     defineNative("soket_baca", nativeFnSoketBaca);
@@ -1061,7 +1073,10 @@ static bool call(ObjClosure* closure, int argCount, ObjList* names) {
         }
     }
 
-    if (vm.konteks.frameCount >= vm.konteks.framesMax) {
+    // The second half matters for tasks: their stack is smaller than 256 slots
+    // for every frame, and must not overflow in the middle of an instruction.
+    if (vm.konteks.frameCount >= vm.konteks.framesMax ||
+        vm.konteks.stackTop + UINT8_COUNT > vm.konteks.stackLimit) {
         vm.runtimeErrorClass = vm.galatRekursi;
         runtimeError("Call stack overflow: kedalaman maksimal panggilan fungsi %d terlampaui. Kemungkinan rekursi tak terbatas?", vm.konteks.framesMax);
         return false;
@@ -1231,6 +1246,14 @@ static bool callValue(Value callee, int argCount, ObjList* names) {
                 vm.nativeArgNames = names;
                 Value result = native(argCount, vm.konteks.stackTop - argCount);
                 vm.nativeArgNames = NULL;
+                if (vm.tugas != NULL) {
+                    if (vm.tunda) {
+                        // Callee and arguments stay for runPendingCall().
+                        vm.tugas->argTertunda = argCount;
+                        return true;
+                    }
+                    tugasSelesaiOperasi(vm.tugas);
+                }
                 vm.konteks.stackTop -= argCount + 1;
                 push(result);
                 return true;
@@ -3587,6 +3610,7 @@ static InterpretResult run() {
                 if (!callValue(peek(argCount), argCount, NULL)) {
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                if (vm.tunda) return INTERPRET_TUNDA;
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
                 frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
@@ -3598,6 +3622,7 @@ static InterpretResult run() {
                 if (!callValue(peek(argCount), argCount, names)) {
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                if (vm.tunda) return INTERPRET_TUNDA;
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
                 frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
@@ -4329,6 +4354,7 @@ static InterpretResult run() {
                 if (!invoke(method, argCount)) {
                     return INTERPRET_RUNTIME_ERROR;
                 }
+                if (vm.tunda) return INTERPRET_TUNDA;
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
                 frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
@@ -4558,7 +4584,9 @@ static InterpretResult run() {
                 }
                 vm.konteks.frameCount--;
                 if (vm.konteks.frameCount == vm.konteks.exitFrame) {
-                    if (vm.konteks.exitFrame == 0) {
+                    // A task's context also starts at frame 0, but its result
+                    // is wanted (nativeCallDepth > 0).
+                    if (vm.konteks.exitFrame == 0 && vm.konteks.nativeCallDepth == 0) {
                         pop();
                         return INTERPRET_OK;
                     }
@@ -4593,7 +4621,10 @@ static InterpretResult run() {
 // vm.konteks.exitFrame belong to whoever called us through C; those errors stay
 // pending and abortNested() passes them on.
 static InterpretResult runWithHandlers(void) {
-    InterpretResult result = run();
+    return resumeHandlers(run());
+}
+
+static InterpretResult resumeHandlers(InterpretResult result) {
     while (result == INTERPRET_RUNTIME_ERROR && vm.runtimeErrorPending &&
            throwValue()) {
         vm.runtimeErrorPending = false;
@@ -4626,6 +4657,23 @@ static void abortNested(int frameBefore, Value* base) {
         vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
         vm.nativeErrorPending = true;
     }
+}
+
+InterpretResult runPendingCall(int argCount) {
+    InterpretResult result = INTERPRET_RUNTIME_ERROR;
+    vm.tunda = false;
+    if (callValue(peek(argCount), argCount, NULL)) {
+        if (vm.tunda) return INTERPRET_TUNDA;
+        if (resolveNativeError() != -1) {
+            // No frame: the task's own function was a native, already done.
+            result = vm.konteks.frameCount == 0 ? INTERPRET_OK : run();
+        }
+    }
+    return resumeHandlers(result);
+}
+
+void abortKonteks(void) {
+    abortNested(0, vm.konteks.stack);
 }
 
 // Move the running frame's captured variables and 'coba' handlers into the

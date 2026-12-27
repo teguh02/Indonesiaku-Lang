@@ -1,0 +1,60 @@
+== dasar
+42
+kosong
+salah salah
+b selesai
+a selesai
+benar benar
+["A", "B", "A"]
+== bergiliran
+["x0", "y0", "z0", "x1", "y1", "z1", "x2", "y2", "z2"]
+["cepat", "lama"]
+== bersarang
+30
+== batas
+{"kini": 0, "puncak": 3, "total": 9}
+== titik tunda lewat semua bentuk panggilan
+[0, "variabel", 1, "atribut", 2, "turunan metode", 3, "hasil panggilan", 4, "modul"]
+== closure dan generator di dalam tugas
+11 12 13
+[6, [2, 4, 6]]
+== galat
+saudara dibersihkan
+tertangkap: Pembagian dengan nol.
+anak bersih
+dari badan
+pertama ["kedua"]
+bawaan
+tugas dibatalkan
+tunggu: hilang
+kelompok: hilang
+rekursi tertangkap
+== pembatalan
+dibatalkan
+akhirnya
+tunggu: dibatalkan
+ditelan 3 kali
+tetap selesai
+kelompok selesai tanpa galat
+== batas waktu
+sempat
+dibersihkan
+batas_waktu() melewati batas 0.01 detik
+batas luar
+anak berhenti
+anak berhenti
+anak berhenti
+kelompok habis waktu
+ROLLBACK terkirim
+lindungi juga berbatas
+== penyalahgunaan
+kelompok() hanya berlaku di dalam asinkron.jalankan()
+batas_waktu() hanya berlaku di dalam asinkron.jalankan()
+tugas memerlukan fungsi tanpa argumen
+asinkron.jalankan() tidak boleh dipanggil dari dalam tugas
+batas_waktu(): detik harus angka >= 0, bukan -1
+batas kelompok harus bulat >= 0, bukan -1
+tidak bisa menunggu tugas lain di dalam panggilan balik bawaan (peta, saring, metode ajaib), generator, atau badan modul
+kelompok sudah selesai; tugas baru tidak bisa dimulai
+jalan buntu: semua tugas saling menunggu
+masih jalan

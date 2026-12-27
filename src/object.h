@@ -74,6 +74,7 @@ typedef enum {
     OBJ_ITERATOR,
     OBJ_GENERATOR,
     OBJ_MODULE,
+    OBJ_TUGAS,           // cooperative task, see tugas.h
 } ObjType;
 
 struct Obj {
@@ -341,6 +342,7 @@ typedef struct {
     Obj obj;
     long long fd;        // OS socket descriptor (int on POSIX, SOCKET on Win)
     bool isOpen;
+    double batas;        // soket_batas_waktu() in seconds, 0 = none
     IndkTls* tls;        // NULL = TCP polos; selain itu sesi TLS milik soket ini
 } ObjSocket;
 

@@ -60,6 +60,7 @@ SOURCES = src/main.c \
           src/kripto.c \
           src/kompres.c \
           src/arsip.c \
+          src/tugas.c \
           src/arsip_buat.c \
           src/aliran.c \
           src/sistem.c \

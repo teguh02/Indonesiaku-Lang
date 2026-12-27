@@ -1,0 +1,9 @@
+impor asinkron
+
+fungsi utama() {
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() { henti(0); naikkan GalatNilai("pembayaran ditolak") })
+        henti(60)
+    })
+}
+asinkron.jalankan(utama)
