@@ -625,6 +625,16 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   (non-UTF-8 text, `-ERR` replies) must be RETURNED as objects from
   `Pembaca.baca()` and raised only after the whole reply is consumed. Commands
   that change the reply stream (`SUBSCRIBE`, `HELLO`, ...) stay in `_DILARANG`.
+- **Request bodies are BYTES; never cut them with `potong`/`teks[i]`.** Those count
+  characters and cost O(n) on non-ASCII text, so an upload both lost its 0x80-0xBF
+  bytes (every PNG starts with 0x89) and took quadratic time. Split with
+  `_teks_pisah(t, pemisah, maks)`, size with `panjang_byte`, percent-decode with
+  `_dekode_persen`. Response headers go through `_web_sisip_header`, which rejects
+  CR/LF. A web test script must also be in the Windows list of `test.yml`:
+  `app.statis()` returned 404 for everything on Windows until that was noticed.
+- **`_jalur_nyata` must resolve links on every OS** (`GetFinalPathNameByHandleW` on
+  Windows, not `_wfullpath`, which only tidies the text): `app.statis()` relies on it
+  to keep symlinks and junctions from escaping the root.
 - **`kecuali` takes a bare class name only**: `kecuali pola.GalatPola` is a compile error, so modules tell users to `dari pola impor GalatPola`. And `jenis()` returns `"angka"` for both bulat and desimal -- check for a whole number with `ke_bulat(x) adalah x` (identity distinguishes `1` from `1.0`).
 - **Fase 6 standard-library modules are namespace modules in `pustaka/`** (`koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`), used as `impor koleksi` / `dari koleksi impor Penghitung`, and deliberately **unprefixed** — unlike the older `pustaka/*.idk` files (`mat_`, `teks_`) that exist only for the shared-namespace `impor "..."` form. Both styles coexist; do not convert the old ones without checking every `examples/pustaka_*.idk`. `test_panduan.sh` runs every ```indonesiaku block, so a new module needs a runnable guide section.
 

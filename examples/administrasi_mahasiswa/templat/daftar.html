@@ -1,0 +1,30 @@
+{% perluas "dasar.html" %}
+{% blok isi %}
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+<div class="judul">
+<h1>Mahasiswa <small>{{ hasil.total }}</small></h1>
+{% jika boleh_kelola %}<a class="tombol" href="/mahasiswa/baru">Tambah</a>{% akhirjika %}
+</div>
+<form class="cari" method="get" action="/mahasiswa" role="search">
+<input type="search" name="cari" value="{{ cari }}" maxlength="100" aria-label="Cari nama atau NIM" placeholder="Nama atau NIM">
+<button>Cari</button>
+</form>
+{% jika hasil.baris %}<table>
+<thead><tr><th scope="col">NIM</th><th scope="col">Nama</th><th scope="col">Program studi</th><th scope="col">Angkatan</th><th scope="col">Status</th></tr></thead>
+<tbody>
+{% untuk m dalam hasil.baris %}<tr><td class="angka">{{ m.nim }}</td><td><a href="/mahasiswa/{{ m.id }}">{{ m.nama }}</a></td><td>{{ m.program_studi }}</td><td class="angka">{{ m.angkatan }}</td><td><span class="status">{{ m.status }}</span></td></tr>
+{% akhiruntuk %}</tbody>
+</table>{% selain %}<p>Tidak ada mahasiswa yang cocok.</p>{% akhirjika %}
+<form class="halaman" method="get" action="/mahasiswa">
+<input type="hidden" name="cari" value="{{ cari }}">
+{% jika sebelum %}<button name="halaman" value="{{ sebelum }}">Sebelumnya</button>{% akhirjika %}
+<span>Halaman {{ hasil.halaman }} dari {{ hasil.jumlah_halaman }}</span>
+{% jika ada_sesudah %}<button name="halaman" value="{{ sesudah }}">Berikutnya</button>{% akhirjika %}
+</form>
+{% akhirblok %}

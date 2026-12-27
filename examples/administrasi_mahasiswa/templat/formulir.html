@@ -1,0 +1,31 @@
+{% perluas "dasar.html" %}
+{% blok isi %}
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+<h1>{{ judul }}</h1>
+<form class="kolom" method="post" action="{{ tujuan }}">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<label>NIM <input name="nim" value="{{ isi.nim }}" inputmode="numeric" maxlength="15" required></label>
+{% jika galat.nim %}<p class="galat" role="alert">NIM {{ galat.nim }}</p>{% akhirjika %}
+<label>Nama <input name="nama" value="{{ isi.nama }}" maxlength="100" required></label>
+{% jika galat.nama %}<p class="galat" role="alert">Nama {{ galat.nama }}</p>{% akhirjika %}
+<label>Surel <input name="surel" type="email" value="{{ isi.surel }}" required></label>
+{% jika galat.surel %}<p class="galat" role="alert">Surel {{ galat.surel }}</p>{% akhirjika %}
+<label>Program studi <select name="program_studi">{% untuk p dalam program_studi %}
+<option value="{{ p.nilai }}"{% jika p.terpilih %} selected{% akhirjika %}>{{ p.nilai }}</option>{% akhiruntuk %}
+</select></label>
+{% jika galat.program_studi %}<p class="galat" role="alert">Program studi {{ galat.program_studi }}</p>{% akhirjika %}
+<label>Angkatan <input name="angkatan" value="{{ isi.angkatan }}" inputmode="numeric" maxlength="4" required></label>
+{% jika galat.angkatan %}<p class="galat" role="alert">Angkatan {{ galat.angkatan }}</p>{% akhirjika %}
+<label>Status <select name="status">{% untuk s dalam status %}
+<option value="{{ s.nilai }}"{% jika s.terpilih %} selected{% akhirjika %}>{{ s.nilai }}</option>{% akhiruntuk %}
+</select></label>
+{% jika galat.status %}<p class="galat" role="alert">Status {{ galat.status }}</p>{% akhirjika %}
+<button>Simpan</button>
+</form>
+{% akhirblok %}
