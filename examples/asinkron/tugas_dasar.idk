@@ -51,7 +51,7 @@ fungsi bergiliran() {
     urut = []
     asinkron.jalankan(fungsi() {
         asinkron.kelompok(fungsi(k) {
-            k.mulai(fungsi() { henti(0.2); tambah(urut, "lama") })
+            k.mulai(fungsi() { henti(0.5); tambah(urut, "lama") })
             k.mulai(fungsi() { henti(0.02); tambah(urut, "cepat") })
         })
     })
@@ -273,7 +273,7 @@ fungsi tenggat() {
         } kecuali GalatBatasWaktu { cetak("batas luar") }
         # Membungkus kelompok: semua anak ikut dibatalkan.
         coba {
-            asinkron.batas_waktu(0.01, fungsi() {
+            asinkron.batas_waktu(0.5, fungsi() {
                 asinkron.kelompok(fungsi(k) {
                     untuk i dalam rentang(3) {
                         k.mulai(fungsi() { coba { henti(60) } akhirnya { cetak("anak berhenti") } })
@@ -283,7 +283,7 @@ fungsi tenggat() {
         } kecuali GalatBatasWaktu { cetak("kelompok habis waktu") }
         # Pembersihan yang gagal saat dibatalkan tidak tertutup pembatalannya.
         coba {
-            asinkron.batas_waktu(0.01, fungsi() {
+            asinkron.batas_waktu(0.5, fungsi() {
                 asinkron.kelompok(fungsi(k) {
                     k.mulai(fungsi() {
                         coba { henti(60) } akhirnya { naikkan GalatNilai("COMMIT gagal") }
