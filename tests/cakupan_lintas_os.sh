@@ -62,6 +62,7 @@ done
 # Menambah tes portabel baru? Daftarkan di sini DAN di workflow.
 WAJIB_WINDOWS="
 tests/builtin_konsisten.sh
+tests/referensi_api.sh
 tests/acak_aman.sh
 tests/test_stdin_bom.sh
 tests/test_format.sh
