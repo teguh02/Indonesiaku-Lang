@@ -1,0 +1,472 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/antrean.idk - Antrean tugas latar belakang (modul `antrean`, Fase 21).
+# Pemakaian:
+#     impor antrean
+#     q = antrean.Antrean("antrean.db")
+#     q.masukkan("kirim_surel", {"pesanan": 17}, kunci = "surel-17")
+#
+# Di skrip pekerja, sebagai proses tersendiri (boleh lebih dari satu):
+#     p = antrean.Pekerja(antrean.Antrean("antrean.db"), sewa = 300)
+#     p.tangani("kirim_surel", kirim_surel, ulang = 5)      # kirim_surel(t)
+#     p.jalankan()
+#
+# Model:
+#   - Jaminannya AT LEAST ONCE, bukan exactly once: tugas yang sama bisa
+#     berjalan lebih dari sekali bila pekerja mati sebelum melapor atau
+#     bekerja lebih lama dari sewanya. Penangan harus idempoten.
+#   - Muatan adalah data JSON. Tidak ada kode yang dijalankan dari muatan;
+#     nama tugas hanya dicocokkan ke penangan yang didaftarkan program.
+#   - Semua proses harus di mesin yang sama: kunci berkas SQLite tidak andal
+#     di sistem berkas jaringan.
+#   - Semua waktu adalah detik epoch bulat.
+# Alasan tiap keputusan: docs/RENCANA_FITUR/selesai/antrean_tugas.md.
+
+impor json
+impor log
+impor penjadwal
+
+kelas GalatAntrean < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# json kuadratik pada teks non-ASCII (64 KB menahan server web 2 detik); data
+# besar disimpan di tempat lain dan muatan cukup membawa id-nya.
+_MUATAN_MAKS = 16384
+# json_urai() memakai dua kali lipat tumpukan json_teks(): tanpa batas ini
+# muatan yang diterima masukkan() bisa selalu gagal diurai pekerja.
+_KEDALAMAN_MAKS = 100
+_GALAT_MAKS = 1000
+_DETIK_MAKS = 3155760000
+_TUNGGU_KUNCI_MS = 5000
+
+# siap_pada = kapan tugas boleh diambil: tunda atau jeda ulang bagi 'menunggu',
+# akhir sewa bagi 'berjalan', NULL bagi yang sudah berakhir. Karena itu tugas
+# dari pekerja mati diambil lagi oleh kueri klaim yang sama.
+# AUTOINCREMENT: id tidak dipakai ulang setelah bersihkan(), jadi aman menjadi
+# kunci idempotensi ke layanan luar.
+_SKEMA = [
+    """CREATE TABLE IF NOT EXISTS antrean_tugas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nama TEXT NOT NULL,
+        muatan TEXT NOT NULL,
+        status TEXT NOT NULL,
+        kunci TEXT,
+        percobaan INTEGER NOT NULL DEFAULT 0,
+        siap_pada INTEGER,
+        klaim TEXT,
+        klaim_lama TEXT,
+        galat TEXT,
+        dibuat_pada INTEGER NOT NULL,
+        akhir_pada INTEGER,
+        UNIQUE (nama, kunci))""",
+    "CREATE INDEX IF NOT EXISTS antrean_tugas_siap ON antrean_tugas (siap_pada, id)"
+]
+
+_KOLOM = "id, nama, muatan, status, kunci, percobaan, siap_pada, galat, dibuat_pada, akhir_pada"
+
+fungsi _bulat(nama, v, lo, hi) {
+    coba {
+        penjadwal._bulat(nama, v, lo, hi)
+    } kecuali e {
+        naikkan GalatAntrean(e.pesan)
+    }
+}
+
+fungsi _teks_wajib(nama, v) {
+    jika jenis(v) != "teks" atau v == "" {
+        naikkan GalatAntrean(f"{nama} harus teks yang tidak kosong")
+    }
+}
+
+fungsi _periksa_kedalaman(v, sisa) {
+    jika jenis(v) != "daftar" dan jenis(v) != "kamus" {
+        kembalikan kosong
+    }
+    jika sisa == 0 {
+        naikkan GalatAntrean(f"muatan bersarang lebih dari {_KEDALAMAN_MAKS} tingkat")
+    }
+    untuk x dalam v {
+        _periksa_kedalaman(v[x] jika jenis(v) == "kamus" selain x, sisa - 1)
+    }
+}
+
+fungsi _muatan_json(muatan) {
+    _periksa_kedalaman(muatan, _KEDALAMAN_MAKS)
+    variabel t = kosong
+    coba {
+        t = json.json_teks(muatan)
+    } kecuali e {
+        naikkan GalatAntrean("muatan harus data JSON: " + penjadwal._pesan_galat(e))
+    }
+    jika panjang_byte(t) > _MUATAN_MAKS {
+        naikkan GalatAntrean(f"muatan {panjang_byte(t)} bita melebihi batas {_MUATAN_MAKS}; simpan datanya di tempat lain dan kirim id-nya")
+    }
+    kembalikan t
+}
+
+# Antrean(jalur, jam=): membuka atau membuat antrean di berkas SQLite.
+# Koneksinya milik antrean sendiri. Berkasnya boleh sama dengan basis data
+# aplikasi; tabelnya bernama antrean_tugas.
+kelas Antrean {
+    init(jalur, jam = waktu) {
+        _teks_wajib("jalur", jalur)
+        jika tidak bisa_dipanggil(jam) {
+            naikkan GalatAntrean("jam harus fungsi")
+        }
+        diri._jam = jam
+        diri._db = db_buka(jalur)
+        # Bawaan SQLite 0 ms: dua proses yang menulis bersamaan langsung galat.
+        db_batas_tunggu(diri._db, _TUNGGU_KUNCI_MS)
+        untuk sql dalam _SKEMA {
+            db_eksekusi(diri._db, sql)
+        }
+    }
+
+    _kini() {
+        kembalikan ke_bulat(lantai(diri._jam()))
+    }
+
+    # _ubah(sql, nilai) -> jumlah baris yang berubah.
+    _ubah(sql, nilai) {
+        db_eksekusi(diri._db, sql, nilai)
+        kembalikan db_baris_terpengaruh(diri._db)
+    }
+
+    # masukkan(nama, muatan, ...) -> id tugas.
+    #   tunda   : detik dari sekarang sebelum boleh dikerjakan
+    #   pada    : atau waktu tertentu, TanggalWaktu/teks ISO 8601 ber-offset
+    #   kunci   : kunci idempotensi. Bila (nama, kunci) sudah ada, id lamanya
+    #             dikembalikan dan tidak ada yang berubah.
+    #   koneksi : pegangan db_buka() ke berkas yang sama, supaya tugas ikut
+    #             transaksi pemanggil. Panggil db_batas_tunggu() padanya:
+    #             bawaannya langsung gagal bila pekerja sedang menulis.
+    masukkan(nama, muatan = kosong, tunda = 0, pada = kosong, kunci = kosong, koneksi = kosong) {
+        _teks_wajib("nama tugas", nama)
+        jika kunci != kosong {
+            _teks_wajib("kunci", kunci)
+        }
+        _bulat("tunda", tunda, 0, _DETIK_MAKS)
+        variabel kini = diri._kini()
+        variabel siap = kini + tunda
+        jika pada != kosong {
+            jika tunda != 0 {
+                naikkan GalatAntrean("pilih salah satu: tunda atau pada")
+            }
+            coba {
+                siap = penjadwal._titik("pada", pada).unix()
+            } kecuali e {
+                naikkan GalatAntrean(e.pesan)
+            }
+        }
+        # DO UPDATE yang tidak mengubah apa pun, bukan DO NOTHING: hanya
+        # dengan itu RETURNING memberi id baris lama dalam satu pernyataan.
+        kembalikan db_ambil_semua(diri._db jika koneksi == kosong selain koneksi,
+            """INSERT INTO antrean_tugas (nama, muatan, status, kunci, siap_pada, dibuat_pada)
+             VALUES (?, ?, 'menunggu', ?, ?, ?)
+             ON CONFLICT (nama, kunci) DO UPDATE SET kunci = excluded.kunci
+             RETURNING id""",
+            [nama, _muatan_json(muatan), kunci, siap, kini])[0]["id"]
+    }
+
+    # _klaim(nama, sewa) -> baris tugas yang kini dipegang pemanggil, atau
+    # kosong. Satu pernyataan: SQLite memegang kunci tulis sejak awal, jadi
+    # dua proses tidak bisa memilih baris yang sama. `klaim_lama` terisi bila
+    # tugas diambil dari pekerja lain yang sewanya habis.
+    _klaim(nama, sewa) {
+        variabel kini = diri._kini()
+        variabel tanda = teks_gabung(["?"] * panjang(nama), ", ")
+        variabel baris = db_ambil_semua(diri._db,
+            """UPDATE antrean_tugas
+             SET status = 'berjalan', percobaan = percobaan + 1, siap_pada = ?,
+                 klaim_lama = klaim, klaim = lower(hex(randomblob(16)))
+             WHERE id = (SELECT id FROM antrean_tugas
+                         WHERE siap_pada <= ? AND nama IN (""" + tanda + """)
+                         ORDER BY siap_pada, id LIMIT 1)
+             RETURNING id, nama, muatan, kunci, percobaan, galat, klaim, klaim_lama""",
+            [kini + sewa, kini] + nama)
+        kembalikan baris[0] jika panjang(baris) > 0 selain kosong
+    }
+
+    # Laporan di bawah hanya berlaku selama token klaim masih cocok:
+    # pekerja yang sewanya sudah diambil alih tidak boleh menimpa keadaan
+    # milik pemegang baru. -> benar bila berlaku.
+    _perpanjang(id, klaim, sewa) {
+        kembalikan diri._ubah("UPDATE antrean_tugas SET siap_pada = ? WHERE id = ? AND klaim = ? AND status = 'berjalan'",
+                              [diri._kini() + sewa, id, klaim]) > 0
+    }
+
+    _tunda(id, klaim, jeda, galat) {
+        kembalikan diri._ubah("""UPDATE antrean_tugas SET status = 'menunggu', siap_pada = ?, klaim = NULL, galat = ?
+                               WHERE id = ? AND klaim = ? AND status = 'berjalan'""",
+                              [diri._kini() + jeda, galat, id, klaim]) > 0
+    }
+
+    _akhiri(id, klaim, status, galat) {
+        kembalikan diri._ubah("""UPDATE antrean_tugas SET status = ?, siap_pada = NULL, klaim = NULL, galat = ?, akhir_pada = ?
+                               WHERE id = ? AND klaim = ?""",
+                              [status, galat, diri._kini(), id, klaim]) > 0
+    }
+
+    # _hangus(baris, alasan): jatah habis karena sewa percobaan terakhir lewat;
+    # tidak ada percobaan baru. Token pemegang lama dipulihkan: bila ia
+    # ternyata hanya lambat, laporannya (selesai atau galat aslinya) tetap
+    # menggantikan vonis ini, jadi pekerjaan yang jadi tidak tercatat mati.
+    _hangus(baris, alasan) {
+        kembalikan diri._ubah("""UPDATE antrean_tugas SET status = 'mati', siap_pada = NULL, percobaan = percobaan - 1,
+                                      klaim = klaim_lama, galat = ?, akhir_pada = ?
+                               WHERE id = ? AND klaim = ?""",
+                              [alasan, diri._kini(), baris["id"], baris["klaim"]]) > 0
+    }
+
+    # lihat(id) -> kamus keadaan satu tugas, atau kosong. `muatan` adalah teks
+    # JSON mentah, karena muatan yang rusak pun harus bisa diperiksa.
+    lihat(id) {
+        kembalikan db_ambil_satu(diri._db, f"SELECT {_KOLOM} FROM antrean_tugas WHERE id = ?", [id])
+    }
+
+    # tugas_mati(batas = 100) -> daftar kamus seperti lihat(), terbaru dulu.
+    tugas_mati(batas = 100) {
+        _bulat("batas", batas, 1, 1000000)
+        kembalikan db_ambil_semua(diri._db,
+            f"SELECT {_KOLOM} FROM antrean_tugas WHERE status = 'mati' ORDER BY akhir_pada DESC, id DESC LIMIT ?", [batas])
+    }
+
+    # ulangi(id) -> benar bila tugas mati itu kembali menunggu dengan jatah
+    # percobaan penuh; salah bila tidak ada atau tidak mati.
+    ulangi(id) {
+        kembalikan diri._ubah("""UPDATE antrean_tugas SET status = 'menunggu', siap_pada = ?, percobaan = 0, klaim = NULL, akhir_pada = NULL
+                               WHERE id = ? AND status = 'mati'""",
+                              [diri._kini(), id]) > 0
+    }
+
+    # bersihkan(umur, status = "selesai") -> jumlah tugas yang dihapus: yang
+    # berakhir paling sedikit `umur` detik lalu. Kunci idempotensinya ikut
+    # dilupakan.
+    bersihkan(umur, status = "selesai") {
+        _bulat("umur", umur, 0, _DETIK_MAKS)
+        jika tidak (status dalam ["selesai", "mati"]) {
+            naikkan GalatAntrean(f"status harus \"selesai\" atau \"mati\", bukan {repr(status)}")
+        }
+        kembalikan diri._ubah("DELETE FROM antrean_tugas WHERE status = ? AND akhir_pada <= ?",
+                              [status, diri._kini() - umur])
+    }
+
+    # statistik() -> kamus {nama tugas: {menunggu, berjalan, selesai, mati,
+    # telat}}. `telat` = berapa detik tugas tertua sudah boleh diambil tetapi
+    # belum diambil siapa pun; angka yang terus naik berarti pekerja kurang
+    # atau tidak ada yang menangani nama itu.
+    statistik() {
+        variabel kini = diri._kini()
+        variabel hasil = {}
+        untuk b dalam db_ambil_semua(diri._db,
+            """SELECT nama, sum(status = 'menunggu') AS menunggu, sum(status = 'berjalan') AS berjalan,
+                    sum(status = 'selesai') AS selesai, sum(status = 'mati') AS mati,
+                    max(0, ? - coalesce(min(siap_pada), ?)) AS telat
+             FROM antrean_tugas GROUP BY nama ORDER BY nama""", [kini, kini]) {
+            variabel nama = b["nama"]
+            hapus_kunci(b, "nama")
+            hasil[nama] = b
+        }
+        kembalikan hasil
+    }
+
+    tutup() {
+        db_tutup(diri._db)
+    }
+}
+
+# Yang diterima penangan: id, nama, muatan (sudah diurai), kunci, percobaan
+# (1 = pertama). `id` tetap sama di setiap percobaan.
+kelas Tugas {
+    init(q, baris, muatan, sewa) {
+        diri._antrean = q
+        diri._token = baris["klaim"]
+        diri._sewa = sewa
+        diri.id = baris["id"]
+        diri.nama = baris["nama"]
+        diri.muatan = muatan
+        diri.kunci = baris["kunci"]
+        diri.percobaan = baris["percobaan"]
+    }
+
+    # perpanjang(): mulai lagi sewa penuh dari sekarang. Dipanggil berkala
+    # oleh penangan yang lama. Galat bila tugas sudah diambil pekerja lain;
+    # biarkan galat itu menghentikan penangan.
+    perpanjang() {
+        jika tidak diri._antrean._perpanjang(diri.id, diri._token, diri._sewa) {
+            naikkan GalatAntrean(f"sewa tugas {diri.id} sudah habis dan diambil pekerja lain")
+        }
+    }
+}
+
+# _jeda(n, awal, maks) -> jeda sebelum percobaan ulang ke-n: awal * 2^(n-1),
+# digandakan bertahap supaya `ulang` yang besar tidak meluap.
+fungsi _jeda(n, awal, maks) {
+    variabel d = awal
+    selagi n > 1 dan d < maks {
+        d = d * 2
+        n -= 1
+    }
+    kembalikan min(d, maks)
+}
+
+# Pekerja(q, sewa=, jeda_kosong=, tidur=): mengerjakan tugas satu per satu.
+#   sewa        : detik sebelum tugas yang tidak dilaporkan boleh diambil
+#                 pekerja lain. Harus lebih lama dari penangan terlama, atau
+#                 penangan memanggil t.perpanjang().
+#   jeda_kosong : detik tidur saat tidak ada tugas siap
+kelas Pekerja {
+    init(q, sewa = 300, jeda_kosong = 1, tidur = henti) {
+        jika tidak adalah_instansi(q, Antrean) {
+            naikkan GalatAntrean(f"Pekerja memerlukan Antrean, bukan {jenis(q)}")
+        }
+        jika tidak bisa_dipanggil(tidur) {
+            naikkan GalatAntrean("tidur harus fungsi")
+        }
+        # Jam berpresisi 1 detik, jadi sewa 1 detik bisa langsung habis.
+        _bulat("sewa", sewa, 2, _DETIK_MAKS)
+        # henti() di POSIX meluap di atas ±4294 detik.
+        _bulat("jeda_kosong", jeda_kosong, 1, 3600)
+        diri._antrean = q
+        diri._sewa = sewa
+        diri._jeda_kosong = jeda_kosong
+        diri._tidur = tidur
+        diri._penangan = {}
+        diri._berhenti = salah
+        diri._catatan = log.ambil_pencatat("antrean")
+    }
+
+    # Pencatatan yang gagal (disk penuh, stderr tertutup) tidak boleh
+    # menggagalkan tugas yang sudah selesai.
+    _catat(level, pesan, baris) {
+        coba {
+            diri._catatan.catat(level, f"tugas {baris["id"]} {repr(baris["nama"])} {pesan}",
+                                {"tugas": baris["id"], "nama": baris["nama"], "percobaan": baris["percobaan"]})
+        } kecuali e {
+            lewati
+        }
+    }
+
+    # tangani(nama, kerja, ...): daftarkan `kerja`, fungsi satu argumen Tugas.
+    # Pekerja hanya mengambil nama yang terdaftar; nama lain tetap menunggu.
+    #   ulang      : jumlah percobaan ulang setelah yang pertama
+    #   jeda_ulang : jeda pertama; berlipat dua sampai `jeda_maks`
+    tangani(nama, kerja, ulang = 3, jeda_ulang = 30, jeda_maks = 3600) {
+        _teks_wajib("nama tugas", nama)
+        jika punya(diri._penangan, nama) {
+            naikkan GalatAntrean(f"tugas {repr(nama)} sudah punya penangan")
+        }
+        jika tidak bisa_dipanggil(kerja) {
+            naikkan GalatAntrean(f"penangan tugas {repr(nama)} harus fungsi, bukan {jenis(kerja)}")
+        }
+        _bulat("ulang", ulang, 0, 1000000)
+        _bulat("jeda_ulang", jeda_ulang, 1, _DETIK_MAKS)
+        _bulat("jeda_maks", jeda_maks, jeda_ulang, _DETIK_MAKS)
+        diri._penangan[nama] = {"kerja": kerja, "ulang": ulang, "jeda_ulang": jeda_ulang, "jeda_maks": jeda_maks}
+    }
+
+    # berhenti(): dipanggil dari dalam penangan. Tugas itu diselesaikan dan
+    # dilaporkan, tidak ada tugas lain yang diambil, lalu jalankan() kembali.
+    berhenti() {
+        diri._berhenti = benar
+    }
+
+    _lapor(berlaku, baris) {
+        jika tidak berlaku {
+            diri._catat(log.PERINGATAN, "sewanya habis dan sudah diambil pekerja lain; hasilnya dibuang", baris)
+        }
+    }
+
+    # Galat dicatat ke log SEBELUM ditulis ke basis data: penangan yang gagal
+    # di tengah transaksinya sendiri masih mengunci berkas itu, dan penulisan
+    # yang ikut gagal tidak boleh menelan sebab aslinya.
+    _matikan(baris, alasan) {
+        diri._catat(log.GALAT, "mati: " + alasan, baris)
+        diri._lapor(diri._antrean._akhiri(baris["id"], baris["klaim"], "mati", alasan[:_GALAT_MAKS]), baris)
+    }
+
+    # _coba_kerja(kerja, tugas) -> kosong bila sukses, atau teks galatnya.
+    _coba_kerja(kerja, tugas) {
+        coba {
+            # Fungsi ber-`hasilkan` hanya membuat generator; isinya belum
+            # jalan, jadi jangan dihitung sukses.
+            jika jenis(kerja(tugas)) == "generator" {
+                kembalikan "penangan memakai 'hasilkan' sehingga isinya tidak dijalankan"
+            }
+        } kecuali e {
+            kembalikan penjadwal._pesan_galat(e)
+        }
+        kembalikan kosong
+    }
+
+    _proses(baris) {
+        variabel aturan = diri._penangan[baris["nama"]]
+        variabel q = diri._antrean
+        # Percobaan dihitung saat klaim, jadi tugas yang selalu membunuh
+        # prosesnya juga kehabisan jatah. klaim_lama kosong berarti percobaan
+        # sebelumnya dilaporkan gagal: ia dijadwalkan ulang dengan sah, dan
+        # `ulang` yang kemudian diturunkan tidak boleh membatalkannya.
+        jika baris["klaim_lama"] != kosong dan baris["percobaan"] > aturan["ulang"] + 1 {
+            variabel alasan = "sewa habis pada percobaan terakhir: pekerja mati atau tugas lebih lama dari sewa"
+            jika baris["galat"] != kosong {
+                alasan = alasan + "; galat sebelumnya: " + baris["galat"]
+            }
+            diri._catat(log.GALAT, "mati: " + alasan, baris)
+            kembalikan diri._lapor(q._hangus(baris, alasan[:_GALAT_MAKS]), baris)
+        }
+        variabel muatan = kosong
+        coba {
+            muatan = json.json_urai(baris["muatan"])
+        } kecuali e {
+            kembalikan diri._matikan(baris, "muatan rusak: " + penjadwal._pesan_galat(e))
+        }
+        variabel pesan = diri._coba_kerja(aturan["kerja"], Tugas(q, baris, muatan, diri._sewa))
+        jika pesan == kosong {
+            diri._lapor(q._akhiri(baris["id"], baris["klaim"], "selesai", kosong), baris)
+            kembalikan diri._catat(log.INFO, "selesai", baris)
+        }
+        jika baris["percobaan"] > aturan["ulang"] {
+            kembalikan diri._matikan(baris, pesan)
+        }
+        variabel jeda = _jeda(baris["percobaan"], aturan["jeda_ulang"], aturan["jeda_maks"])
+        diri._catat(log.PERINGATAN, f"gagal: {pesan}; percobaan ulang {baris["percobaan"]}/{aturan["ulang"]} dalam {jeda} detik", baris)
+        diri._lapor(q._tunda(baris["id"], baris["klaim"], jeda, pesan[:_GALAT_MAKS]), baris)
+    }
+
+    # kerjakan_satu() -> benar bila ada tugas yang diambil (apa pun hasilnya),
+    # salah bila tidak ada yang siap. Untuk mengosongkan antrean dari cron:
+    #     selagi p.kerjakan_satu() { lewati }
+    kerjakan_satu() {
+        jika panjang(diri._penangan) == 0 {
+            naikkan GalatAntrean("belum ada penangan; panggil tangani() dulu")
+        }
+        variabel baris = diri._antrean._klaim(kunci(diri._penangan), diri._sewa)
+        jika baris == kosong {
+            kembalikan salah
+        }
+        diri._proses(baris)
+        kembalikan benar
+    }
+
+    # jalankan(henti_bila=): gelung pekerja. Memblokir sampai berhenti()
+    # dipanggil atau henti_bila(), yang diperiksa sebelum setiap tugas,
+    # mengembalikan nilai benar.
+    jalankan(henti_bila = kosong) {
+        jika henti_bila != kosong dan tidak bisa_dipanggil(henti_bila) {
+            naikkan GalatAntrean("henti_bila harus fungsi")
+        }
+        diri._berhenti = salah
+        selagi tidak diri._berhenti dan (henti_bila == kosong atau tidak henti_bila()) {
+            jika tidak diri.kerjakan_satu() {
+                diri._tidur(diri._jeda_kosong)
+            }
+        }
+    }
+}

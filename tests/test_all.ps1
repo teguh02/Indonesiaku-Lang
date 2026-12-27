@@ -197,6 +197,19 @@ if (Test-Path $paket) {
     }
 }
 
+# Generator proyek `indk buat` (Fase 14): hasilnya dijalankan sungguhan.
+$buat = Join-Path $PSScriptRoot "test_buat.ps1"
+if (Test-Path $buat) {
+    Write-Host ""
+    $total++
+    & powershell -ExecutionPolicy Bypass -File $buat
+    if ($LASTEXITCODE -eq 0) {
+        $passed++
+    } else {
+        $failed++; $failures += "buat"
+    }
+}
+
 # Jalur lebih dari 260 karakter: skrip, impor, dan operasi berkas (T-W10).
 $panjang = Join-Path $PSScriptRoot "test_jalur_panjang.ps1"
 if (Test-Path $panjang) {

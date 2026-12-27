@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Penyimpanan berkas unggahan.
+#
+# Empat aturan, karena nama dan isi berkas sepenuhnya dikuasai pengunggah:
+#   1. jenis ditentukan dari ISI (byte awal), bukan ekstensi atau Content-Type;
+#   2. nama di disk dibuat server dari sumber acak kriptografis;
+#   3. direktorinya di luar akar statis, jadi hanya terbaca lewat rute yang
+#      memeriksa login;
+#   4. nama asli hanya data: disimpan di basis data, ditampilkan ter-escape,
+#      tidak pernah menjadi bagian jalur atau header.
+
+impor berkas
+impor bita
+impor jalur
+
+UKURAN_MAKS = 524288
+NAMA_MAKS = 120
+
+# [tipe MIME, ekstensi unduhan, byte awal]
+_JENIS = [
+    ["application/pdf", "pdf", [37, 80, 68, 70, 45]],
+    ["image/png", "png", [137, 80, 78, 71, 13, 10, 26, 10]],
+    ["image/jpeg", "jpg", [255, 216, 255]]
+]
+
+# jenis_isi(isi) -> tipe MIME, atau kosong bila bukan jenis yang diizinkan.
+fungsi jenis_isi(isi) {
+    variabel b = bita.ke_bita(isi)
+    untuk j dalam _JENIS {
+        jika b[0:panjang(j[2])] == j[2] {
+            kembalikan j[0]
+        }
+    }
+    kembalikan kosong
+}
+
+fungsi ekstensi(tipe) {
+    untuk j dalam _JENIS {
+        jika j[0] == tipe { kembalikan j[1] }
+    }
+    kembalikan "bin"
+}
+
+# nama_tampil(nama) -> nama asli tanpa komponen direktori dan karakter kendali.
+fungsi nama_tampil(nama) {
+    variabel hasil = []
+    untuk c dalam daftar(ganti(nama, "\\", "/")) {
+        jika c == "/" {
+            hasil = []
+        } jika_lain ord(c) >= 32 dan ord(c) != 127 dan panjang(hasil) < NAMA_MAKS {
+            tambah(hasil, c)
+        }
+    }
+    kembalikan teks_gabung(hasil, "") jika panjang(hasil) > 0 selain "tanpa nama"
+}
+
+# simpan(akar, isi) -> nama acak di disk. Ditulis ke nama sementara dulu:
+# unduhan tidak pernah melihat berkas setengah jadi.
+fungsi simpan(akar, isi) {
+    variabel nama = bita.ke_heksa(acak_bita(16))
+    variabel sementara = jalur.gabung(akar, nama + ".tmp")
+    tulis_semua(sementara, isi)
+    berkas.ganti_nama(sementara, jalur.gabung(akar, nama))
+    kembalikan nama
+}
+
+fungsi baca_isi(akar, nama) {
+    kembalikan baca_semua(jalur.gabung(akar, nama))
+}
+
+fungsi buang_berkas(akar, nama) {
+    variabel j = jalur.gabung(akar, nama)
+    jika jalur.ada(j) { hapus_berkas(j) }
+}

@@ -40,7 +40,7 @@ ISI = [
 PENANDA = ISI[0].encode()
 
 GARIS = {  # awalan komentar per baris
-    **dict.fromkeys([".idk", ".py", ".sh", ".ps1", ".yml", ".conf"], "# "),
+    **dict.fromkeys([".idk", ".py", ".sh", ".ps1", ".toml", ".yml", ".conf"], "# "),
     **dict.fromkeys(["Dockerfile", "Makefile", ".gitignore", ".gitattributes",
                      ".dockerignore", ".editorconfig"], "# "),
     **dict.fromkeys([".c", ".h", ".js"], "// "),

@@ -1,0 +1,5 @@
+# Sandi tidak dikirim lewat koneksi polos; pesannya tidak memuat sandi.
+impor surel
+cetak("sebelum")
+surel.Klien("contoh.id", keamanan="tanpa", pengguna="u", sandi="RAHASIA")
+cetak("tidak tercetak")
