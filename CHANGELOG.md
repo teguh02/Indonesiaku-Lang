@@ -36,6 +36,13 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   **Belum ada:** batas waktu membuka koneksi TCP, *pool*, session store.
   Diuji golden `pustaka_redis`, tiga pasangan `tests/galat`, dan
   `tests/redis_driver.sh` (server palsu, TLS, Redis 7 di Docker).
+- **Contoh `examples/administrasi_mahasiswa/`: aplikasi SSR lengkap.** Masuk
+  dan keluar, sesi, CSRF, tiga peran, CRUD SQLite, validasi formulir,
+  pencarian berhalaman, dan unggah dokumen. Diuji lewat HTTP oleh
+  `tests/administrasi_mahasiswa.sh`, termasuk uji negatif keamanan. Celah yang
+  ditemukan dicatat di `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md`.
+- **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
+  sudah jadi. Nama atau nilai berisi baris baru ditolak.
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
@@ -87,6 +94,17 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
   `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+- **Unggahan biner di modul `web`.** Berkas berisi byte non-ASCII diurai dalam
+  waktu kuadratik (50 KB = 13,6 detik) dan kehilangan byte di batas potongan,
+  jadi setiap PNG rusak. Kini linear dan utuh. `filename` yang memuat `;`
+  tidak lagi terpotong.
+- **`%XX` non-ASCII** di formulir, query, dan parameter URL kini dibaca sebagai
+  UTF-8: `Jos%C3%A9` menjadi `José`, bukan `JosÃ©`.
+- **`app.statis()` di Windows** selalu menjawab 404. Pemeriksaan tautannya kini
+  juga mengikuti symlink dan junction di Windows.
+- `soket_baca()` tidak lagi menahan 64 KB memori untuk setiap potongan kecil.
+- `bita.ke_bita()` mengembalikan byte asli untuk teks yang bukan UTF-8 sah.
+- `teks_cari()`, `teks_pisah()`, dan `teks_pangkas()` linear pada teks non-ASCII.
 
 ### Keamanan
 
@@ -96,6 +114,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diubah
 
+- ⚠️ Modul `web` menjawab **400** untuk badan yang lebih pendek dari
+  `Content-Length` dan multipart tanpa pemisah penutup (dulu diproses sebagian),
+  menolak baris baru di nilai header dan tujuan `web.alihkan()`, serta menutup
+  koneksi bila kepala permintaan melewati 64 KB.
 - `indk paket` memakai modul `toml`. Bentuk manifest yang didukung tetap sama
   (larik, teks berkutip tunggal, kunci bertitik, desimal, dan tanggal tetap
   ditolak), dan galatnya kini menyebut kolom. Kini juga diterima: `1_000`,

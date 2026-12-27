@@ -82,6 +82,11 @@ Value nativeFnId(int argCount, Value* args);              // id(x)
 // panjang(teks) - Mengembalikan panjang string
 Value nativeFnPanjang(int argCount, Value* args);
 Value nativeFnPanjangByte(int argCount, Value* args);
+Value nativeFnTeksCari(int argCount, Value* args);       // _teks_cari(teks, cari)
+Value nativeFnTeksPisah(int argCount, Value* args);      // _teks_pisah(teks, pemisah, maks)
+Value nativeFnTeksPangkas(int argCount, Value* args); // _teks_pangkas(teks)
+Value nativeFnTeksBita(int argCount, Value* args);       // _teks_bita(teks)
+Value nativeFnDekodePersen(int argCount, Value* args);   // _dekode_persen(teks)
 
 // huruf_besar(teks) - Ubah ke huruf besar
 Value nativeFnHurofBesar(int argCount, Value* args);

@@ -1,0 +1,364 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Aplikasi administrasi mahasiswa: rute, sesi, dan otorisasi.
+#
+# buat(opsi) mengembalikan web.Aplikasi yang belum membuka port, jadi seluruh
+# alur juga bisa diuji lewat app.tangani() / modul uji_http.
+#
+# Urutan pemeriksaan tiap permintaan:
+#   header keamanan -> muat sesi & peran dari basis data -> CSRF -> peran rute
+#
+# Yang menolak selalu server. Tombol yang disembunyikan di templat hanya
+# kenyamanan.
+
+impor "pustaka/http.idk"
+impor web
+impor templat
+impor validasi
+impor jalur
+impor data
+impor unggahan
+
+PERAN = ["admin", "petugas", "pembaca"]
+PROGRAM_STUDI = ["Informatika", "Sistem Informasi", "Teknik Komputer", "Bisnis Digital"]
+STATUS = ["aktif", "cuti", "lulus"]
+PER_HALAMAN = 10
+DOKUMEN_MAKS = 5
+UMUR_SESI = 1800
+
+# Berkas 512 KB + ruang untuk pembungkus multipart.
+_BADAN_MAKS = unggahan.UKURAN_MAKS + 16384
+
+# Karakter kendali (termasuk NUL dan baris baru) tidak punya tempat di kolom
+# satu baris. Tanda "<" sengaja DITERIMA: menahannya di sini hanya memberi rasa
+# aman palsu, yang mencegah XSS adalah escaping saat keluar.
+_SATU_BARIS = "[^\\x00-\\x1f\\x7f]+"
+
+_SKEMA_MAHASISWA = {
+    "nim": {"wajib": benar, "pola": "[0-9]{8,15}"},
+    "nama": {"wajib": benar, "panjang_min": 2, "panjang_maks": 100, "pola": _SATU_BARIS},
+    "surel": {"tipe": "email", "wajib": benar},
+    "program_studi": {"wajib": benar, "pilihan": PROGRAM_STUDI},
+    "angkatan": {"tipe": "bulat", "wajib": benar, "min": 1990, "maks": 2100},
+    "status": {"wajib": benar, "pilihan": STATUS}
+}
+
+_SKEMA_DAFTAR = {
+    "cari": {"panjang_maks": 100, "bawaan": ""},
+    "halaman": {"tipe": "bulat", "min": 1, "maks": 1000000, "bawaan": 1}
+}
+
+_SKEMA_MASUK = {
+    "nama": {"wajib": benar, "panjang_maks": 64},
+    "sandi": {"wajib": benar, "panjang_maks": 256, "pangkas": salah}
+}
+
+_HEADER_KEAMANAN = [
+    ["Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; "
+        + "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"],
+    ["X-Content-Type-Options", "nosniff"],
+    ["X-Frame-Options", "DENY"],
+    ["Referrer-Policy", "same-origin"],
+    ["Cache-Control", "no-store"]
+]
+
+fungsi _amankan(res) {
+    untuk h dalam _HEADER_KEAMANAN {
+        res = web.tambah_header(res, h[0], h[1])
+    }
+    kembalikan res
+}
+
+# _id(t) -> bulat positif, atau kosong. Pembatas panjang mencegah luapan int64.
+fungsi _id(t) {
+    jika panjang(t) > 15 atau tidak validasi.adalah_bulat(t) { kembalikan kosong }
+    kembalikan ke_bulat(t)
+}
+
+fungsi _pilihan(nilai_semua, terpilih) {
+    kembalikan [{"nilai": n, "terpilih": n == terpilih} untuk n dalam nilai_semua]
+}
+
+# buat(opsi) -> web.Aplikasi.
+#   basis_data     berkas SQLite
+#   unggahan       direktori dokumen (sudah ada, di luar aset)
+#   templat, aset  direktori templat dan berkas statis
+#   https          benar bila peramban mengaksesnya lewat HTTPS (kuki Secure)
+#   iterasi        biaya hash sandi
+#   proxy          alamat reverse proxy tepercaya; tanpa ini semua klien di
+#                  belakang proxy berbagi satu kuncian percobaan masuk
+fungsi buat(opsi) {
+    variabel k = data.buka(opsi["basis_data"])
+    variabel akar_dokumen = opsi["unggahan"]
+    variabel tampilan = templat.mesin(opsi["templat"])
+    variabel toko = web.TokoSesi(UMUR_SESI)
+    variabel pembatas = web.PembatasPercobaan(5, 300)
+    variabel app = web.Aplikasi(_BADAN_MAKS)
+    app.proxy_tepercaya(opsi["proxy"])
+    variabel opsi_kuki = {"path": "/", "httponly": benar, "samesite": "Strict",
+                          "secure": opsi["https"]}
+    # Dibandingkan saat nama tidak dikenal, supaya lama jawaban tidak
+    # membocorkan nama mana yang terdaftar.
+    variabel hash_umpan = web.hash_sandi("umpan", opsi["iterasi"])
+    variabel keadaan = {"bersih_berikut": waktu() + 60}
+
+    fungsi halaman(req, kode, nama, isi) {
+        isi["pengguna"] = req["pengguna"]
+        isi["csrf"] = web.token_csrf(toko, req["sid"])
+        kembalikan web.html(kode, tampilan.render(nama, isi))
+    }
+
+    fungsi tolak(req, kode, pesan) {
+        kembalikan halaman(req, kode, "pesan.html", {"judul": ke_teks(kode), "pesan": pesan})
+    }
+
+    # --- middleware ---------------------------------------------------------
+
+    app.gunakan(fungsi(req, teruskan) {
+        variabel res = teruskan(req)
+        # Aset boleh disimpan cache dan sudah membawa nosniff sendiri.
+        kembalikan res jika potong(req["path"], 0, 6) == "/aset/" selain _amankan(res)
+    })
+
+    app.gunakan(fungsi(req, teruskan) {
+        jika waktu() > keadaan["bersih_berikut"] {
+            toko.bersihkan()
+            keadaan["bersih_berikut"] = waktu() + 60
+        }
+        req["sid"] = ambil(web.baca_kuki(req), "sesi", "")
+        req["pengguna"] = kosong
+        variabel isi = toko.ambil(req["sid"])
+        jika isi != kosong dan "pengguna_id" dalam isi {
+            # Peran dibaca ulang dari basis data: mencabut akun atau
+            # menurunkan perannya berlaku seketika, bukan setelah sesi habis.
+            variabel u = data.pengguna_ber_id(k, isi["pengguna_id"])
+            jika u adalah kosong {
+                toko.hapus(req["sid"])
+            } selain {
+                isi["peran"] = u["peran"]
+                req["pengguna"] = u
+            }
+        }
+        jika tidak web.periksa_csrf(toko, req) {
+            kembalikan tolak(req, 403, "Formulir kedaluwarsa atau tidak sah. Muat ulang halaman lalu coba lagi.")
+        }
+        kembalikan teruskan(req)
+    })
+
+    app.galat(fungsi(req, e) {
+        tulis_galat("aplikasi: " + req["metode"] + " " + req["path"] + " (id " + req["id"] + "): "
+            + ke_teks(e) + "\n")
+        kembalikan _amankan(web.teks(500, "Terjadi kesalahan di server."))
+    })
+
+    # untuk_peran(peran, penangan) -> penangan yang hanya berjalan untuk peran itu.
+    fungsi untuk_peran(peran, penangan) {
+        variabel penjaga = web.wajib_peran(toko, peran)
+        kembalikan fungsi(req) {
+            jika req["pengguna"] adalah kosong dan req["metode"] != "POST" {
+                kembalikan web.alihkan("/masuk")
+            }
+            variabel ditolak = penjaga(req)
+            jika ditolak != kosong {
+                kembalikan ditolak jika req["pengguna"] adalah kosong selain tolak(req, 403, "Peran Anda tidak berhak melakukan ini.")
+            }
+            kembalikan penangan(req)
+        }
+    }
+
+    variabel semua_peran = PERAN
+    variabel pengelola = ["admin", "petugas"]
+
+    # dengan_mahasiswa(penangan) -> penangan(req, m), atau 404.
+    fungsi dengan_mahasiswa(penangan) {
+        kembalikan fungsi(req) {
+            variabel m = data.mahasiswa(k, _id(req["params"]["id"]))
+            jika m adalah kosong { kembalikan tolak(req, 404, "Mahasiswa tidak ditemukan.") }
+            kembalikan penangan(req, m)
+        }
+    }
+
+    # --- masuk dan keluar ---------------------------------------------------
+
+    fungsi halaman_masuk(req, kode, pesan) {
+        # Formulir masuk juga ber-CSRF, jadi pengunjung perlu sesi anonim.
+        variabel baru = toko.ambil(req["sid"]) adalah kosong
+        jika baru { req["sid"] = toko.buat({}) }
+        variabel res = halaman(req, kode, "masuk.html", {"judul": "Masuk", "pesan": pesan})
+        kembalikan web.set_kuki(res, "sesi", req["sid"], opsi_kuki) jika baru selain res
+    }
+
+    app.rute("GET", "/", fungsi(req) { kembalikan web.alihkan("/mahasiswa") })
+
+    app.rute("GET", "/masuk", fungsi(req) {
+        jika req["pengguna"] != kosong { kembalikan web.alihkan("/mahasiswa") }
+        kembalikan halaman_masuk(req, 200, "")
+    })
+
+    app.rute("POST", "/masuk", fungsi(req) {
+        variabel h = validasi.periksa(req["form"], _SKEMA_MASUK)
+        jika tidak h.sah { kembalikan halaman_masuk(req, 400, "Nama dan sandi wajib diisi.") }
+        # Nama + alamat: penyerang dari alamat lain tidak bisa mengunci akun
+        # orang. Diperiksa SEBELUM menghitung hash yang mahal.
+        variabel kunci_batas = huruf_kecil(h.nilai["nama"]) + "|" + req["alamat"]
+        jika pembatas.terkunci(kunci_batas) {
+            kembalikan halaman_masuk(req, 429, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.")
+        }
+        variabel u = data.pengguna_bernama(k, h.nilai["nama"])
+        variabel cocok = web.periksa_sandi(h.nilai["sandi"],
+            hash_umpan jika u adalah kosong selain u["sandi"])
+        jika u adalah kosong atau tidak cocok {
+            pembatas.gagal(kunci_batas)
+            kembalikan halaman_masuk(req, 401, "Nama atau sandi salah.")
+        }
+        pembatas.berhasil(kunci_batas)
+        # Sesi BARU, bukan toko.putar(): ID maupun token CSRF dari sebelum
+        # masuk tidak ikut terbawa.
+        toko.hapus(req["sid"])
+        variabel sid = toko.buat({"pengguna_id": u["id"], "peran": u["peran"]})
+        kembalikan web.set_kuki(web.alihkan("/mahasiswa"), "sesi", sid, opsi_kuki)
+    })
+
+    app.rute("POST", "/keluar", fungsi(req) {
+        toko.hapus(req["sid"])
+        kembalikan web.set_kuki(web.alihkan("/masuk"), "sesi", "",
+            {"path": "/", "httponly": benar, "samesite": "Strict", "secure": opsi["https"], "max-age": 0})
+    })
+
+    # --- mahasiswa ----------------------------------------------------------
+
+    app.rute("GET", "/mahasiswa", untuk_peran(semua_peran, fungsi(req) {
+        variabel h = validasi.periksa(req["query"], _SKEMA_DAFTAR)
+        jika tidak h.sah { kembalikan tolak(req, 400, "Parameter pencarian tidak sah.") }
+        variabel hasil = data.cari_mahasiswa(k, h.nilai["cari"], h.nilai["halaman"], PER_HALAMAN)
+        kembalikan halaman(req, 200, "daftar.html", {
+            "judul": "Mahasiswa", "cari": h.nilai["cari"], "hasil": hasil,
+            "sebelum": hasil["halaman"] - 1, "sesudah": hasil["halaman"] + 1,
+            "ada_sesudah": hasil["halaman"] < hasil["jumlah_halaman"],
+            "boleh_kelola": req["pengguna"]["peran"] dalam pengelola
+        })
+    }))
+
+    # Satu formulir untuk tambah dan ubah: aturan yang sama, templat yang sama.
+    fungsi formulir(req, kode, judul, tujuan, isi, galat) {
+        kembalikan halaman(req, kode, "formulir.html", {
+            "judul": judul, "tujuan": tujuan,
+            "isi": {f: ambil(isi, f, "") untuk f dalam kunci(_SKEMA_MAHASISWA)},
+            "galat": {f: teks_gabung(ambil(galat, f, []), "; ") untuk f dalam kunci(_SKEMA_MAHASISWA)},
+            "program_studi": _pilihan(PROGRAM_STUDI, ambil(isi, "program_studi", "")),
+            "status": _pilihan(STATUS, ambil(isi, "status", ""))
+        })
+    }
+
+    # periksa_formulir(req, id) -> validasi.Hasil termasuk keunikan NIM.
+    fungsi periksa_formulir(req, id) {
+        variabel h = validasi.periksa(req["form"], _SKEMA_MAHASISWA)
+        jika h.sah dan data.nim_dipakai(k, h.nilai["nim"], id) {
+            kembalikan validasi.Hasil({"nim": ["sudah dipakai mahasiswa lain"]}, h.nilai)
+        }
+        kembalikan h
+    }
+
+    # Didaftarkan sebelum "/mahasiswa/:id": rute dicocokkan berurutan.
+    app.rute("GET", "/mahasiswa/baru", untuk_peran(pengelola, fungsi(req) {
+        kembalikan formulir(req, 200, "Tambah mahasiswa", "/mahasiswa", {"status": "aktif"}, {})
+    }))
+
+    app.rute("POST", "/mahasiswa", untuk_peran(pengelola, fungsi(req) {
+        variabel h = periksa_formulir(req, 0)
+        jika tidak h.sah {
+            kembalikan formulir(req, 422, "Tambah mahasiswa", "/mahasiswa", req["form"], h.galat)
+        }
+        kembalikan web.alihkan("/mahasiswa/" + ke_teks(data.tambah_mahasiswa(k, h.nilai)))
+    }))
+
+    fungsi rincian(req, m, kode, galat_unggah) {
+        kembalikan halaman(req, kode, "rincian.html", {
+            "judul": m["nama"], "m": m, "dokumen": data.dokumen_milik(k, m["id"]),
+            "galat_unggah": galat_unggah, "ukuran_maks_kb": unggahan.UKURAN_MAKS // 1024,
+            "boleh_kelola": req["pengguna"]["peran"] dalam pengelola,
+            "boleh_hapus": req["pengguna"]["peran"] == "admin"
+        })
+    }
+
+    app.rute("GET", "/mahasiswa/:id", untuk_peran(semua_peran, dengan_mahasiswa(fungsi(req, m) {
+        kembalikan rincian(req, m, 200, "")
+    })))
+
+    app.rute("GET", "/mahasiswa/:id/ubah", untuk_peran(pengelola, dengan_mahasiswa(fungsi(req, m) {
+        kembalikan formulir(req, 200, "Ubah mahasiswa", "/mahasiswa/" + ke_teks(m["id"]), m, {})
+    })))
+
+    app.rute("POST", "/mahasiswa/:id", untuk_peran(pengelola, dengan_mahasiswa(fungsi(req, m) {
+        variabel tujuan = "/mahasiswa/" + ke_teks(m["id"])
+        variabel h = periksa_formulir(req, m["id"])
+        jika tidak h.sah {
+            kembalikan formulir(req, 422, "Ubah mahasiswa", tujuan, req["form"], h.galat)
+        }
+        data.ubah_mahasiswa(k, m["id"], h.nilai)
+        kembalikan web.alihkan(tujuan)
+    })))
+
+    app.rute("POST", "/mahasiswa/:id/hapus", untuk_peran(["admin"], dengan_mahasiswa(fungsi(req, m) {
+        variabel lampiran = data.dokumen_milik(k, m["id"])
+        # Baris dulu, berkas kemudian: gagal di tengah hanya menyisakan berkas
+        # yatim, bukan baris yang menunjuk berkas hilang.
+        data.hapus_mahasiswa(k, m["id"])
+        untuk d dalam lampiran { unggahan.buang_berkas(akar_dokumen, d["berkas"]) }
+        kembalikan web.alihkan("/mahasiswa")
+    })))
+
+    # --- dokumen ------------------------------------------------------------
+
+    app.rute("POST", "/mahasiswa/:id/dokumen", untuk_peran(pengelola, dengan_mahasiswa(fungsi(req, m) {
+        variabel b = ambil(req["berkas"], "dokumen", kosong)
+        jika b adalah kosong { kembalikan rincian(req, m, 422, "Pilih berkas lebih dulu.") }
+        jika panjang_byte(b["isi"]) > unggahan.UKURAN_MAKS {
+            kembalikan rincian(req, m, 413, "Berkas terlalu besar.")
+        }
+        variabel tipe = unggahan.jenis_isi(b["isi"])
+        jika tipe adalah kosong {
+            kembalikan rincian(req, m, 415, "Isi berkas bukan PDF, PNG, atau JPEG.")
+        }
+        jika panjang(data.dokumen_milik(k, m["id"])) >= DOKUMEN_MAKS {
+            kembalikan rincian(req, m, 422, "Jumlah dokumen sudah mencapai batas.")
+        }
+        variabel nama = unggahan.simpan(akar_dokumen, b["isi"])
+        coba {
+            data.tambah_dokumen(k, m["id"], unggahan.nama_tampil(b["nama_berkas"]), nama, tipe,
+                                panjang_byte(b["isi"]))
+        } kecuali e {
+            unggahan.buang_berkas(akar_dokumen, nama)
+            naikkan e
+        }
+        kembalikan web.alihkan("/mahasiswa/" + ke_teks(m["id"]))
+    })))
+
+    fungsi dengan_dokumen(penangan) {
+        kembalikan fungsi(req) {
+            variabel d = data.dokumen(k, _id(req["params"]["id"]))
+            jika d adalah kosong { kembalikan tolak(req, 404, "Dokumen tidak ditemukan.") }
+            kembalikan penangan(req, d)
+        }
+    }
+
+    app.rute("GET", "/dokumen/:id", untuk_peran(semua_peran, dengan_dokumen(fungsi(req, d) {
+        # attachment: berkas unggahan tidak pernah dirender di asal kita.
+        variabel nama = "dokumen-" + ke_teks(d["id"]) + "." + unggahan.ekstensi(d["tipe"])
+        kembalikan http_response(200, d["tipe"], unggahan.baca_isi(akar_dokumen, d["berkas"]),
+            [["Content-Disposition", "attachment; filename=\"" + nama + "\""]])
+    })))
+
+    app.rute("POST", "/dokumen/:id/hapus", untuk_peran(pengelola, dengan_dokumen(fungsi(req, d) {
+        data.hapus_dokumen(k, d["id"])
+        unggahan.buang_berkas(akar_dokumen, d["berkas"])
+        kembalikan web.alihkan("/mahasiswa/" + ke_teks(d["mahasiswa_id"]))
+    })))
+
+    app.statis("/aset", opsi["aset"])
+    kembalikan app
+}
