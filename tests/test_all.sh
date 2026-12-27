@@ -695,6 +695,18 @@ if [ -f tests/unduh_server.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul antrean (Fase 21): beberapa proses pekerja berebut tugas, dan tugas
+# dari pekerja yang dibunuh diambil lagi.
+if [ -f tests/antrean_pekerja.sh ]; then
+    echo ""
+    if bash tests/antrean_pekerja.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES antrean-pekerja"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul berkas: tautan simbolik tidak pernah diikuti dalam operasi pohon.
 if [ -f tests/berkas_tautan.sh ]; then
     echo ""
