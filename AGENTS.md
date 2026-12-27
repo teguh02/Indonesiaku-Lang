@@ -566,6 +566,17 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   DESTINATION directory (rename is only atomic within one filesystem). A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
+- **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
+  (MIME, no network).** Every header value goes through `_satu_baris` and every
+  command through `_perintah`, which both reject CR/LF -- never write to the
+  socket around them. Server text never enters an AUTH error (it may echo the
+  credentials); elsewhere it goes through `_bersih`. A missing STARTTLS must stay
+  an error, and leftover plaintext after the 220 must abort. `tests/galat/surel_*`
+  contain line numbers from both files.
+- **SIGPIPE is ignored on POSIX once a program uses a socket**
+  (`sistemAbaikanSigpipe` via `indkEnsureWinsock`), otherwise writing to a closed peer
+  kills the process (exit 141) before `kecuali` runs. Any new code that creates a
+  socket must call it; child processes get `SIG_DFL` back in `src/sistem.c`.
 - **`kecuali` takes a bare class name only**: `kecuali pola.GalatPola` is a compile error, so modules tell users to `dari pola impor GalatPola`. And `jenis()` returns `"angka"` for both bulat and desimal -- check for a whole number with `ke_bulat(x) adalah x` (identity distinguishes `1` from `1.0`).
 - **Fase 6 standard-library modules are namespace modules in `pustaka/`** (`koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`), used as `impor koleksi` / `dari koleksi impor Penghitung`, and deliberately **unprefixed** — unlike the older `pustaka/*.idk` files (`mat_`, `teks_`) that exist only for the shared-namespace `impor "..."` form. Both styles coexist; do not convert the old ones without checking every `examples/pustaka_*.idk`. `test_panduan.sh` runs every ```indonesiaku block, so a new module needs a runnable guide section.
 

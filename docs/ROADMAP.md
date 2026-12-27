@@ -1059,7 +1059,7 @@ kalkulator-indonesiaku/
 
 ### Fase 21 — Real-time, cache, komunikasi dan background processing
 
-**Status:** ⬜ belum. **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
+**Status:** 🟨 sebagian (V1 email SMTP: `pustaka/surel.idk`). **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
 
 **Tujuan:** aplikasi nyata memiliki WebSocket, Redis/cache, email, antrean tugas dan scheduler. Utamakan library `.idk` di atas primitive native yang sudah teruji; **tidak semua fitur harus dibuat di C atau menjadi keyword compiler**.
 
@@ -1068,7 +1068,7 @@ kalkulator-indonesiaku/
 1. [ ] Buat rencana terpisah: `docs/RENCANA_FITUR/websocket.md`, `redis_cache.md`, `email_smtp.md`, `background_jobs_scheduler.md` dan matriks dependensi native vs `.idk`.
 2. [ ] **(prioritas 4 — terakhir)** Implementasikan **WebSocket** untuk server dan klien: handshake, frame text/binary, ping/pong, close, batas ukuran pesan, autentikasi/origin yang aman, backpressure dan integrasi async. Uji malformed frame serta klien terputus.
 3. [ ] **(prioritas 2)** Implementasikan **Redis** client beserta pooling yang terukur, timeout/TLS/auth, TTL, namespace key, cache-aside dan opsi session store. Hindari cache secrets sembarangan; uji gagal koneksi dan invalidasi.
-4. [ ] **(prioritas 1 — mulai dulu)** Implementasikan **email SMTP** dengan STARTTLS/SMTP TLS, validasi sertifikat, auth aman, MIME/multipart, lampiran, batas ukuran, dan pencegahan header injection. Sediakan contoh notifikasi dan reset password tanpa menyimpan rahasia di kode.
+4. [x] **(prioritas 1 — selesai, V1)** Implementasikan **email SMTP** dengan STARTTLS/SMTP TLS, validasi sertifikat, auth aman, MIME/multipart, lampiran, batas ukuran, dan pencegahan header injection. Sediakan contoh notifikasi dan reset password tanpa menyimpan rahasia di kode. *(`pustaka/surel.idk`, rencana `docs/RENCANA_FITUR/selesai/smtp.md`; ditunda: OAuth2, `cid:`, DKIM, batas waktu connect)*
 5. [ ] Implementasikan **background job queue**: enqueue, worker, retry dengan exponential backoff, idempotency key, dead-letter/error handling, concurrency limit dan shutdown. Bedakan pengiriman *at least once* dari klaim *exactly once*; gunakan Redis/DB sebagai backend sesuai kebutuhan.
 6. [ ] **(prioritas 3)** Implementasikan **scheduler** untuk tugas sekali jalan/berulang, timezone dan DST, locking bila lebih dari satu worker, kebijakan misfire, retry serta graceful shutdown.
 7. [ ] Buat contoh teruji: chat WebSocket minimal, cache CRUD, email notifikasi, import data dalam job, dan backup terjadwal. Masukkan tes integrasi container terisolasi untuk Redis/SMTP serta negative/security tests.
@@ -1222,7 +1222,7 @@ kalkulator-indonesiaku/
 | 18 | Enkripsi/kriptografi dan keamanan interpreter/VM | 🟨 sebagian — modul `kripto` V1 selesai (AES-256-GCM, ChaCha20-Poly1305, HKDF, CSPRNG, hash kata sandi PBKDF2); Argon2id belum tersedia (mbedTLS belum mendukung); keamanan runtime/VM (sandbox lanjutan) belum diaudit terpisah |
 | 19 | Kelengkapan pustaka, XML, validasi, dokumentasi ala kategori W3Schools | 🟨 sebagian — modul `validasi`, `tanggal_waktu`, `xml` V1 selesai; dokumentasi gaya W3Schools (per-kategori interaktif) belum dikerjakan |
 | 20 | Async I/O, concurrency dan cancellation | ⬜ belum — belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
-| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | ⬜ belum — kosong total, peluang terbesar untuk pustaka baru (lihat rekomendasi) |
+| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — SMTP V1 selesai (`pustaka/surel.idk`); sisanya lihat Fase 21 |
 | 22 | Logging, profiling, observability, kompatibilitas dan keamanan rilis | 🟨 sebagian — Observability V1 selesai (`app.pantau()`: /health, /ready, /metrics Prometheus; `log.idk` format JSON + request_id); profiling (`indk profil`) sudah ada dari fase sebelumnya; kompatibilitas rilis lintas-OS belum diaudit penuh |
 | 23 | Byte/buffer, streaming, ZIP/TAR/gzip dan keamanan arsip | 🟨 sebagian — V1 gzip/zlib + TAR/TAR.GZ/ZIP dengan ekstraksi aman; tipe `bita`/stream belum |
 | 24 | Unicode, i18n, konfigurasi, YAML/TOML dan serialisasi | 🟨 sebagian — modul `konfigurasi` (.env/INI) dan `unicode` (huruf besar/kecil/lipat Latin-Yunani-Sirilik) V1 selesai; **TOML dan YAML belum ada modul publik** meski parser TOML privat sudah ada di `paket.idk` (lihat rekomendasi — tinggal diekstrak)

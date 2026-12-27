@@ -3466,6 +3466,130 @@ menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 > jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan
 > (Fase 17 langkah 4–6) dan belum ada.
 
+### 2.35 `pustaka/surel.idk` — mengirim email (SMTP)
+
+Menyusun email (teks, HTML, lampiran) dan mengirimkannya lewat server SMTP
+dengan TLS. Tersedia sejak rilis sesudah 1.8.0 (Fase 21 V1).
+
+**Reset sandi.** Kredensial dibaca dari lingkungan, tidak pernah ditulis di
+kode:
+
+```indonesiaku
+impor surel
+impor kripto
+dari surel impor GalatSurel
+
+fungsi surel_reset(alamat, token) {
+    tautan = "https://contoh.id/reset?token=" + token
+    kembalikan surel.Pesan("Toko Kami <no-reply@contoh.id>", alamat, "Atur ulang sandi",
+        teks="Buka tautan ini dalam 30 menit:\n" + tautan + "\n\nAbaikan bila bukan Anda.",
+        html="<p><a href=\"" + tautan + "\">Atur ulang sandi</a></p>")
+}
+
+fungsi kirim_surel(pesan) {
+    # SMTP_HOST=smtp.contoh.id SMTP_PENGGUNA=toko SMTP_SANDI=... indk app.idk
+    host = ambil_lingkungan("SMTP_HOST")
+    jika host == kosong {
+        cetak("SMTP_HOST belum disetel, email tidak dikirim")
+        kembalikan salah
+    }
+    coba {
+        surel.Klien(host, pengguna=ambil_lingkungan("SMTP_PENGGUNA"),
+                    sandi=ambil_lingkungan("SMTP_SANDI")).kirim(pesan)
+        kembalikan benar
+    } kecuali GalatSurel sebagai e {
+        tulis_galat("email gagal: " + e.pesan + "\n")   # tidak pernah memuat sandi
+        kembalikan salah
+    }
+}
+
+kirim_surel(surel_reset("budi@contoh.id", kripto.token_url()))
+```
+
+Simpan **hash** token di basis data, bukan tokennya, dan beri masa berlaku.
+
+**Notifikasi** ke beberapa orang dengan lampiran, tanpa mengirim (berguna di
+tes):
+
+```indonesiaku
+impor surel
+p = surel.Pesan("toko@contoh.id", ["Budi <budi@contoh.id>", ("Santoso, Ani", "ani@contoh.id")],
+    "Pesanan 1042 dibayar ☕", teks="Total: Rp10.000",
+    tembusan_buta="arsip@contoh.id", kepala={"Auto-Submitted": "auto-generated"})
+p.lampirkan("nota.csv", "barang,harga\nkopi,10000\n")
+cetak(p.penerima())          # ["budi@contoh.id", "ani@contoh.id", "arsip@contoh.id"]
+cetak("arsip@" dalam p.mime())   # salah — tembusan buta tidak masuk header
+```
+
+Banyak pesan lewat satu koneksi:
+
+```indonesiaku-takjalan
+dengan surel.Klien("smtp.contoh.id", pengguna=u, sandi=s) sebagai k {
+    untuk p dalam antrean {
+        hasil = k.kirim(p)
+        cetak(hasil["diterima"], hasil["ditolak"])   # ditolak: {alamat: (kode, teks)}
+    }
+}
+```
+
+#### `surel.Pesan(pengirim, kepada, subjek, ...)`
+
+| Parameter | Arti |
+|---|---|
+| `teks`, `html` | Isi; minimal salah satu. Keduanya → penerima memilih (`multipart/alternative`) |
+| `kepada`, `tembusan`, `tembusan_buta`, `balas_ke` | Satu alamat atau daftar alamat: `"budi@x.id"`, `"Budi <budi@x.id>"`, atau tupel `("Budi", "budi@x.id")` |
+| `kepala` | Kamus header tambahan, mis. `{"List-Unsubscribe": "<https://...>"}` |
+| `tanggal`, `id_pesan` | Bawaan: sekarang (UTC) dan acak; diisi hanya untuk tes |
+| `maks_ukuran` | Batas bita pesan jadi, bawaan 25 MiB (`surel.MAKS_UKURAN`) |
+
+`.lampirkan(nama, data, tipe=)` menerima teks atau daftar bita;
+`.lampirkan_berkas(jalur, nama=, tipe=)` membaca dari disk. Tipe ditebak dari
+ekstensi. `.mime()` mengembalikan pesan jadinya sebagai teks.
+
+#### `surel.Klien(host, ...)`
+
+| Parameter | Bawaan | Arti |
+|---|---|---|
+| `keamanan` | `"starttls"` | `"starttls"` (port 587), `"tls"` (465), `"tanpa"` (25, hanya server lokal) |
+| `port` | menurut `keamanan` | |
+| `pengguna`, `sandi` | `kosong` | Diisi keduanya atau tidak sama sekali (`AUTH PLAIN`/`LOGIN`) |
+| `batas_waktu` | `30` | Detik per operasi soket dan per balasan server |
+| `izinkan_auth_polos` | `salah` | Izinkan sandi lewat `keamanan="tanpa"` |
+| `nama_ehlo` | `"localhost"` | Nama yang diperkenalkan ke server |
+
+`kirim(pesan)` membuka dan menutup koneksi sendiri, dan mengembalikan kamus
+`{"id", "diterima", "ditolak"}`. **Periksa `"ditolak"`** bila penerimanya lebih
+dari satu: sebagian ditolak bukan galat.
+
+#### Jaminan
+
+- **Tidak pernah diam-diam turun ke koneksi polos.** Server yang tidak
+  menawarkan STARTTLS menghasilkan `GalatKeamananSurel` sebelum sandi atau
+  pesan terkirim. Sertifikat selalu diverifikasi; untuk CA internal setel
+  `INDK_CA_BUNDLE`.
+- **Header injection ditolak.** CR, LF, dan karakter kontrol di subjek, nama,
+  alamat, header tambahan, atau nama lampiran menghasilkan `GalatPesanSurel`.
+  Satu teks adalah satu alamat, jadi `"a@x.id, b@y.id"` dari formulir ditolak.
+- **Pesan galat tidak memuat sandi**, juga bila server menggemakannya.
+- Isi HTML **tidak** di-escape: escape data pengguna dulu (lihat
+  `templat.aman`).
+
+| Galat | Kapan |
+|---|---|
+| `GalatSurel` | Induk semuanya |
+| `GalatPesanSurel` | Alamat, header, atau ukuran tidak sah; belum ada yang terkirim |
+| `GalatKeamananSurel` | STARTTLS tidak tersedia, atau sandi lewat koneksi polos |
+| `GalatSambunganSurel` | Koneksi, TLS, batas waktu. `.mungkin_terkirim` benar bila koneksi putus sesudah isi dikirim: mengulang bisa menggandakan email |
+| `GalatSmtp` | Server menolak: `.kode`, `.ditolak`, dan `.sementara` (4xx, coba lagi nanti) |
+| `GalatAutentikasiSurel` | Pengguna/sandi ditolak (turunan `GalatSmtp`) |
+
+`kirim()` memblokir sampai server menjawab; di aplikasi web, permintaan
+pengguna ikut menunggu. Ditolak (`GalatIzin`) di `--sandbox`.
+
+> **Belum tersedia:** batas waktu untuk *membuka* koneksi, OAuth2 (`XOAUTH2`),
+> gambar sebaris (`cid:`), DKIM (biasanya dikerjakan server SMTP), alamat
+> non-ASCII, antrean dan pengiriman ulang otomatis.
+
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 
 Dua aplikasi contoh lengkap menunjukkan penggunaan pustaka standar untuk

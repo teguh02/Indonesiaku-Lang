@@ -5,6 +5,26 @@ Semua perubahan penting pada proyek ini akan didokumentasikan dalam file ini.
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Belum dirilis]
+
+### Ditambahkan
+
+- **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
+  teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
+  STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
+  diverifikasi, `AUTH PLAIN`/`LOGIN`, batas waktu dan batas ukuran. Server
+  tanpa STARTTLS adalah galat, bukan penurunan ke koneksi polos; CR/LF di
+  header dan alamat ditolak; galat bertipe tidak pernah memuat sandi. Belum
+  ada: OAuth2, gambar sebaris, DKIM, antrean. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.35.
+
+### Diperbaiki
+
+- **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
+  (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
+  web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
+  `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+
 ## [1.8.0] - 2026-11-21
 
 ### Ditambahkan

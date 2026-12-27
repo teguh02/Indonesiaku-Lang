@@ -70,7 +70,7 @@ dengan klien sebagai k { k.kirim(p) }           # banyak pesan, satu koneksi
 7. `tembusan_buta` hanya masuk amplop, tidak pernah ke header.
 
 Badan selalu *quoted-printable* dan lampiran selalu base64, jadi pesan selalu
-7-bit dengan baris ≤ 76 dan tidak bergantung pada `8BITMIME`. Pembatas MIME
+7-bit dengan baris badan ≤ 76 (header ≤ 998) dan tidak bergantung pada `8BITMIME`. Pembatas MIME
 diawali `=_`, yang mustahil muncul di kedua penyandian itu, jadi tidak perlu
 acak. Dot-stuffing dilakukan sekali, saat pengiriman.
 
@@ -116,6 +116,7 @@ ulang otomatis (Fase 21 langkah 5), penerimaan email (IMAP/POP3).
 ## 7. Risiko & alternatif
 
 - Mengabaikan SIGPIPE mengubah disposisi sinyal proses inang bila VM ditanam
-  lewat C API; hanya diubah bila masih `SIG_DFL`.
+  lewat C API; hanya diubah bila masih `SIG_DFL`. Program bersoket yang
+  keluarannya dipipakan ke `head` juga tidak lagi dihentikan sinyal itu.
 - Alternatif "7bit bila ASCII, selain itu QP" ditolak: dua jalur penyandian
   untuk penghematan beberapa byte.
