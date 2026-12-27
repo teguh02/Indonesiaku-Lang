@@ -1337,7 +1337,9 @@ dan `json`.
 - Query string diurai ke `req["query"]`; `%20` dan `+` didekode. Kunci
   berulang: yang terakhir menang.
 - Galat dari penangan → **500**, dan detailnya **tidak bocor ke klien**;
-  pesan aslinya ditulis ke `tulis_galat()` untuk operator.
+  pesan aslinya ditulis ke `tulis_galat()` untuk operator. Ini berlaku untuk
+  nilai apa pun yang dinaikkan, termasuk `naikkan "teks"`; penangan
+  `app.galat()` menerima nilai itu apa adanya sebagai `e`.
 
 **Nama header huruf kecil.** Sejak 1.4.0 `http_urai_request()`
 menyeragamkan nama header menjadi huruf kecil, sesuai sifat
