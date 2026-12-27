@@ -398,7 +398,9 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   and module bodies. `abortNested()` also closes upvalues BEFORE lowering
   `stackTop`. A suspended generator owns its handlers and captured variables
   (`suspendFrameState`/`resumeFrameState`); anything new that lives per frame
-  must be moved there too. Golden: `generator_coba_closure`.
+  must be moved there too. Every compiler path that drops a local uses
+  `emitPopLocal()`: a bare `OP_POP` on a captured one leaves its upvalue open
+  on a dead slot, which suspension would then carry along. Golden: `generator_coba_closure`.
 - **A new `Table` on a heap object needs THREE edits, not one.** `ObjClass.fields`
   (class attributes) had to be `initTable`d in `newClass`, `freeTable`d in
   `freeObject`, and — the one that silently corrupts — `markTable`d in

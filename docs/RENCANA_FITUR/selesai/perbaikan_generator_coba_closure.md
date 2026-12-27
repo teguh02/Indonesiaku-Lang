@@ -18,7 +18,7 @@ tanpa fitur itu.
 ## 1. Masalah
 
 `docs/SPESIFIKASI.md` §10 menjanjikan semua galat runtime dapat ditangkap.
-Empat keadaan melanggarnya:
+Closure juga dijanjikan memegang variabelnya sendiri. Lima keadaan melanggarnya:
 
 - **G1.** `coba { x = 1 // 0 } kecuali e { ... }` di badan generator, fungsi
   yang dipanggil `peta`/`saring`, metode ajaib yang dipanggil dari C, atau badan
@@ -29,6 +29,11 @@ Empat keadaan melanggarnya:
   menangkap galat pemanggil, lalu hilang setelah generator dilanjutkan.
 - **G3.** `hasilkan` menutup upvalue tanpa membukanya lagi, sehingga badan
   generator dan closure melihat dua variabel berbeda.
+
+- **G3b.** `hentikan` dan `lanjut` membuang variabel lokal badan gelung tanpa
+  menutup upvalue-nya, juga di fungsi biasa. Closure lalu membaca slot stack
+  yang sudah dipakai nilai lain. Perbaikan G3 bergantung pada ini: upvalue
+  basi tidak boleh ikut dipindahkan ke generator.
 
 ## 2. Sintaks usulan
 
@@ -49,6 +54,7 @@ Tidak ada sintaks baru.
 | Bagian | Perubahan |
 |---|---|
 | `src/vm.c` | `runWithHandlers()` menggantikan gelung penangkap galat yang hanya ada di `interpret()`; dipakai juga oleh `callFromNative()` dan `resumeGenerator()`. `abortNested()` menyatukan tiga salinan pembersihan dan menutup upvalue sebelum stack diturunkan. `suspendFrameState()`/`resumeFrameState()` memindahkan handler dan upvalue. `OP_IMPORT_MODULE` menaikkan galat modul. |
+| `src/compiler.c` | `emitPopLocal()` dipakai `endScope()` dan `popLocalsToDepth()`, sehingga setiap jalan keluar dari lingkup menutup variabel yang ditangkap. |
 | `src/object.h`, `src/object.c` | `ObjGenerator` menyimpan daftar upvalue dan handler; `ObjUpvalue.slot` mencatat slot asalnya. |
 | `src/memory.c` | Upvalue milik generator ditandai; larik handler dibebaskan. |
 

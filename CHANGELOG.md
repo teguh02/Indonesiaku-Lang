@@ -82,6 +82,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   dilanjutkan, `kecuali`-nya sendiri tidak lagi bekerja.
 - **Closure di dalam generator terputus dari variabelnya setelah `hasilkan`.**
   Badan generator dan closure kini tetap berbagi satu variabel, seperti Python.
+- **Closure yang menangkap variabel di badan gelung bisa membaca nilai lain
+  setelah `hentikan` atau `lanjut`.** Variabelnya kini tetap utuh, seperti
+  saat badan gelung selesai biasa.
 - **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
   pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
   pengimpor bisa menangkapnya.

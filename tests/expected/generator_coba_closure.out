@@ -38,6 +38,9 @@ badan melihat 2 100
 51
 badan melihat 51 200
 (70, 200) 71
+== closure memegang variabelnya setelah hentikan dan lanjut ==
+[100, 200, 300, 400, 500, "x1"] [100, 200, 300, 400, 500, "x2"] [100, 200, 300, 400, 500, "x2"]
+100 200 300 x
 == closure tetap sah setelah generator gagal atau dibuang ==
 Pembagian dengan nol.
 ["akhir"] ["akhir"]

@@ -110,6 +110,33 @@ cetak(naik())
 lanjutkan(it, kosong)
 cetak(lihat(), naik())
 
+cetak("== closure memegang variabelnya setelah hentikan dan lanjut ==")
+fungsi keluar_gelung(cara) {
+    f = kosong
+    untuk i dalam [1, 2] {
+        variabel p = 0
+        variabel x = "x" + ke_teks(i)
+        f = fungsi() { kembalikan x }
+        jika cara == "hentikan" { hentikan }
+        jika cara == "lanjut" { lanjut }
+    }
+    kembalikan [100, 200, 300, 400, 500, f()]
+}
+cetak(keluar_gelung("hentikan"), keluar_gelung("lanjut"), keluar_gelung("biasa"))
+fungsi g_hentikan() {
+    f = kosong
+    selagi benar {
+        variabel p = 0
+        variabel q = 0
+        variabel x = "x"
+        f = fungsi() { kembalikan x }
+        hentikan
+    }
+    hasilkan 1
+    cetak(100, 200, 300, f())
+}
+untuk x dalam g_hentikan() { lewati }
+
 cetak("== closure tetap sah setelah generator gagal atau dibuang ==")
 simpanan = []
 fungsi g_gagal() {
