@@ -2126,6 +2126,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-20 | Ikon pemasang dan pintasan | Lihat ikon berkas `Indonesiaku-Setup-<versi>.exe` di Explorer, ikon pojok kanan atas jendela wizard, ikon pintasan Start Menu, dan ikon entri "Indonesiaku" di Apps & features | Semuanya memakai logo `idk` persegi (latar gelap, teks `idk`, garis merah-putih). Bukan ikon kardus bawaan Inno Setup |
 | WIN-21 | Argumen ke berkas `.bat`/`.cmd` (T-W6) | Jalankan `tests\test_proses_batch.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `PROSES BATCH: semua lulus`; tidak ada berkas penanda `terbobol.txt` |
 | WIN-22 | Modul `berkas`: junction dan jalur non-ASCII (Fase 17) | Jalankan `tests\test_berkas_windows.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `berkas Windows: lulus`; isi target junction tidak terhapus |
+| WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
 
 ## 7. Hasil uji terakhir — `1.6.2`, 2026-11-11
 
@@ -2515,6 +2516,7 @@ sebagai bug hanya temuan terkonfirmasi.
 | T-W9 | Sedang | ✅ **Diperbaiki (1.6.0).** `ada_berkas()` memberi `salah` untuk berkas yang ada tetapi sedang dikunci proses lain (memakai `fopen`, bukan `stat`); `jalur.ada()` benar. Kini memakai metadata (`GetFileAttributesExW` / `stat`) yang sama dengan `jalur.ada()`; direktori dijawab `salah` di semua OS (dulu `benar` di Linux/macOS). Dijaga `tests/test_ada_berkas_terkunci.ps1` (sabotase: 2/4 merah) + `examples/ada_berkas.idk`, kasus WIN-17 dan PUS-06 |
 | T-W10 | Sedang | ✅ **Diperbaiki (1.6.0).** Jalur lebih dari 260 karakter tidak didukung: `ada_berkas` salah, `baca_semua` dan `isi_direktori` gagal, walau `LongPathsEnabled=1` (biner tanpa manifest `longPathAware`). Kini `keLebarJalur()` di `src/sistem.c` memberi awalan `\\?\` pada jalur yang bentuk absolutnya ≥ 248 karakter. Dijaga `tests/test_jalur_panjang.ps1` (sabotase per titik panggil: 6/6 merah), kasus WIN-18 |
 | T-W11 | Rendah | `jam()` mengukur waktu dinding di Windows, padahal dokumentasi menyebut waktu CPU (`clock()` di UCRT) |
+| T-W14 | Tinggi | **Diperbaiki di kode, menunggu uji paket rilis.** Handshake TLS 1.3 gagal dengan `SSL - Internal error` pada paket 1.6.2 yang terpasang (GCC 15.2 + mbedTLS 3.6.2); TLS 1.2 berhasil. Ditemukan CI saat menguji klien Redis dan SMTP. mbedTLS dinaikkan ke 3.6.8; regresi `tests/tls_lokal.sh` (WIN-24) |
 
 **Temuan tingkat tinggi yang tidak khas Windows** (bug bahasa, kemungkinan
 sama di macOS dan Linux). **Semuanya sudah diperbaiki.** Kolom Regresi menyebut

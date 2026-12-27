@@ -724,7 +724,7 @@ Bagian ini menyatukan rencana P1–P7, WDB-01–05, WEB-01–07, DX-01–02, SSR
    - **Model konkurensi ditulis apa adanya, bukan diklaim setara server produksi**: satu permintaan pada satu waktu. VM ini satu utas dan belum punya primitif thread, jadi worker/backpressure belum berlaku — lihat komentar `ponytail:` di `pustaka/web.idk`.
 2. [x] Perluas klien pustaka/http.idk sehingga http_ambil dapat menerima https:// (**P2**). Pilih TLS library yang terawat; aktifkan verifikasi CA dan hostname secara default; timeout dan redirect dibatasi; insecure-by-default dilarang.
    - Selesai 1.5.0: `http_ambil()` menerima `https://` lewat builtin
-     `tls_mulai(soket, host)`. Ditenagai **mbedTLS 3.6.2 (LTS)** yang di-vendor
+     `tls_mulai(soket, host)`. Ditenagai **mbedTLS (LTS, kini 3.6.8)** yang di-vendor
      di `src/vendor/mbedtls/` dan ditaut statis — biner tetap hanya menaut
      libc/libm, jadi sifat mandirinya terjaga. Dasar keputusan + angka
      pengukurannya ada di [`docs/ANALISIS/08_KEPUTUSAN_TLS.md`](ANALISIS/08_KEPUTUSAN_TLS.md).
