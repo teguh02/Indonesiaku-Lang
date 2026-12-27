@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
 // SPDX-License-Identifier: MIT
-// Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+// Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
 // https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
-// Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+// Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
 
 // usleep() is POSIX, not C11: glibc hides it under -std=c11 unless a
 // feature-test macro is set before the first system header (GCC 14 treats

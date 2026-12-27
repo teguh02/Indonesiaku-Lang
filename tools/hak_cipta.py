@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
 # SPDX-License-Identifier: MIT
-# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
 # https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
-# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
 
 """Pasang dan periksa pemberitahuan hak cipta di setiap berkas repositori.
 
@@ -32,10 +32,10 @@ ISI = [
     # Dipecah supaya pemeriksa SPDX tidak membaca baris ini sebagai deklarasi.
     "SPDX-" + f"FileCopyrightText: {PEMILIK}",
     "SPDX-" + f"License-Identifier: {LISENSI}",
-    "Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):",
+    "Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):",
     TAUTAN,
-    "Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; "
-    "pertahankan pemberitahuan ini.",
+    "Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); "
+    "pemberitahuan ini wajib dipertahankan.",
 ]
 PENANDA = ISI[0].encode()
 
@@ -117,13 +117,16 @@ def main():
         terpakai.update(cocok)
         isi = (AKAR / nama).read_bytes()
         # Pemberitahuan harus di awal berkas, bukan sekadar disebut di dalamnya.
-        ada = PENANDA in isi[:600]
+        ada = PENANDA in isi[:800]
         if cocok:
             if ada:
                 galat.append(f"{nama}: tercakup REUSE.toml ({cocok[0]}) tetapi juga "
                              "memuat pemberitahuan; pilih salah satu")
             continue
         if ada:
+            kurang = [b for b in ISI if b.encode() not in isi[:800]]
+            if kurang:
+                galat.append(f"{nama}: teks pemberitahuan tidak baku, kurang: {kurang[0]}")
             continue
         baris = komentar(nama)
         if baris is None:
