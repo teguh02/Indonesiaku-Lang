@@ -1,0 +1,6 @@
+cron "0 0 30 2 *" tidak sah: tanggal itu tidak pernah ada pada bulan yang dipilih
+[baris 158, kolom 72] dalam _galat_cron()
+    …on {repr(ekspresi)} tidak sah: {alasan}")
+                                             ^
+[baris 266, kolom 89] dalam init()
+[baris 3, kolom 38] dalam skrip
