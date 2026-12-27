@@ -1,0 +1,3 @@
+impor pajak
+fungsi hitung(n) { kembalikan n + pajak.tarif() }
+fungsi lama(n) { kembalikan n * pajak.tarif_lama() }

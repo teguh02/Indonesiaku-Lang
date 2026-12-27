@@ -1,0 +1,218 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/buat.idk - generator proyek `indk buat` (Fase 14, DX-01).
+#
+#     indk buat aplikasi <nama>    aplikasi REST: modul, konfigurasi, SQLite, tes
+#     indk buat pustaka <nama>     paket untuk `indk paket tambah`
+#     indk buat plugin <nama>      paket yang memasang diri ke web.Aplikasi
+#
+# Isi berkasnya ada di pustaka/buat_templat.idk; rancangannya di
+# docs/RENCANA_FITUR/selesai/boilerplate_library_plugin.md.
+
+impor buat_templat
+impor cli
+impor jalur
+impor paket
+dari cli impor GalatCli
+
+variabel _MAKS_PENULIS = 100
+
+# Nama lokal atau nama berkas di templat yang juga meng-impor proyeknya:
+# proyek bernama sama akan tertutup olehnya. tests/buat_cli.idk mencoba setiap nama yang
+# muncul di templat, jadi daftar ini tidak bisa tertinggal diam-diam.
+variabel _DIPAKAI_TEMPLAT = ["aplikasi", "app", "contoh", "e", "hasil", "klien", "masukan", "penggunaan"]
+
+
+# --- pemeriksaan masukan ---------------------------------------------------------
+
+# Nama yang lolos menjadi nama direktori, `nama` di manifest, dan (untuk
+# paket) nama di `impor`. paket.periksa_nama() hanya menerima [a-z0-9_], jadi
+# pemisah jalur, "..", dan huruf drive sudah tertolak di sini.
+fungsi _periksa_nama(nama) {
+    paket.periksa_nama(nama)
+    variabel apa = _jenis_nama(nama)
+    jika apa == "kata_kunci" {
+        naikkan GalatCli("nama '" + nama + "' adalah kata kunci bahasa, jadi tidak bisa diimpor")
+    }
+    jika apa == "bawaan" {
+        naikkan GalatCli("nama '" + nama + "' adalah nama bawaan bahasa; mengimpornya akan "
+                         + "menutupi " + nama + "()")
+    }
+    jika nama dalam _DIPAKAI_TEMPLAT atau nama[0] == "_" atau nama[0:4] == "uji_" {
+        naikkan GalatCli("nama '" + nama + "' bentrok dengan nama di dalam berkas templat; "
+                         + "pilih nama lain")
+    }
+}
+
+# Nama penulis masuk ke LICENSE dan manifest, jadi harus satu baris.
+fungsi _periksa_penulis(penulis) {
+    jika panjang(penulis) > _MAKS_PENULIS {
+        naikkan GalatCli("--penulis maksimal " + ke_teks(_MAKS_PENULIS) + " karakter")
+    }
+    untuk c dalam daftar(penulis) {
+        jika ord(c) < 32 atau ord(c) == 127 {
+            naikkan GalatCli("--penulis tidak boleh berisi baris baru atau karakter kontrol")
+        }
+    }
+    kembalikan penulis
+}
+
+fungsi _tanya(pertanyaan, bawaan) {
+    variabel jawab = input(pertanyaan + " [" + bawaan + "]: ")
+    jika jawab == kosong {
+        # stdin habis: jangan membuat proyek dari jawaban yang tidak pernah ada.
+        cetak()
+        naikkan GalatCli("masukan berakhir sebelum semua pertanyaan dijawab")
+    }
+    jawab = paket._rapikan(jawab)
+    kembalikan bawaan jika jawab == "" selain jawab
+}
+
+fungsi _lisensi_sah(t) {
+    jika huruf_kecil(t) == "mit" { kembalikan "MIT" }
+    jika huruf_kecil(t) == "tanpa" { kembalikan "tanpa" }
+    naikkan GalatCli("lisensi '" + t + "' tidak dikenal (pilih MIT atau tanpa)")
+}
+
+
+# --- penulisan -------------------------------------------------------------------
+
+# Ganti @NAMA@ dkk. Sekali jalan: nilai yang sudah masuk tidak dibaca ulang,
+# jadi penulis bernama "@PENULIS@" tetap teks biasa. "@" lain (actions/x@v4)
+# dibiarkan.
+fungsi _isi(templat, nilai) {
+    variabel bagian = paket._pisah(templat, "@")
+    variabel hasil = bagian[0]
+    variabel i = 1
+    selagi i < panjang(bagian) {
+        jika bagian[i] dalam nilai dan i + 1 < panjang(bagian) {
+            hasil = hasil + nilai[bagian[i]] + bagian[i + 1]
+            i = i + 2
+        } selain {
+            hasil = hasil + "@" + bagian[i]
+            i = i + 1
+        }
+    }
+    kembalikan hasil
+}
+
+fungsi _nilai(nama, versi, penulis, lisensi) {
+    variabel meta = ""
+    jika penulis != "" { meta = meta + "penulis = " + paket._kutip(penulis) + "\n" }
+    jika lisensi != "tanpa" { meta = meta + "lisensi = \"" + lisensi + "\"\n" }
+    kembalikan {
+        "META": meta,
+        "LISENSI": "" jika lisensi == "tanpa" selain ("\n## Lisensi\n\n" + lisensi + ", lihat [LICENSE](LICENSE).\n"),
+        "NAMA": nama,
+        "VERSI_INDK": versi,
+        "TAHUN": format_tanggal("%Y"),
+        "PENULIS": ("Kontributor " + nama) jika penulis == "" selain penulis
+    }
+}
+
+fungsi _tulis(akar, rel, isi) {
+    variabel induk = jalur.nama_direktori(rel)
+    variabel bertahap = akar
+    jika induk != "" {
+        untuk bagian dalam paket._pisah(induk, "/") {
+            bertahap = jalur.gabung(bertahap, bagian)
+            jika tidak jalur.adalah_direktori(bertahap) { buat_direktori(bertahap) }
+        }
+    }
+    tulis_semua(jalur.gabung(akar, rel), isi)
+}
+
+# buat(jenis_proyek, nama, versi, induk, penulis, lisensi) -> jalur proyek.
+fungsi buat(jenis_proyek, nama, versi, induk = ".", penulis = "", lisensi = "MIT") {
+    _periksa_nama(nama)
+    _periksa_penulis(penulis)
+    jika tidak jalur.adalah_direktori(induk) {
+        naikkan GalatCli("direktori '" + induk + "' tidak ada")
+    }
+    variabel tujuan = jalur.gabung(induk, nama)
+    # buat_direktori gagal bila APA PUN sudah ada di sana, termasuk tautan
+    # simbolik: tidak ada berkas pengguna yang bisa tertimpa, dan tidak ada
+    # celah antara memeriksa dan membuat.
+    coba {
+        buat_direktori(tujuan)
+    } kecuali GalatOS sebagai e {
+        jika _info_jalur(tujuan) != kosong atau _adalah_tautan(tujuan) {
+            naikkan GalatCli("'" + tujuan + "' sudah ada; tidak ada yang diubah")
+        }
+        naikkan e
+    }
+    variabel berkas = buat_templat.SUSUNAN[jenis_proyek]
+    jika lisensi != "tanpa" { berkas = berkas + [["LICENSE", buat_templat.LISENSI_MIT]] }
+    variabel nilai = _nilai(nama, versi, penulis, lisensi)
+    coba {
+        untuk b dalam berkas {
+            _tulis(tujuan, _isi(b[0], nilai), _isi(b[1], nilai))
+        }
+    } kecuali Galat sebagai e {
+        # Direktori ini baru saja dibuat di atas, jadi seluruh isinya milik kita.
+        paket.hapus_pohon(tujuan)
+        naikkan e
+    }
+    kembalikan tujuan
+}
+
+
+# --- perintah ----------------------------------------------------------------------
+
+variabel _LANGKAH = {
+    "aplikasi": ["indk utama.idk", "indk uji tests/uji_aplikasi.idk"],
+    "pustaka": ["indk examples/penggunaan.idk", "indk uji tests/uji_@NAMA@.idk"],
+    "plugin": ["indk examples/aplikasi.idk", "indk uji tests/uji_@NAMA@.idk"]
+}
+
+fungsi _jalankan(jenis_proyek, a, versi) {
+    # Nama diperiksa sebelum bertanya: tidak ada gunanya mengisi jawaban untuk
+    # nama yang akan ditolak.
+    _periksa_nama(a.nama)
+    variabel penulis = a.penulis
+    variabel lisensi = a.lisensi
+    jika a.tanya {
+        jika penulis == kosong { penulis = _tanya("Nama penulis", "Kontributor " + a.nama) }
+        jika lisensi == kosong { lisensi = _tanya("Lisensi (MIT/tanpa)", "MIT") }
+    }
+    lisensi = _lisensi_sah("MIT" jika lisensi == kosong selain lisensi)
+    variabel tujuan = buat(jenis_proyek, a.nama, versi, a.di, "" jika penulis == kosong selain penulis, lisensi)
+    cetak("dibuat " + jenis_proyek + " '" + a.nama + "' di " + tujuan)
+    cetak()
+    cetak("Langkah berikutnya:")
+    cetak("  cd " + (("\"" + tujuan + "\"") jika " " dalam tujuan selain tujuan))
+    untuk l dalam _LANGKAH[jenis_proyek] { cetak("  " + ganti(l, "@NAMA@", a.nama)) }
+}
+
+fungsi _daftarkan(induk, jenis_proyek, deskripsi, versi) {
+    variabel p = induk.sub(jenis_proyek, deskripsi)
+    p.argumen("nama", bantuan = "huruf kecil, angka, dan '_'; menjadi nama direktori")
+    p.argumen("--di", bawaan = ".", metavar = "DIREKTORI", bantuan = "direktori induk (bawaan: direktori kerja)")
+    p.argumen("--penulis", bantuan = "nama penulis untuk LICENSE dan manifest")
+    p.argumen("--lisensi", metavar = "MIT|tanpa", bantuan = "bawaan MIT; 'tanpa' tidak menulis LICENSE")
+    p.argumen("--tanya", aksi = "benar", bantuan = "tanyakan penulis dan lisensi yang belum diberikan")
+    p.tangani(fungsi(a) {
+        coba {
+            _jalankan(jenis_proyek, a, versi)
+        } kecuali GalatCli sebagai e {
+            naikkan e
+        } kecuali Galat sebagai e {
+            # Galat nama dari paket.idk dan galat OS dilaporkan satu baris juga.
+            naikkan GalatCli(ke_teks(e.pesan))
+        }
+    })
+}
+
+# utama(argumen, versi) -> kode keluar. Dipanggil oleh `indk buat`.
+fungsi utama(arg, versi) {
+    variabel akar = cli.Perintah("indk")
+    variabel p = akar.sub("buat", "Buat proyek baru yang langsung bisa dijalankan dan diuji.")
+    _daftarkan(p, "aplikasi", "aplikasi REST dengan konfigurasi, SQLite, dan tes", versi)
+    _daftarkan(p, "pustaka", "paket pustaka untuk dibagikan lewat `indk paket`", versi)
+    _daftarkan(p, "plugin", "paket yang memasang diri ke web.Aplikasi", versi)
+    kembalikan akar.jalankan(["buat"] + arg)
+}

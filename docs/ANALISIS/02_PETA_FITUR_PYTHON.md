@@ -290,7 +290,7 @@ Prioritas berdasarkan "apa yang dibutuhkan pemula dan aplikasi umum".
 | Interpreter + REPL | `indk` | ✅ | — |
 | Traceback yang jelas | `[baris N] dalam f()` | 🟡 tanpa kolom/potongan kode | 1 |
 | Formatter (`black`) | `indk rapikan` | ❌ | 7 |
-| Linter (`pyflakes`) | `indk periksa` | ❌ | 7 |
+| Linter (`pyflakes`, `vulture`) | `indk periksa`, `indk periksa --produksi` | ✅ | 7 |
 | Test runner | `indk uji` | ❌ | 7 |
 | Debugger (`pdb`) | `indk debug` / DAP | ❌ | 7 |
 | Language Server (LSP) + ekstensi VS Code | `editors/vscode-indonesiaku/server.js` | 🟡 diagnostics/completion/hover/definisi lokal tersedia; definisi lintas modul belum | 9 |

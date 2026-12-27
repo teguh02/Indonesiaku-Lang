@@ -1,0 +1,2 @@
+impor surat
+cetak(surat.publik())

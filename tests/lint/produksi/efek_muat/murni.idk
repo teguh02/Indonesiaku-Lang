@@ -1,0 +1,5 @@
+A = 1
+kelas Q {
+    n = 0
+    f(x) { kembalikan daftar(x) }
+}

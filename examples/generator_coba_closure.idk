@@ -1,0 +1,166 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# coba dan closure di dalam generator serta panggilan balik dari fungsi bawaan.
+
+cetak("== galat VM tertangkap di dalam generator ==")
+fungsi g_vm() {
+    coba { x = 1 // 0 } kecuali GalatBagiNol sebagai e { cetak("bagi nol:", e.pesan) }
+    coba { daftar_kosong = []  x = daftar_kosong[3] } kecuali e { cetak("indeks:", e) }
+    hasilkan 7
+}
+untuk x dalam g_vm() { cetak(x) }
+
+cetak("== galat VM tertangkap di dalam panggilan balik ==")
+fungsi aman(n) {
+    coba { kembalikan 10 // n } kecuali e { kembalikan "galat: " + ke_teks(e) }
+}
+cetak(peta(aman, [2, 0, 5]))
+fungsi dalam_sekali(n) {
+    coba { kembalikan peta(aman, [n, 0]) + [1 // 0] } kecuali e { kembalikan "luar: " + ke_teks(e) }
+}
+cetak(peta(dalam_sekali, [1]))
+kelas Teks {
+    _teks_() {
+        coba { x = 1 // 0 } kecuali e { kembalikan "teks aman" }
+    }
+}
+cetak(Teks())
+
+cetak("== galat VM di badan modul yang diimpor ==")
+coba { impor modul_contoh.gagal_dimuat } kecuali e { cetak("pengimpor menangkap:", e) }
+
+cetak("== galat yang tidak ditangkap tetap sampai ke pemanggil ==")
+fungsi bocor(n) { kembalikan 1 // n }
+coba { cetak(peta(bocor, [1, 0])) } kecuali e { cetak("pemanggil:", e) }
+fungsi g_bocor() {
+    hasilkan 1
+    coba { x = tidak_ada } kecuali GalatTipe sebagai e { cetak("salah jenis") }
+}
+coba { untuk x dalam g_bocor() { cetak(x) } } kecuali GalatNama sebagai e { cetak("pemanggil:", e.pesan) }
+
+cetak("== handler generator tertunda tidak menangkap galat pemanggil ==")
+fungsi g_handler() {
+    coba {
+        coba { hasilkan 1  hasilkan 2 } kecuali a { cetak("SALAH TANGKAP", a) }
+    } kecuali e { cetak("SALAH TANGKAP", e) }
+}
+fungsi pakai() { untuk x dalam g_handler() { naikkan "dari pemanggil" } }
+coba { pakai() } kecuali e { cetak(e) }
+fungsi pakai_vm() { untuk x dalam g_handler() { y = 1 // 0 } }
+coba { pakai_vm() } kecuali e { cetak(e) }
+
+cetak("== handler generator hidup lagi setelah dilanjutkan ==")
+fungsi g_lanjut() {
+    coba {
+        hasilkan "a"
+        coba {
+            hasilkan "b"
+            naikkan "dalam"
+        } kecuali e { cetak("dalam menangkap:", e) }
+        hasilkan "c"
+        x = 1 // 0
+    } kecuali e { cetak("luar menangkap:", e) }
+    hasilkan "d"
+}
+untuk x dalam g_lanjut() { cetak(x) }
+
+cetak("== dua generator berselang ==")
+fungsi g_selang(nama) {
+    i = 0
+    selagi i < 2 {
+        coba {
+            hasilkan nama + ke_teks(i)
+            naikkan "galat " + nama
+        } kecuali e { cetak("ditangkap", nama, e) }
+        i += 1
+    }
+}
+p = iter(g_selang("p"))
+q = iter(g_selang("q"))
+cetak(lanjutkan(p), lanjutkan(q))
+cetak(lanjutkan(q), lanjutkan(p))
+cetak(lanjutkan(p, "habis"), lanjutkan(q, "habis"))
+
+cetak("== closure dan generator berbagi satu variabel ==")
+fungsi g_closure() {
+    n = 0
+    m = 100
+    fungsi naik() { nonlokal n  n += 1  kembalikan n }
+    fungsi lihat() { kembalikan (n, m) }
+    hasilkan (naik, lihat)
+    cetak("badan melihat", n, m)
+    n = 50
+    m = 200
+    hasilkan "ubah"
+    cetak("badan melihat", n, m)
+    n = 70
+}
+it = iter(g_closure())
+naik, lihat = lanjutkan(it)
+naik()
+naik()
+cetak(lihat())
+lanjutkan(it)
+cetak(lihat())
+cetak(naik())
+lanjutkan(it, kosong)
+cetak(lihat(), naik())
+
+cetak("== closure memegang variabelnya setelah hentikan dan lanjut ==")
+fungsi keluar_gelung(cara) {
+    f = kosong
+    untuk i dalam [1, 2] {
+        variabel p = 0
+        variabel x = "x" + ke_teks(i)
+        f = fungsi() { kembalikan x }
+        jika cara == "hentikan" { hentikan }
+        jika cara == "lanjut" { lanjut }
+    }
+    kembalikan [100, 200, 300, 400, 500, f()]
+}
+cetak(keluar_gelung("hentikan"), keluar_gelung("lanjut"), keluar_gelung("biasa"))
+fungsi g_hentikan() {
+    f = kosong
+    selagi benar {
+        variabel p = 0
+        variabel q = 0
+        variabel x = "x"
+        f = fungsi() { kembalikan x }
+        hentikan
+    }
+    hasilkan 1
+    cetak(100, 200, 300, f())
+}
+untuk x dalam g_hentikan() { lewati }
+
+cetak("== closure tetap sah setelah generator gagal atau dibuang ==")
+simpanan = []
+fungsi g_gagal() {
+    isi = ["awal"]
+    tambah(simpanan, fungsi() { kembalikan isi })
+    hasilkan 1
+    isi = ["akhir"]
+    tambah(simpanan, fungsi() { kembalikan isi })
+    x = 1 // 0
+}
+coba { untuk x dalam g_gagal() { lewati } } kecuali e { cetak(e) }
+sampah = [ke_teks(i) * 20 untuk i dalam rentang(200)]
+cetak(simpanan[0](), simpanan[1]())
+fungsi gagal_simpan(n) {
+    isi = ["panggilan", n]
+    tambah(simpanan, fungsi() { kembalikan isi })
+    kembalikan 1 // 0
+}
+coba { peta(gagal_simpan, [9]) } kecuali e { cetak(e) }
+cetak(simpanan[2]())
+fungsi satu_langkah() {
+    kembalikan lanjutkan(iter(g_closure()))
+}
+naik, lihat = satu_langkah()
+sampah = [ke_teks(i) * 20 untuk i dalam rentang(200)]
+naik()
+cetak(lihat())

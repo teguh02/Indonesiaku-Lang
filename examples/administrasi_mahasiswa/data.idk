@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Lapisan data: skema (migrasi bernomor) dan semua kueri.
+#
+# Setiap nilai dari luar diikat dengan '?'. Tidak ada satu pun SQL yang
+# dirangkai dari masukan pengguna di berkas ini, dan tidak ada SQL di luar
+# berkas ini.
+
+impor db
+impor migrasi
+
+# Daftar langkah hanya boleh BERTAMBAH: basis data yang sudah dipakai mencatat
+# versi terpasang di tabel _migrasi_indk.
+fungsi _langkah() {
+    kembalikan [
+        migrasi.langkah("001", "tabel pengguna", fungsi(k) {
+            k.eksekusi("CREATE TABLE pengguna (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "nama TEXT UNIQUE NOT NULL, sandi TEXT NOT NULL, "
+                + "peran TEXT NOT NULL CHECK (peran IN ('admin', 'petugas', 'pembaca')))")
+        }, fungsi(k) { k.eksekusi("DROP TABLE pengguna") }),
+        migrasi.langkah("002", "tabel mahasiswa", fungsi(k) {
+            k.eksekusi("CREATE TABLE mahasiswa (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "nim TEXT UNIQUE NOT NULL, nama TEXT NOT NULL, surel TEXT NOT NULL, "
+                + "program_studi TEXT NOT NULL, angkatan INTEGER NOT NULL, status TEXT NOT NULL)")
+            k.eksekusi("CREATE INDEX mahasiswa_nama ON mahasiswa (nama)")
+        }, fungsi(k) { k.eksekusi("DROP TABLE mahasiswa") }),
+        migrasi.langkah("003", "tabel dokumen", fungsi(k) {
+            k.eksekusi("CREATE TABLE dokumen (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "mahasiswa_id INTEGER NOT NULL REFERENCES mahasiswa (id) ON DELETE CASCADE, "
+                + "nama_asli TEXT NOT NULL, berkas TEXT UNIQUE NOT NULL, "
+                + "tipe TEXT NOT NULL, ukuran INTEGER NOT NULL)")
+            k.eksekusi("CREATE INDEX dokumen_mahasiswa ON dokumen (mahasiswa_id)")
+        }, fungsi(k) { k.eksekusi("DROP TABLE dokumen") })
+    ]
+}
+
+fungsi buka(berkas) {
+    variabel k = db.sambung({"jenis": "sqlite", "berkas": berkas})
+    # SQLite mematikan kunci asing secara bawaan, per koneksi.
+    k.eksekusi("PRAGMA foreign_keys = ON")
+    migrasi.naikkan_semua(k, _langkah())
+    kembalikan k
+}
+
+# _pola_like(t) -> t sebagai teks harfiah di dalam LIKE. Tanpa ini "%" dan "_"
+# dari kotak pencarian menjadi wildcard.
+fungsi _pola_like(t) {
+    variabel h = ganti(t, "\\", "\\\\")
+    h = ganti(h, "%", "\\%")
+    h = ganti(h, "_", "\\_")
+    kembalikan "%" + h + "%"
+}
+
+_SARING = " FROM mahasiswa WHERE nama LIKE ? ESCAPE '\\' OR nim LIKE ? ESCAPE '\\'"
+
+# cari_mahasiswa(k, kata, halaman, per_halaman) -> {baris, total, halaman, jumlah_halaman}
+# Halaman di luar jangkauan digeser ke halaman terakhir, bukan daftar kosong.
+fungsi cari_mahasiswa(k, kata, halaman, per_halaman) {
+    variabel pola = _pola_like(kata)
+    variabel total = k.ambil_satu("SELECT COUNT(*) AS n" + _SARING, [pola, pola])["n"]
+    variabel jumlah_halaman = max(1, (total + per_halaman - 1) // per_halaman)
+    halaman = min(halaman, jumlah_halaman)
+    variabel baris = k.ambil_semua(
+        "SELECT id, nim, nama, program_studi, angkatan, status" + _SARING
+            + " ORDER BY nama, id LIMIT ? OFFSET ?",
+        [pola, pola, per_halaman, (halaman - 1) * per_halaman])
+    kembalikan {"baris": baris, "total": total, "halaman": halaman,
+                "jumlah_halaman": jumlah_halaman}
+}
+
+fungsi mahasiswa(k, id) {
+    kembalikan k.ambil_satu("SELECT * FROM mahasiswa WHERE id = ?", [id])
+}
+
+# nim_dipakai(k, nim, selain_id) -> benar bila NIM milik mahasiswa LAIN.
+fungsi nim_dipakai(k, nim, selain_id) {
+    kembalikan k.ambil_satu("SELECT id FROM mahasiswa WHERE nim = ? AND id <> ?",
+                            [nim, selain_id]) != kosong
+}
+
+fungsi _kolom(m) {
+    kembalikan [m["nim"], m["nama"], m["surel"], m["program_studi"], m["angkatan"], m["status"]]
+}
+
+fungsi tambah_mahasiswa(k, m) {
+    k.eksekusi("INSERT INTO mahasiswa (nim, nama, surel, program_studi, angkatan, status) "
+        + "VALUES (?, ?, ?, ?, ?, ?)", _kolom(m))
+    kembalikan k.id_terakhir()
+}
+
+fungsi ubah_mahasiswa(k, id, m) {
+    k.eksekusi("UPDATE mahasiswa SET nim = ?, nama = ?, surel = ?, program_studi = ?, "
+        + "angkatan = ?, status = ? WHERE id = ?", _kolom(m) + [id])
+}
+
+# Baris dokumen ikut terhapus lewat ON DELETE CASCADE.
+fungsi hapus_mahasiswa(k, id) {
+    k.eksekusi("DELETE FROM mahasiswa WHERE id = ?", [id])
+}
+
+fungsi dokumen_milik(k, mahasiswa_id) {
+    kembalikan k.ambil_semua("SELECT * FROM dokumen WHERE mahasiswa_id = ? ORDER BY id",
+                             [mahasiswa_id])
+}
+
+fungsi dokumen(k, id) {
+    kembalikan k.ambil_satu("SELECT * FROM dokumen WHERE id = ?", [id])
+}
+
+fungsi tambah_dokumen(k, mahasiswa_id, nama_asli, berkas, tipe, ukuran) {
+    k.eksekusi("INSERT INTO dokumen (mahasiswa_id, nama_asli, berkas, tipe, ukuran) "
+        + "VALUES (?, ?, ?, ?, ?)", [mahasiswa_id, nama_asli, berkas, tipe, ukuran])
+}
+
+fungsi hapus_dokumen(k, id) {
+    k.eksekusi("DELETE FROM dokumen WHERE id = ?", [id])
+}
+
+fungsi pengguna_bernama(k, nama) {
+    kembalikan k.ambil_satu("SELECT * FROM pengguna WHERE nama = ?", [nama])
+}
+
+fungsi pengguna_ber_id(k, id) {
+    kembalikan k.ambil_satu("SELECT id, nama, peran FROM pengguna WHERE id = ?", [id])
+}
+
+# simpan_pengguna(k, nama, hash, peran): membuat akun, atau mengganti sandi dan
+# peran akun yang sudah ada.
+fungsi simpan_pengguna(k, nama, hash, peran) {
+    k.eksekusi("INSERT INTO pengguna (nama, sandi, peran) VALUES (?, ?, ?) "
+        + "ON CONFLICT (nama) DO UPDATE SET sandi = excluded.sandi, peran = excluded.peran",
+        [nama, hash, peran])
+}

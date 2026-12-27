@@ -1,0 +1,4 @@
+fungsi bantu() { cetak("bantu") }
+fungsi mati() { kembalikan 1 }
+impor "lib/b.idk"
+cetak("x")
