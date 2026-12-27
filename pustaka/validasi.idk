@@ -118,8 +118,8 @@ fungsi _non_ascii_sah(c) {
 # adalah_bulat(t) -> benar bila t bilangan bulat ("-12", "+3", atau bulat).
 fungsi adalah_bulat(t) {
     jika jenis(t) == "angka" {
-        # nan/takhingga tidak bisa diubah ke bulat; tolak dulu.
-        kembalikan t - t == 0 dan ke_bulat(t) adalah t
+        # ke_bulat melempar untuk nan, takhingga, dan di luar int64 (1e30).
+        coba { kembalikan ke_bulat(t) adalah t } kecuali e { kembalikan salah }
     }
     jika jenis(t) != "teks" {
         kembalikan salah
