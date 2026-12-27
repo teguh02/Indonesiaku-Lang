@@ -52,6 +52,7 @@ class Sesi:
 
     def naik_tls(self):
         k = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        k.minimum_version = ssl.TLSVersion.TLSv1_2
         k.load_cert_chain(os.path.join(self.dir, "sertifikat.pem"), os.path.join(self.dir, "kunci.pem"))
         self.s = k.wrap_socket(self.s, server_side=True)
         self.f = self.s.makefile("rb")
