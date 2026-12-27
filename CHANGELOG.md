@@ -153,6 +153,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
   satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
   `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
+- **Windows: `jaringan.unduh` ke tujuan ber-backslash** seperti
+  `C:\data\a.txt` gagal dengan "awalan tidak boleh memuat pemisah jalur".
+  Kini diterima, juga dengan `lanjutkan=benar`. Diuji `tests/unduh_server.sh`.
 
 ### Keamanan
 

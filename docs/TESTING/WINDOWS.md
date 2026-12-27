@@ -2654,6 +2654,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-20 | Ikon pemasang dan pintasan | Lihat ikon berkas `Indonesiaku-Setup-<versi>.exe` di Explorer, ikon pojok kanan atas jendela wizard, ikon pintasan Start Menu, dan ikon entri "Indonesiaku" di Apps & features | Semuanya memakai logo `idk` persegi (latar gelap, teks `idk`, garis merah-putih). Bukan ikon kardus bawaan Inno Setup |
 | WIN-21 | Argumen ke berkas `.bat`/`.cmd` (T-W6) | Jalankan `tests\test_proses_batch.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `PROSES BATCH: semua lulus`; tidak ada berkas penanda `terbobol.txt` |
 | WIN-22 | Modul `berkas`: junction dan jalur non-ASCII (Fase 17) | Jalankan `tests\test_berkas_windows.ps1` dari folder hasil ekstrak, dengan `indk.exe` rilis di akarnya | `berkas Windows: lulus`; isi target junction tidak terhapus |
+| WIN-26 | `jaringan.unduh` ke tujuan ber-backslash | Git Bash: `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo. Skenario "jalur OS" memakai tujuan seperti `C:\Users\…\w.bin` | `ok   jaringan.unduh() terhadap server lokal` |
 | WIN-23 | Modul `surel` terhadap server SMTP lokal (Fase 21) | Git Bash: `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 | WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
 
