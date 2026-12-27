@@ -1,0 +1,24 @@
+impor json
+impor jalur sebagai j
+impor pola sebagai _pola
+impor pendaftaran
+impor murni
+impor alat
+impor alat sebagai alat_nilai
+impor tidak_ada_modul
+dari alat impor satu, dua sebagai kedua, tiga
+dari statistik impor rata
+impor teks
+
+coba {
+    impor toml
+    ada = benar
+} kecuali e {
+    ada = salah
+}
+
+fungsi mati() { kembalikan rata([1]) }
+fungsi sapa(teks) { kembalikan teks.isi }
+
+fungsi pilih(modul) { kembalikan modul }
+cetak(ada, satu(), f"{alat.empat()}", pilih(alat_nilai), sapa(kosong))

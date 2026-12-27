@@ -18,5 +18,7 @@ void markCompilerRoots();
 void compilerSetLint(bool enabled);
 int  compilerLintCount(void);
 void compilerLintPrint(const char* path);
+// Name (valid until the next lint run) and line of finding 0..count-1.
+const char* compilerLintAt(int index, int* line);
 
 #endif

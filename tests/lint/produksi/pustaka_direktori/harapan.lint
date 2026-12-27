@@ -1,0 +1,6 @@
+pustakaku/bagian.idk:2  peringatan: parameter 'tak_dipakai' pada fungsi '_pecah' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+pustakaku/kirim.idk:2  peringatan: impor 'jalur' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+pustakaku/kirim.idk:8  peringatan: fungsi '_mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+pustakaku/kirim.idk:9  peringatan: kelas '_KelasMati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+pustakaku/uji_kirim.idk:5  peringatan: fungsi 'bantu_mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+5 temuan

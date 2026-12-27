@@ -1,0 +1,2 @@
+fungsi publik() { kembalikan 1 }
+fungsi _privat() { kembalikan 2 }

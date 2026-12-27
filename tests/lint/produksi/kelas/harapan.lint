@@ -1,0 +1,4 @@
+utama.idk:2  peringatan: kelas 'Mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:3  peringatan: kelas 'IndukMati' hanya dipakai kode yang juga tidak terpakai; hapus, atau tandai '# periksa: abai'
+utama.idk:4  peringatan: kelas 'AnakMati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+3 temuan

@@ -68,7 +68,7 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 - ✅ Database: `db` (SQLite), `pg` (PostgreSQL), `my` (MySQL), `migrasi`, `redis` (klien Redis dan cache)
 
 **Perkakas**
-- ✅ `indk periksa` (linter), `indk rapikan` (formatter), `indk uji` (test runner), `indk --dis` (disassembler), `indk paket` (manajer paket), `indk buat` (generator proyek)
+- ✅ `indk periksa` (linter; `--produksi` untuk simbol tak terpakai lintas berkas), `indk rapikan` (formatter), `indk uji` (test runner), `indk --dis` (disassembler), `indk paket` (manajer paket), `indk buat` (generator proyek)
 - ✅ **Ekstensi VS Code resmi** dengan LSP: diagnostics, completion, hover, go-to-definition, serta debugger (F5)
 - ✅ Mode `--sandbox` dan `indk --periksa-pembaruan`
 

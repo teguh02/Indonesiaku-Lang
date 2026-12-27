@@ -1,0 +1,4 @@
+[baris 1, kolom 11] Kesalahan di '{': Harapkan nama parameter.
+    fungsi f( { }
+              ^
+Tidak dapat memeriksa 'rusak.idk': galat sintaks di atas.

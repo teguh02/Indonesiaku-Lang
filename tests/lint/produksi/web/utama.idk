@@ -1,0 +1,18 @@
+impor web
+impor rute_siswa
+
+app = web.Aplikasi()
+
+fungsi beranda(req) { kembalikan web.teks("halo") }
+fungsi perantara(req, lanjutkan_ke) { kembalikan lanjutkan_ke(req) }
+fungsi lama(req) { kembalikan web.teks("lama") }
+
+app.rute("GET", "/", beranda)
+app.rute("GET", "/anonim", fungsi(req) {
+    isi = pembantu()
+    jika isi == 1 { kembalikan web.teks("a") }
+    kembalikan web.teks("b")
+})
+app.pakai(perantara)
+fungsi pembantu() { kembalikan 1 }
+rute_siswa.pasang(app)

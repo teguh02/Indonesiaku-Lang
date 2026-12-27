@@ -23,6 +23,7 @@
 #include "format.h"
 #include "native.h"
 #include "object.h"
+#include "periksa.h"
 #include "vm.h"
 #include "sistem.h"
 
@@ -489,7 +490,8 @@ int main(int argc, const char* argv[]) {
                 return 64;
             }
             initVM();
-            int code = lintFile(argv[2]);
+            int code = strcmp(argv[2], "--produksi") == 0
+                ? periksaProduksi(argc - 3, argv + 3) : lintFile(argv[2]);
             freeVM();
             return code;
         }
@@ -558,6 +560,7 @@ int main(int argc, const char* argv[]) {
             printf("  --periksa-pembaruan  Periksa apakah ada versi lebih baru\n");
             printf("Perintah:\n");
             printf("  periksa <skrip> Laporkan variabel lokal tidak terpakai\n");
+            printf("  periksa --produksi <berkas|direktori>...  Cari simbol tak terpakai lintas berkas\n");
             printf("  uji <skrip>     Jalankan fungsi uji_* dalam skrip\n");
             printf("  rapikan <skrip> Rapikan format kode (--tulis, --periksa)\n");
             printf("  profil <skrip>  Hitung opcode dan panggilan (laporan ke stderr)\n");

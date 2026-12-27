@@ -55,6 +55,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   berisi `indonesiaku.toml`), sebagai langkah pencarian paling akhir. Jadi
   `tests/uji_x.idk` bisa meng-`impor` modul proyeknya. Hanya impor yang dulu
   gagal yang berubah; paket di `.indk_paket/` tidak mendapat langkah ini.
+- **`indk periksa --produksi <berkas|direktori>...`: simbol tak terpakai lintas
+  berkas.** Menelusuri semua bentuk `impor` dari titik masuk dan memberi
+  peringatan (lokasi, simbol, alasan, saran) untuk fungsi, kelas, impor,
+  variabel global, parameter, dan variabel lokal yang tidak terjangkau. Metode,
+  callback, rute, dekorator, `uji_*`, refleksi lewat modul, dan API publik
+  pustaka tidak dilaporkan. Abaikan dengan `# periksa: abai`, awalan `_`, atau
+  `# periksa: pustaka` untuk satu berkas. `indk periksa` biasa, kompilasi, dan
+  program yang berjalan tidak berubah. Perintah baru di ekstensi VS Code:
+  "Periksa Produksi". Panduan: `03_PANDUAN_SINTAKS.md`.
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;

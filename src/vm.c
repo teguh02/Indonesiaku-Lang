@@ -1986,6 +1986,22 @@ bool vmCariPustakaInterpreter(const char* rel, char* out, size_t outSize) {
     return findInInterpreterRoots(rel, out, outSize);
 }
 
+bool vmCariModul(const char* name, const char* importerDir, char* out, size_t outSize) {
+    return resolveModulePath(name, importerDir, out, outSize);
+}
+
+char* vmBacaSumber(const char* path) { return readModuleSource(path); }
+
+// `impor "pustaka/x.idk"` from outside the repo: when the path does not
+// exist as written, look for x.idk in INDK_PATH and next to the
+// interpreter, like a named import.
+bool vmCariBerkasImpor(const char* path, char* out, size_t outSize) {
+    if (fileExists(path)) return snprintf(out, outSize, "%s", path) < (int)outSize;
+    if (strncmp(path, "pustaka/", 8) != 0 && strncmp(path, "pustaka\\", 8) != 0) return false;
+    return findInSearchPath(path + 8, out, outSize) ||
+           findInInterpreterRoots(path + 8, out, outSize);
+}
+
 // Load `name` as a module and leave it on the stack. Cached by resolved path,
 // so two names pointing at the same file execute once.
 static bool loadModule(ObjString* name, Value* out) {
@@ -2090,18 +2106,10 @@ static bool importModule(ObjString* path, ObjModule* into) {
         return true;
     }
 
-    // `impor "pustaka/x.idk"` from outside the repo: when the path does not
-    // exist as written, look for x.idk in INDK_PATH and next to the
-    // interpreter, like a named import. The cache key stays the path as
-    // written.
+    // The cache key stays the path as written.
     const char* file = path->chars;
     char alternatif[600];
-    if (!fileExists(file) && (strncmp(file, "pustaka/", 8) == 0 || strncmp(file, "pustaka\\", 8) == 0)) {
-        if (findInSearchPath(file + 8, alternatif, sizeof alternatif) ||
-            findInInterpreterRoots(file + 8, alternatif, sizeof alternatif)) {
-            file = alternatif;
-        }
-    }
+    if (vmCariBerkasImpor(file, alternatif, sizeof alternatif)) file = alternatif;
 
     char* source = readModuleSource(file);
     if (source == NULL) {

@@ -1,0 +1,5 @@
+ISI = []
+fungsi tambahkan(n) {
+    ISI.tambah(n)
+    kembalikan n
+}
