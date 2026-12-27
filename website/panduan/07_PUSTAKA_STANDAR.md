@@ -3602,6 +3602,121 @@ pengguna ikut menunggu. Ditolak (`GalatIzin`) di `--sandbox`.
 > gambar sebaris (`cid:`), DKIM (biasanya dikerjakan server SMTP), alamat
 > non-ASCII, antrean dan pengiriman ulang otomatis.
 
+### 2.36 `pustaka/redis.idk` — klien Redis dan cache
+
+Klien Redis tanpa pustaka luar: cache, data ber-TTL, penghitung lintas
+proses, hash dan daftar. Bicara protokol RESP2; diuji dengan Redis 7. Ditolak (`GalatIzin`) di `--sandbox`.
+
+```indonesiaku-takjalan
+impor redis
+dari redis impor GalatRedis          # `kecuali` butuh nama kelas polos
+
+r = redis.sambung({"host": "127.0.0.1", "port": 6379,
+                   "sandi": ambil_lingkungan("REDIS_SANDI")})
+r.simpan("halo", "dunia", ttl=60)    # detik
+cetak(r.ambil("halo"))               # dunia
+cetak(r.ambil("tidak-ada"))          # kosong
+cetak(r.naik("kunjungan"))           # 1, lalu 2, 3, ...
+r.hash_simpan("pengguna:7", {"nama": "Budi", "kota": "Bandung"})
+cetak(r.hash_semua("pengguna:7")["kota"])
+r.tutup()
+```
+
+`redis.sambung()` menerima kamus dengan kunci berikut; kunci lain ditolak
+supaya salah ketik `password` tidak berarti "tersambung tanpa sandi".
+
+| Kunci | Bawaan | Arti |
+|---|---|---|
+| `host`, `port` | `"127.0.0.1"`, `6379` | Alamat server |
+| `sandi`, `pengguna` | `""` | `AUTH`; `pengguna` hanya untuk ACL Redis 6+ |
+| `basisdata` | `0` | Nomor basis data (`SELECT`) |
+| `tls` | `salah` | `benar` = TLS, sertifikat dan nama host **selalu** diverifikasi. CA sendiri lewat `INDK_CA_BUNDLE` |
+| `batas_waktu` | `5` | Detik per baca/tulis soket; `0` = tanpa batas |
+| `maks_balasan` | `16777216` | Bita maksimum satu balasan |
+
+> **Sandi dan data melintas sebagai teks polos tanpa `tls`.** Pakai `tls`, atau
+> jaringan privat, bila Redis tidak satu mesin dengan aplikasi.
+
+| Metode | Hasil |
+|---|---|
+| `ambil(k)`, `ambil_bita(k)` | Teks / daftar bita; `kosong` bila tidak ada |
+| `simpan(k, nilai, ttl=kosong, hanya_baru=salah)` | `benar`; `salah` bila `hanya_baru` dan kuncinya sudah ada |
+| `ambil_banyak([k, ...])`, `simpan_banyak({k: nilai})` | Daftar nilai / `benar` |
+| `hapus(k)` atau `hapus([k, ...])`, `ada(k)` | Jumlah terhapus / logika |
+| `kedaluwarsa(k, detik)`, `abadikan(k)` | Pasang / cabut TTL; `salah` bila tidak berlaku |
+| `sisa_umur(k)` | Detik tersisa; `-1` tanpa TTL, `-2` tidak ada |
+| `naik(k, sebesar=1)`, `turun(k, sebesar=1)` | Nilai baru |
+| `hash_simpan(k, {f: v})`, `hash_ambil(k, f)`, `hash_semua(k)` | Jumlah field baru / nilai / kamus |
+| `hash_hapus(k, f)`, `hash_ada(k, f)`, `hash_naik(k, f, sebesar=1)` | Jumlah / logika / nilai baru |
+| `dorong_kiri(k, v)`, `dorong_kanan(k, v)` | Panjang daftar sesudahnya |
+| `cabut_kiri(k)`, `cabut_kanan(k)`, `panjang_daftar(k)` | Elemen atau `kosong` / panjang |
+| `irisan_daftar(k, awal=0, akhir=-1)` | Daftar; **`akhir` ikut terbawa**, seperti `LRANGE` |
+| `perintah(nama, [arg, ...], bita=salah)` | Perintah Redis apa pun |
+| `pipa([[nama, arg, ...], ...], bita=salah)` | Banyak perintah dalam satu perjalanan |
+| `ping()`, `hidup()`, `sambung_ulang()`, `tutup()` | Siklus koneksi; `dengan redis.sambung(...) sebagai r { }` juga bisa |
+
+**Nilai** boleh teks, angka, atau daftar bita `0..255`. `kosong`, logika dan
+kamus ditolak dengan `GalatTipe`. Semua nilai yang dibaca kembali berupa
+**teks**, termasuk angka: pakai `ke_bulat()`.
+
+**Isi argumen tidak pernah bisa menjadi perintah**, karena panjangnya
+dinyatakan lebih dulu:
+
+```indonesiaku
+impor redis
+
+nama = "Budi\r\nFLUSHALL"
+cetak(repr(redis.enkode(["SET", "nama", nama])))
+# "*3\r\n$3\r\nSET\r\n$4\r\nnama\r\n$14\r\nBudi\r\nFLUSHALL\r\n"
+```
+
+#### Cache-aside: `Tembolok`
+
+`ingat()` mengambil dari cache, atau menghitung lalu menyimpannya. Nilai
+disimpan sebagai JSON di kunci `ruang:kunci` dan selalu ber-TTL.
+
+```indonesiaku-takjalan
+cache = redis.Tembolok(r, "toko", ttl=300, toleran=benar)
+
+fungsi produk(id) {
+    kembalikan cache.ingat(f"produk:{id}", fungsi() {
+        kembalikan basisdata.ambil_satu("SELECT * FROM produk WHERE id = ?", [id])
+    })
+}
+
+fungsi ubah_harga(id, harga) {
+    basisdata.eksekusi("UPDATE produk SET harga = ? WHERE id = ?", [harga, id])
+    cache.hapus(f"produk:{id}")      # invalidasi SESUDAH data berubah
+}
+```
+
+- `ambil(k, bawaan)`, `simpan(k, nilai, ttl)`, `hapus(k)` juga tersedia.
+  `kosong` yang di-cache dibedakan dari "tidak ada".
+- `toleran=benar`: bila Redis mati, nilai dihitung langsung dan aplikasi tetap
+  jalan; sambung ulang dicoba paling sering tiap 5 detik. `hapus()` tetap
+  menaikkan galat, karena invalidasi yang gagal diam-diam berarti data basi.
+- Jangan menyimpan kata sandi, token, atau kunci di cache.
+
+#### Galat
+
+| Kelas | Kapan | Koneksi |
+|---|---|---|
+| `GalatKoneksiRedis` | Gagal tersambung, putus, batas waktu | ditutup |
+| `GalatProtokolRedis` (turunannya) | Balasan rusak atau melewati batas | ditutup |
+| `GalatServerRedis` | Server menolak; `.kode` mis. `"WRONGTYPE"` | tetap dipakai |
+| `GalatDekodeRedis` | Isi bukan UTF-8; minta dengan `bita=benar` | tetap dipakai |
+
+Semuanya turunan `GalatRedis` → `GalatOS`. Koneksi yang rusak **tidak pernah
+dipakai lagi** dan tidak disambung ulang sendiri: setelah batas waktu, klien
+tidak tahu apakah `INCR` tadi sudah dijalankan. Panggil `sambung_ulang()` bila
+mengulangnya aman. Di `pipa()`, galat satu perintah menjadi objek
+`GalatServerRedis` di posisinya; hasil perintah lain tetap ada. `pipa()` bukan
+transaksi; untuk itu kirim `["MULTI"]` ... `["EXEC"]`.
+
+> **Belum tersedia:** batas waktu untuk *membuka* koneksi TCP (`batas_waktu`
+> berlaku sesudah tersambung), kumpulan koneksi (*pool*), penyimpanan sesi web
+> di Redis, pub/sub (`SUBSCRIBE` ditolak, juga `RESET`), RESP3, Cluster dan Sentinel.
+
 ### 2.37 `pustaka/penjadwal.idk` — tugas terjadwal
 
 Menjalankan fungsi sekali pada waktu tertentu, setiap sekian detik, atau

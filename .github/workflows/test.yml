@@ -480,6 +480,7 @@ jobs:
                    tests/tls_lokal.sh \
                    tests/unduh_server.sh \
                    tests/surel_server.sh \
+                   tests/redis_driver.sh \
                    tests/berkas_tautan.sh \
                    tests/antrean_pekerja.sh \
                    tests/cakupan_lintas_os.sh; do
