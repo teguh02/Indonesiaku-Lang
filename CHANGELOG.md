@@ -73,6 +73,11 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **`migrasi` bisa dipakai di PostgreSQL.** `naikkan_semua()` selalu gagal
+  (`syntax error at or near ","`) dan `turunkan_satu()` juga, karena kueri
+  tabel catatannya memakai penanda `?`, sedangkan PostgreSQL memakai `$1`.
+  Regresi: `tests/db_bersama.sh` menjalankan migrasi yang sama di SQLite,
+  PostgreSQL, dan MariaDB.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.

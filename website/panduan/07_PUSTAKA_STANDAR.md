@@ -1067,8 +1067,9 @@ ditolak dengan `GalatMigrasi` yang bisa ditangkap `coba/kecuali`.
 > PostgreSQL; pada MySQL sebuah langkah yang gagal di tengah dapat
 > meninggalkan skema separuh jadi.
 
-SQL di dalam `naik`/`turun` tetap ditulis sesuai dialek backend — pustaka ini
-tidak merakit maupun menerjemahkan SQL.
+SQL di dalam `naik`/`turun` tetap ditulis sesuai dialek backend (`$1` di
+PostgreSQL, `?` di SQLite dan MySQL) — pustaka ini tidak merakit maupun
+menerjemahkan SQL. Tabel catatannya sendiri bekerja di ketiganya.
 
 Belum termasuk: pool koneksi, ORM, query builder, dan penyeragaman tipe data
 antar backend.
