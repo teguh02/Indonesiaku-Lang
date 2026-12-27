@@ -84,7 +84,9 @@ Value nativeFnDbTutup(int count, Value* args) {
 // handler polls every 100 ms, but a busy writer such as an antrean worker frees
 // the lock for only a few ms between two commits, so on a slow disk the other
 // process lost every poll for 5 seconds and died with "database is locked".
-#define DB_POLL_MS 5
+// The interval is random, 1..DB_POLL_MAX_MS: a fixed one can fall in step with a
+// writer that locks at a steady rhythm and miss the gap every single time.
+#define DB_POLL_MAX_MS 5
 #define DB_POLL_COUNTED_MAX_MS 100
 
 static sqlite3_int64 dbClockMs(void) {
@@ -99,8 +101,11 @@ static int dbBusyHandler(void* data, int tries) {
     if (tries == 0) db->waited = 0;
     int left = db->waitLimit - db->waited;
     if (left <= 0) return 0;
-    int nap = left < DB_POLL_MS ? left : DB_POLL_MS;
-    // Measured, because Windows rounds a 5 ms sleep up to about 15 ms. The clock
+    unsigned char random;
+    sqlite3_randomness(1, &random);
+    int nap = 1 + random % DB_POLL_MAX_MS;
+    if (nap > left) nap = left;
+    // Measured, because Windows rounds a short sleep up to about 15 ms. The clock
     // is wall time, so clamp each step: setting it must not end or extend a wait.
     sqlite3_int64 start = dbClockMs();
     sqlite3_sleep(nap);

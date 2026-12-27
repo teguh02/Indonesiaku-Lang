@@ -1,6 +1,6 @@
 muatan harus data JSON: json_teks: tipe tidak didukung: fungsi
-[baris 110, kolom 84] dalam _muatan_json()
+[baris 114, kolom 84] dalam _muatan_json()
     …data JSON: " + penjadwal._pesan_galat(e))
                                              ^
-[baris 179, kolom 39] dalam masukkan()
+[baris 183, kolom 39] dalam masukkan()
 [baris 3, kolom 59] dalam skrip

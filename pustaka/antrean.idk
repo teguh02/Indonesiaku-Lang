@@ -49,6 +49,10 @@ _DETIK_MAKS = 3155760000
 # sudah selesai dikerjakan ulang.
 _TUNGGU_KUNCI_MS = 5000
 _TUNGGU_PEKERJA_MS = 60000
+# Jeda sesudah setiap tugas, lebih lama daripada selang cek kunci (1-5 ms) di
+# db_batas_tunggu(). Tanpa ini pekerja merebut kuncinya lagi dalam sepersekian
+# milidetik dan yang menunggu, misalnya masukkan(), bisa tidak pernah kebagian.
+_JEDA_GILIRAN = 0.01
 
 # siap_pada = kapan tugas boleh diambil: tunda atau jeda ulang bagi 'menunggu',
 # akhir sewa bagi 'berjalan', NULL bagi yang sudah berakhir. Karena itu tugas
@@ -457,6 +461,7 @@ kelas Pekerja {
             kembalikan salah
         }
         diri._proses(baris)
+        henti(_JEDA_GILIRAN)
         kembalikan benar
     }
 
