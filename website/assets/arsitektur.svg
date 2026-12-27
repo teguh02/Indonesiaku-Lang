@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" font-family="Inter, Segoe UI, system-ui, sans-serif">
   <title>Arsitektur Indonesiaku: dari kode sumber .idk ke eksekusi</title>
   <desc>Kode sumber .idk dibaca Scanner menjadi token, dikompilasi Compiler single-pass menjadi bytecode dalam Chunk, lalu dieksekusi Virtual Machine berbasis stack yang didampingi garbage collector mark-sweep, fungsi bawaan native, dan pustaka standar.</desc>

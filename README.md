@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="website/assets/logo-idk-lang-transparan.png">
@@ -319,9 +327,16 @@ pemrograman.
 ---
 
 
-## 📝 Lisensi
+## 📝 Hak Cipta & Lisensi
 
-Dirilis di bawah **[Lisensi MIT](LICENSE)**.
+**Hak cipta © 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku.**
+Tercatat di DJKI sebagai Program Komputer, No. Pencatatan
+[**001708421**](https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874).
+
+Dirilis di bawah **[Lisensi MIT](LICENSE)**: Anda boleh memakai, mengubah,
+menyebarkan, dan berkontribusi, asalkan pemberitahuan hak ciptanya tetap
+disertakan. Rinciannya, termasuk hak kontributor dan karya pihak ketiga, ada di
+[HAK_CIPTA.md](HAK_CIPTA.md).
 
 ## 👨‍💻 Penulis
 
