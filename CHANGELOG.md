@@ -42,6 +42,22 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `baca_toml`. Tabel diratakan menjadi `bagian.kunci` seperti INI. Larik yang
   berisi tabel dengan kunci rahasia disamarkan seluruhnya.
 
+### Diperbaiki
+
+- **TLS 1.3 gagal di paket Windows (T-W14).** Sambungan ke server TLS 1.3
+  berhenti dengan `SSL - Internal error`, padahal sertifikatnya sah. Paket
+  Windows dibangun dengan GCC 15, dan mbedTLS 3.6.2 yang di-vendor bergantung
+  pada `union x = {0}` mengosongkan seluruh union, yang tidak lagi berlaku di
+  GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
+  mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
+  pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+
+### Keamanan
+
+- **mbedTLS dinaikkan dari 3.6.2 ke 3.6.8 (LTS)**, sekaligus membawa perbaikan
+  CVE dari 3.6.3 sampai 3.6.8. Disarankan memperbarui bila program Anda memakai
+  `https://`, `tls_mulai`, atau modul `kripto`.
+
 ### Diubah
 
 - `indk paket` memakai modul `toml`. Bentuk manifest yang didukung tetap sama

@@ -477,6 +477,7 @@ jobs:
                    tests/keamanan_app.sh \
                    tests/versi_konsisten.sh \
                    tests/http_pengalihan_server.sh \
+                   tests/tls_lokal.sh \
                    tests/unduh_server.sh \
                    tests/berkas_tautan.sh \
                    tests/cakupan_lintas_os.sh; do
