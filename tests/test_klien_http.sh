@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+
 # Klien HTTP Indonesiaku (http_ambil) melawan server HTTP Indonesiaku
 # (examples/todo_server.idk) lewat jaringan sungguhan. Server dijalankan di
 # port sendiri supaya tidak bertabrakan dengan tests/test_todo_server.sh.

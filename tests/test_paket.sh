@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+
 # Manajer paket `indk paket` (Fase 14). Logika ujinya ada di
 # tests/paket_cli.idk; pembungkus ini hanya menyiapkan direktori kerja
 # kosong dan membuangnya (git menulis objek read-only, jadi pembersihan

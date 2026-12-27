@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+
 name: Automated Tests
 
 on:
@@ -527,6 +533,7 @@ jobs:
           test -f README.md && echo "[OK] README.md" || exit 1
           test -f CHANGELOG.md && echo "[OK] CHANGELOG.md" || exit 1
           test -f LICENSE && echo "[OK] LICENSE" || exit 1
+          test -f HAK_CIPTA.md && echo "[OK] HAK_CIPTA.md" || exit 1
           test -d website && echo "[OK] website/" || exit 1
           test -f website/docs.html && echo "[OK] website/docs.html" || exit 1
           test -d website/panduan && echo "[OK] website/panduan/" || exit 1
@@ -534,6 +541,9 @@ jobs:
           test -d examples && echo "[OK] examples/" || exit 1
           echo ""
           echo "Documentation check passed!"
+
+      - name: Setiap berkas memuat pemberitahuan hak cipta
+        run: python3 tools/hak_cipta.py
 
       - name: Verify example files
         run: |

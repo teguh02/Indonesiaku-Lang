@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Hak cipta tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Boleh dipakai, diubah, dan dikontribusikan menurut LICENSE; pertahankan pemberitahuan ini.
+
 # arsip.ekstrak() tidak pernah menulis MELALUI junction/tautan yang sudah ada
 # di bawah direktori tujuan (Fase 23). Padanan POSIX: test_arsip_tautan.sh.
 # Junction tidak memerlukan hak administrator, jadi selalu bisa diuji.
