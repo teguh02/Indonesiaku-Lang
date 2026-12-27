@@ -17,6 +17,16 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Baca/tulis biner bertahap: modul `aliran` (Fase 23 langkah 1–4, V1).**
+  `aliran.buka()` membaca dan menulis berkas sepotong demi sepotong, dengan
+  posisi, `potongan()`, `baris()` yang panjangnya dibatasi, dan penutupan
+  lewat `dengan`. Memori tidak mengikuti ukuran berkas: 200 MB disalin sambil
+  di-hash dengan puncak 12,7 MB. Karakter UTF-8 yang terpotong di batas
+  potongan dilengkapi `baca_teks()`. Disk penuh dilaporkan sebagai `GalatOS`,
+  juga saat menutup. Tambahan di modul lain: `kripto.Sha256` (hash bertahap),
+  `bita.paket_bulat`/`urai_bulat` (big/little endian). Data tetap daftar bita;
+  tidak ada tipe VM baru. Belum ada: mode baca-tulis sekaligus, aliran di atas
+  soket. Panduan: `07_PUSTAKA_STANDAR.md` §2.43.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
