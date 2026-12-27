@@ -88,6 +88,7 @@ tests/mqtt_broker.sh
 tests/antrean_pekerja.sh
 tests/aliran_besar.sh
 tests/zona_waktu.sh
+tests/asinkron_acak.sh
 "
 
 # Baris bersambung (\ di ujung) digabung dulu, kalau tidak nama tes yang

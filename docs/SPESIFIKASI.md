@@ -240,6 +240,8 @@ coba {
   `GalatTipe`, termasuk pada fungsi bawaan.
 - Kegagalan yang berasal dari sistem — berkas, jam, sumber acak, soket —
   menaikkan `GalatOS`; `GalatIzin` adalah turunannya.
+- `GalatDibatalkan` (tugas `asinkron` yang dibatalkan) **bukan** turunan
+  `Galat`, sehingga `kecuali Galat` tidak menangkapnya.
 - `kecuali` tanpa tipe menangkap semua dan **wajib menjadi klausa terakhir**.
 - Klausa dicoba berurutan; yang tidak cocok dilempar ulang ke `coba` di luar.
 - `akhirnya` tetap berjalan saat `kembalikan`, `hentikan`, atau `lanjut`

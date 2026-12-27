@@ -59,10 +59,10 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 - ✅ Perbandingan: `==`, `!=`, `<`, `>`, `<=`, `>=` (juga membandingkan string)
 - ✅ Logika: `dan`, `atau`, `tidak`; keanggotaan: **`dalam`**
 
-**Pustaka Standar** (55 modul, lengkap di [07_PUSTAKA_STANDAR.md](07_PUSTAKA_STANDAR.md))
+**Pustaka Standar** (56 modul, lengkap di [07_PUSTAKA_STANDAR.md](07_PUSTAKA_STANDAR.md))
 - ✅ Dasar: `teks`, `daftar`, `kamus`, `matematika`, `statistik`, `iterasi`, `fungsional`
 - ✅ Data: `json`, `csv`, `xml` (aman), `toml`, `yaml` (subset aman), `base64`, `bita`, `pola` (regex), `koleksi`, `unicode`, `validasi`, `tanggal_waktu`, `zona_waktu` (zona IANA dan DST), `lokalisasi` (format dan pesan dua bahasa)
-- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP), `aliran` (berkas biner bertahap), `penjadwal` (tugas terjadwal, cron), `antrean` (tugas latar belakang)
+- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP), `aliran` (berkas biner bertahap), `penjadwal` (tugas terjadwal, cron), `antrean` (tugas latar belakang), `asinkron` (tugas serentak satu utas)
 - ✅ Web: `http` (klien), `jaringan` (unduhan), `ftp` (FTP/FTPS), `surel` (email SMTP) dan `surel_pesan` (penyusun pesan), `mqtt` (klien MQTT), `web` (server HTTP, routing, kuki, sesi, CSRF, CORS, auth, health/metrics), `templat` (mesin templat HTML), `uji_http`
 - ✅ Keamanan: `kripto` (AEAD, HKDF, CSPRNG, hash sandi)
 - ✅ Database: `db` (SQLite), `pg` (PostgreSQL), `my` (MySQL), `migrasi`, `redis` (klien Redis dan cache)
@@ -202,7 +202,7 @@ cetak("Luas:", hitung_luas(10, 5))
 | Contoh program (`examples/`) | 255 |
 | Golden test | 223 |
 | Tes kesalahan (`tests/galat/`) | 184 |
-| Pustaka standar (`pustaka/`) | 55 modul — teks, daftar, matematika, kamus, json, http, web, templat, db, pg, my, csv, pola, proses, dan lainnya |
+| Pustaka standar (`pustaka/`) | 56 modul — teks, daftar, matematika, kamus, json, http, web, templat, db, pg, my, csv, pola, proses, dan lainnya |
 
 ---
 
@@ -214,7 +214,7 @@ cetak("Luas:", hitung_luas(10, 5))
 | Easy to Learn | ✅ Ya | ✅ Ya | ⚠️ Medium |
 | Performance | ⚠️ Medium | ⚠️ Medium | ✅ Good |
 | Community | ⚠️ Kecil | ✅ Besar | ✅ Besar |
-| Libraries | ⚠️ Fokus (55 modul inti) | ✅ Banyak | ✅ Banyak |
+| Libraries | ⚠️ Fokus (56 modul inti) | ✅ Banyak | ✅ Banyak |
 | Educational | ✅ Sempurna | ✅ Sempurna | ✅ Baik |
 
 ---
@@ -237,7 +237,7 @@ cetak("Luas:", hitung_luas(10, 5))
 - **Komputasi berat dan latensi sangat rendah** — Indonesiaku adalah VM
   bytecode, bukan bahasa terkompilasi. Untuk beban kerja yang menuntut
   performa maksimal, bahasa seperti Go, Rust, atau C lebih tepat.
-- **Ekosistem pustaka pihak ketiga** — tersedia 55 modul pustaka standar
+- **Ekosistem pustaka pihak ketiga** — tersedia 56 modul pustaka standar
   yang menutupi kebutuhan umum, tetapi belum ada package manager dan
   ekosistem sebesar Python atau JavaScript.
 - **Komunitas dan materi belajar** — masih berkembang, sehingga mencari

@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Dijalankan tests/asinkron_acak.sh dengan banyak benih INDK_TUGAS_ACAK.
+# Yang diperiksa hanya hal yang harus benar pada urutan giliran apa pun.
+impor asinkron
+dari asinkron impor GalatBatasWaktu, GalatDibatalkan
+
+fungsi buka_server() {
+    untuk port dalam rentang(18600, 18700) {
+        coba { kembalikan [soket_dengar(port), port] } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+
+mulai = [0]
+bersih = [0]
+
+# Setiap badan yang mulai harus melewati akhirnya tepat sekali.
+fungsi dihitung(kerja) {
+    kembalikan fungsi() {
+        mulai[0] = mulai[0] + 1
+        coba { kembalikan kerja() } akhirnya { bersih[0] = bersih[0] + 1 }
+    }
+}
+
+fungsi gema(server, port) {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        k.mulai(dihitung(fungsi() {
+            untuk i dalam rentang(8) {
+                s = soket_terima(server)
+                fungsi layani(s) {
+                    kembalikan fungsi() { soket_tulis(s, "<" + soket_baca(s) + ">"); soket_tutup(s) }
+                }
+                k.mulai(dihitung(layani(s)))
+            }
+        }))
+        fungsi klien(i) {
+            kembalikan fungsi() {
+                s = soket_sambung("127.0.0.1", port)
+                henti(0)
+                soket_tulis(s, ke_teks(i))
+                h = soket_baca(s)
+                soket_tutup(s)
+                kembalikan h
+            }
+        }
+        t = [k.mulai(dihitung(klien(i))) untuk i dalam rentang(8)]
+        kembalikan [x.tunggu() untuk x dalam t]
+    })
+}
+
+fungsi terbatas() {
+    s = {"kini": 0, "puncak": 0, "total": 0}
+    asinkron.kelompok(fungsi(k) {
+        untuk i dalam rentang(20) {
+            k.mulai(dihitung(fungsi() {
+                s["kini"] = s["kini"] + 1
+                s["puncak"] = max(s["puncak"], s["kini"])
+                henti(0)
+                s["kini"] = s["kini"] - 1
+                s["total"] = s["total"] + 1
+            }))
+        }
+    }, 4)
+    kembalikan [s["puncak"] <= 4, s["kini"], s["total"]]
+}
+
+fungsi gagal_di_tengah() {
+    coba {
+        asinkron.kelompok(fungsi(k) {
+            untuk i dalam rentang(6) {
+                k.mulai(dihitung(fungsi() {
+                    asinkron.kelompok(fungsi(m) {
+                        m.mulai(dihitung(fungsi() { henti(60) }))
+                        m.mulai(dihitung(fungsi() { henti(0); henti(60) }))
+                    })
+                }))
+            }
+            k.mulai(dihitung(fungsi() { henti(0); naikkan GalatNilai("jatuh") }))
+        })
+    } kecuali GalatNilai sebagai e { kembalikan e.pesan }
+}
+
+fungsi batal_acak() {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        t = [k.mulai(dihitung(fungsi() { henti(60) })) untuk i dalam rentang(5)]
+        henti(0)
+        untuk x dalam t { x.batalkan(); x.batalkan() }
+        n = 0
+        untuk x dalam t {
+            coba { x.tunggu() } kecuali GalatDibatalkan { n += 1 }
+        }
+        kembalikan n
+    })
+}
+
+fungsi habis_waktu() {
+    coba {
+        asinkron.batas_waktu(0.001, fungsi() {
+            asinkron.kelompok(fungsi(k) {
+                untuk i dalam rentang(4) {
+                    k.mulai(dihitung(fungsi() {
+                        coba { henti(60) } akhirnya {
+                            asinkron.lindungi(60, fungsi() { henti(0) })
+                        }
+                    }))
+                }
+            }, 2)
+        })
+    } kecuali GalatBatasWaktu { kembalikan "habis" }
+}
+
+pasangan = buka_server()
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        g = k.mulai(fungsi() { kembalikan gema(pasangan[0], pasangan[1]) })
+        a = k.mulai(terbatas)
+        b = k.mulai(gagal_di_tengah)
+        c = k.mulai(batal_acak)
+        d = k.mulai(habis_waktu)
+        cetak(g.tunggu(), a.tunggu(), b.tunggu(), c.tunggu(), d.tunggu())
+    })
+})
+cetak(mulai[0] > 0, mulai[0] == bersih[0])

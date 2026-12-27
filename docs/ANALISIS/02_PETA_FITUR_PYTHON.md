@@ -56,7 +56,7 @@ Prinsip penamaan:
 | `assert` | `pastikan` | ✅ | 1 — selesai; pesan dinilai hanya saat gagal |
 | `with` | `dengan ... sebagai` | ✅ `_masuk_`/`_keluar_` | 4 |
 | `yield` | `hasilkan` | ❌ | 5 |
-| `async` / `await` | `asinkron` / `tunggu` | ❌ | 7 |
+| `async` / `await` | tanpa kata kunci (K23): modul `asinkron` | ✅ | 20 |
 | `match` / `case` (3.10) | `cocokkan` / `kasus` | ❌ | 5 |
 
 ## B. Sintaks & ekspresi
@@ -276,7 +276,8 @@ Prioritas berdasarkan "apa yang dibutuhkan pemula dan aplikasi umum".
 | `paho.mqtt.client` | `mqtt` | 🟨 MQTT 3.1.1, QoS 0/1, TLS, wasiat, sesi menetap; QoS 2 dan MQTT 5 belum (Fase 25 V1) | 25 |
 | `hashlib` / `base64` / `secrets` / `uuid` | `hash` / `base64` / `rahasia` / `uuid` | 🟡 `md5`/`sha*` builtin, `base64` ✅; `rahasia`/`uuid` belum | 6 |
 | `sqlite3` | `sqlite` (`db_*`) | ✅ | 3 — selesai; 10 fungsi, SQLite 3.50.4 vendored, parameter `?` wajib |
-| `threading` / `asyncio` | `utas` / `asinkron` | ❌ | 7 |
+| `asyncio` | `asinkron` | ✅ | 20 |
+| `threading` | `utas` | ❌ | 7 |
 | `statistics` / `decimal` / `fractions` | `statistik` / `desimal` / `pecahan` | 🟡 `statistik` ✅ (gelombang A); `desimal`/`pecahan` ❌ | 6 |
 | `copy` / `pprint` / `textwrap` / `enum` / `dataclasses` | `salin` / … | 🟡 `salin` ✅ (gelombang A); sisanya ❌ | 6 |
 | `tkinter` / `turtle` | `kura` (turtle — sangat cocok untuk pendidikan!) | 🟡 `kura` ✅ (SVG); kanvas playground dan `tkinter` belum | 6 |

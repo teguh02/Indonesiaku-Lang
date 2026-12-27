@@ -868,6 +868,17 @@ if [ -f tests/ftp_server.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul asinkron (Fase 20): urutan giliran dikocok dengan banyak benih.
+if [ -f tests/asinkron_acak.sh ]; then
+    echo ""
+    if bash tests/asinkron_acak.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES asinkron-acak"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
 # server yang putus atau diam, dan sandi yang tidak pernah bocor.
 if [ -f tests/surel_server.sh ]; then

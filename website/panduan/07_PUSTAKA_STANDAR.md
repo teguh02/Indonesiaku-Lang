@@ -621,7 +621,7 @@ baris dengan batas panjang, pakai modul `aliran` (§2.43).
 | `tanggal()` | Kamus `{tahun, bulan, hari, jam, menit, detik, hari_minggu, hari_tahun}` |
 | `format_tanggal(pola)` | Format waktu sekarang dengan pola `strftime` |
 | `jam()` | Waktu CPU yang dipakai proses (detik), bukan waktu dinding: tidak bertambah selama `henti()`. Untuk mengukur waktu dinding pakai `waktu()` |
-| `henti(detik)` | Jeda eksekusi |
+| `henti(detik)` | Jeda eksekusi. Di dalam tugas [`asinkron`](#243-pustakaasinkronidk--tugas-serentak-dalam-satu-utas) hanya tugas itu yang berhenti |
 
 Untuk mengurai/menulis ISO 8601, offset UTC dan aritmetika tanggal, pakai
 modul `tanggal_waktu` (§2.31).
@@ -690,7 +690,7 @@ ditangkap `coba/kecuali`. Untuk server **dan klien** HTTP, gunakan
 | Fungsi | Deskripsi |
 |--------|-----------|
 | `soket_dengar(port [, alamat])` | Buat soket server. `alamat` bawaan `"127.0.0.1"`; `"0.0.0.0"` untuk semua antarmuka (wajib di dalam container). Hanya dua nilai itu yang diterima. Satu port hanya untuk satu server: `soket_dengar` kedua pada port yang sedang dipakai gagal, di semua OS |
-| `soket_terima(server)` | Blocking: terima koneksi → soket klien |
+| `soket_terima(server)` | Blocking (di dalam tugas `asinkron`: hanya menunda tugas itu): terima koneksi → soket klien |
 | `soket_baca(klien)` | Baca data yang diterima (satu recv) → string |
 | `soket_tulis(klien, teks)` | Kirim teks → jumlah byte |
 | `soket_tulis(klien, daftar_bita)` | Kirim byte mentah (daftar bulat 0..255) → jumlah byte. Dipakai protokol biner: `chr(255)` di dalam teks ter-enkode UTF-8 jadi **dua** byte di kawat |
@@ -5019,6 +5019,125 @@ semua mesin.
 Nama zona peka huruf besar/kecil dan aman diterima dari pengguna: hanya
 huruf, angka, `_`, `+`, `-`, dan `/` yang diterima, jadi `../` selalu ditolak.
 Nama yang tidak dikenal melempar `GalatZona`.
+
+### 2.47 `pustaka/asinkron.idk` — tugas serentak dalam satu utas
+
+Menunggu beberapa hal sekaligus: beberapa layanan, atau beberapa klien. Selagi
+satu tugas menunggu soket atau `henti()`, tugas lain berjalan. (Fase 20.)
+
+```indonesiaku
+impor asinkron
+
+fungsi ambil(nama, lama) {              # pengganti panggilan ke layanan lain
+    henti(lama)
+    kembalikan "data " + nama
+}
+
+hasil = asinkron.jalankan(fungsi() {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        a = k.mulai(fungsi() { kembalikan ambil("stok", 0.1) })
+        b = k.mulai(fungsi() { kembalikan ambil("harga", 0.1) })
+        kembalikan [a.tunggu(), b.tunggu()]
+    })
+})
+cetak(hasil)      # ["data stok", "data harga"], sekitar 0,1 detik, bukan 0,2
+```
+
+Tidak ada kata kunci baru, dan fungsi biasa seperti `ambil()` tidak perlu ditulis
+ulang. Pustaka di atas `soket_*` polos (misalnya `http`, `redis`, `pg` tanpa TLS)
+ikut bisa berjalan serentak.
+
+| Fungsi | Deskripsi |
+|--------|-----------|
+| `asinkron.jalankan(kerja)` | Menjalankan `kerja()` sebagai tugas pertama sampai selesai. Mengembalikan hasilnya atau menaikkan galatnya |
+| `asinkron.kelompok(kerja, batas = 0)` | Memanggil `kerja(k)`, lalu menunggu semua tugas yang dimulai lewat `k`. `batas` membatasi jumlah tugas serentak (0 = tanpa batas) |
+| `k.mulai(kerja, nama = kosong)` | Memulai `kerja()` sebagai tugas; mengembalikan `Tugas`. Menunggu bila kelompok sudah penuh |
+| `k.galat_lain` | Galat yang muncul sesudah galat pertama |
+| `t.tunggu()` | Hasil tugas, atau menaikkan galatnya. Boleh dipanggil lebih dari sekali |
+| `t.batalkan()` | Meminta tugas berhenti; tidak menunggu |
+| `t.selesai()` | Apakah tugas sudah selesai |
+| `asinkron.batas_waktu(detik, kerja)` | Hasil `kerja()`, atau `GalatBatasWaktu` sesudah `detik` |
+| `asinkron.lindungi(detik, kerja)` | Menjalankan pembersihan yang perlu menunggu walau tugasnya sudah dibatalkan, paling lama `detik` |
+| `asinkron.tidur(detik)` | Sama dengan `henti()`. `tidur(0)` hanya menyerahkan giliran |
+
+Selain `jalankan()`, semuanya hanya berlaku di dalam `asinkron.jalankan()`.
+
+**Galat.** Galat pertama yang lolos dari sebuah tugas membatalkan tugas lain di
+kelompoknya. `kelompok()` menunggu semuanya bersih, lalu menaikkan galat itu.
+Menangkapnya di `t.tunggu()` tidak mencegah pembatalan: bila satu kegagalan
+boleh terjadi, tangkap **di dalam** tugasnya.
+
+```indonesiaku
+impor asinkron
+dari asinkron impor GalatBatasWaktu
+
+asinkron.jalankan(fungsi() {
+    coba {
+        asinkron.kelompok(fungsi(k) {
+            k.mulai(fungsi() {
+                coba { henti(60) } akhirnya { cetak("ditutup rapi") }
+            })
+            k.mulai(fungsi() { henti(0.01); naikkan GalatNilai("stok habis") })
+        })
+    } kecuali GalatNilai sebagai e {
+        cetak(e.pesan)                        # ditutup rapi, lalu stok habis
+    }
+
+    coba {
+        asinkron.batas_waktu(0.05, fungsi() { henti(60) })
+    } kecuali GalatBatasWaktu {
+        cetak("terlalu lama")
+    }
+})
+```
+
+**Pembatalan** tiba sebagai `GalatDibatalkan` di titik tunda berikutnya, jadi
+`akhirnya` dan `dengan` tetap berjalan. Pembatalan melekat: bila `kecuali e`
+menelannya, ia muncul lagi di titik tunda sesudahnya. Karena itu pembersihan
+yang perlu menunggu, misalnya mengirim `ROLLBACK`, harus dibungkus
+`asinkron.lindungi()`. Tulis `dari asinkron impor GalatDibatalkan` lalu naikkan
+lagi galatnya bila Anda menangkapnya.
+
+**Kapan tugas berganti.** Hanya di titik tunda: `henti()`, `soket_terima()`,
+`soket_baca()`, `soket_baca_bita()`, `soket_tulis()`, `soket_sambung()`,
+`tunggu()`, akhir `kelompok()`, dan `mulai()` pada kelompok yang penuh. Di
+antara dua titik itu tidak ada tugas lain yang menyela. Pola "baca, tunggu,
+tulis" pada data bersama tetap berbahaya:
+
+```indonesiaku
+impor asinkron
+s = {"saldo": 100}
+fungsi tarik() {
+    lama = s["saldo"]
+    henti(0.01)                    # tugas lain berjalan di sini
+    s["saldo"] = lama - 10         # menimpa penarikan tugas lain
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) { k.mulai(tarik); k.mulai(tarik) })
+})
+cetak(s["saldo"])                  # 90, bukan 80
+```
+
+Hitung ulang dari `s["saldo"]` sesudah menunggu, atau jangan menunggu di antara
+membaca dan menulis.
+
+**Yang tetap menahan semua tugas:**
+
+- Perhitungan panjang, termasuk `hash_sandi()`. Semuanya satu utas dan satu
+  inti CPU; `asinkron` tidak mempercepat hitungan.
+- Soket TLS (`tls_mulai`), pencarian nama host, SQLite, berkas, dan program lain
+  yang dijalankan lewat modul `proses`.
+- Menunggu di dalam panggilan balik bawaan (`peta`, `saring`), metode ajaib,
+  generator, atau badan modul yang sedang diimpor. Hasilnya tetap benar, hanya
+  tidak serentak. `kelompok()` dan `tunggu()` di sana menaikkan galat.
+
+`app.jalankan()` milik modul `web` belum melayani permintaan secara serentak.
+Debugger `indk awakutu` belum mengenal tugas: langkah dan tumpukan hanya
+memperlihatkan tugas yang sedang berjalan.
+
+**Kapan memakainya?** Bila program menghabiskan waktu untuk **menunggu** beberapa
+hal. Untuk satu hal setiap saat, kode biasa lebih sederhana. Untuk pekerjaan yang
+harus selamat bila proses mati, pakai [`antrean`](#242-pustakaantreanidk--antrean-tugas-latar-belakang).
 
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 
