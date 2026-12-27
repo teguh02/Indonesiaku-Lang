@@ -722,6 +722,18 @@ if [ -f tests/antrean_pekerja.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul ftp (Fase 17) terhadap server FTP/FTPS palsu lokal: sesi TLS yang
+# diteruskan, PASV ke host lain, transfer terpotong, dan balasan rusak.
+if [ -f tests/ftp_server.sh ]; then
+    echo ""
+    if bash tests/ftp_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES ftp-server"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
 # server yang putus atau diam, dan sandi yang tidak pernah bocor.
 if [ -f tests/surel_server.sh ]; then

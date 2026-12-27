@@ -263,6 +263,9 @@ bool hashInputBytes(Value v, const char* nama, uint8_t** out, size_t* outLen);
 
 Value nativeFnSoketSambung(int argCount, Value* args);   // soket_sambung(host, port)
 Value nativeFnTlsMulai(int argCount, Value* args);       // tls_mulai(soket, host)
+Value nativeFnBacaPotongan(int argCount, Value* args);   // _baca_potongan(berkas, n)
+Value nativeFnTlsMulaiSesi(int argCount, Value* args);   // _tls_mulai_sesi(soket, host | kendali)
+Value nativeFnSoketAkhiriTulis(int argCount, Value* args); // _soket_akhiri_tulis(soket)
 
 // Atribut dinamis (Fase 6): setattr / getattr / hasattr.
 Value nativeFnAturAtribut(int argCount, Value* args);    // atur_atribut(objek, nama, nilai)

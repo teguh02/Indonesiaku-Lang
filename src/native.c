@@ -1465,6 +1465,34 @@ Value nativeFnBaca(int argCount, Value* args) {
     return OBJ_VAL(result);
 }
 
+// _baca_potongan(berkas, n) -> paling banyak n bita dari posisi kini, "" di
+// akhir berkas. baca() memuat semua sisa berkas; unggahan butuh memori tetap.
+Value nativeFnBacaPotongan(int argCount, Value* args) {
+    if (argCount != 2 || !IS_FILE(args[0]) || !IS_INT(args[1]) ||
+        AS_INT(args[1]) < 1 || AS_INT(args[1]) > 1048576) {
+        nativeRaiseKelas(vm.galatTipe, "_baca_potongan() memerlukan (berkas, 1..1048576)");
+        return KOSONG_VAL;
+    }
+    ObjFile* file = AS_FILE(args[0]);
+    if (!file->isOpen || file->handle == NULL) {
+        nativeRaise("_baca_potongan() pada berkas yang sudah tertutup");
+        return KOSONG_VAL;
+    }
+    int n = (int)AS_INT(args[1]);
+    char* buffer = ALLOCATE(char, n + 1);
+    size_t terbaca = fread(buffer, 1, (size_t)n, (FILE*)file->handle);
+    // Galat baca bukan akhir berkas: menyamakannya memotong unggahan diam-diam.
+    bool gagal = ferror((FILE*)file->handle) != 0;
+    buffer[terbaca] = '\0';
+    ObjString* hasil = gagal ? NULL : copyString(buffer, (int)terbaca);
+    FREE_ARRAY(char, buffer, n + 1);
+    if (gagal) {
+        nativeRaiseKelas(vm.galatOS, "gagal membaca berkas");
+        return KOSONG_VAL;
+    }
+    return OBJ_VAL(hasil);
+}
+
 Value nativeFnBacaBaris(int argCount, Value* args) {
     if (argCount != 1) {
         nativeRaiseKelas(vm.galatTipe, "baca_baris() memerlukan 1 argumen (berkas)");
@@ -2116,6 +2144,58 @@ Value nativeFnTlsMulai(int argCount, Value* args) {
         return KOSONG_VAL;
     }
     sock->tls = tls;
+    return KOSONG_VAL;
+}
+
+// _tls_mulai_sesi(soket, induk) -> kosong. TLS untuk protokol dengan dua
+// koneksi ke satu server (FTPS). `induk` berupa teks: soket ini kanal kendali
+// ke host itu, dan sesinya disimpan. `induk` berupa soket: soket ini kanal
+// data yang meneruskan sesi kanal kendali tersebut. Banyak server FTPS
+// (vsftpd dan ProFTPD secara bawaan) menolak kanal data tanpa sesi yang
+// diteruskan, sebab itulah bukti kedua koneksi milik klien yang sama.
+Value nativeFnTlsMulaiSesi(int argCount, Value* args) {
+    if (argCount != 2 || !IS_SOCKET(args[0]) || !(IS_STRING(args[1]) || IS_SOCKET(args[1]))) {
+        nativeRaiseKelas(vm.galatTipe, "_tls_mulai_sesi() memerlukan (soket, teks | soket)");
+        return KOSONG_VAL;
+    }
+    ObjSocket* sock = AS_SOCKET(args[0]);
+    if (!sock->isOpen || sock->tls != NULL) {
+        nativeRaise("_tls_mulai_sesi() memerlukan soket terbuka yang belum memakai TLS");
+        return KOSONG_VAL;
+    }
+    char galat[256];
+    galat[0] = '\0';
+    IndkTls* tls = IS_STRING(args[1])
+        ? indkTlsMulaiInduk(sock->fd, AS_CSTRING(args[1]), galat, sizeof(galat))
+        : indkTlsMulaiAnak(sock->fd, AS_SOCKET(args[1])->tls, galat, sizeof(galat));
+    if (tls == NULL) {
+        nativeRaiseKelas(vm.galatOS, "%s", galat);
+        return KOSONG_VAL;
+    }
+    sock->tls = tls;
+    return KOSONG_VAL;
+}
+
+// _soket_akhiri_tulis(soket) -> kosong. Memberi tahu lawan bahwa kiriman
+// sudah selesai (close_notify + FIN) sambil tetap bisa membaca. Menutup soket
+// yang masih punya data masuk belum terbaca (mis. tiket sesi TLS 1.3) membuat
+// OS mengirim RST, dan ekor unggahan yang belum dibaca server ikut hilang.
+Value nativeFnSoketAkhiriTulis(int argCount, Value* args) {
+    if (argCount != 1 || !IS_SOCKET(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_soket_akhiri_tulis() memerlukan soket");
+        return KOSONG_VAL;
+    }
+    ObjSocket* sock = AS_SOCKET(args[0]);
+    if (!sock->isOpen) {
+        nativeRaise("_soket_akhiri_tulis() pada soket yang sudah tertutup");
+        return KOSONG_VAL;
+    }
+    indkTlsAkhiriTulis(sock->tls);
+#ifdef _WIN32
+    shutdown((indk_socket_t)sock->fd, SD_SEND);
+#else
+    shutdown((indk_socket_t)sock->fd, SHUT_WR);
+#endif
     return KOSONG_VAL;
 }
 
