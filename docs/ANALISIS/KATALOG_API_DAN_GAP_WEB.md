@@ -70,7 +70,8 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 | JSON | ada | `pustaka/json.idk` | `json_pakai`, `json_ketat` |
 | CSV | ada | `pustaka/csv.idk` | `pustaka_csv` |
 | TOML | ada | `pustaka/toml.idk` | `pustaka_toml*` |
-| Konfigurasi `.env`/INI/TOML + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
+| YAML (subset aman) | ada | `pustaka/yaml.idk` | `pustaka_yaml*` |
+| Konfigurasi `.env`/INI/TOML/YAML + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
 | Exception bertipe, `akhirnya`, `dengan` | ada | VM | `kecuali_bertipe`, `coba_akhirnya` |
 | Log terstruktur | ada | `pustaka/log.idk` | `pustaka_log`, `log_json` |
 | Argumen CLI | ada | `pustaka/opsi.idk` | `pustaka_opsi` |

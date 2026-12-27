@@ -2440,6 +2440,92 @@ status selesai
 
 Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
 
+### YML — YAML (Fase 24)
+
+#### YML-01 — Modul `yaml`: teks blok, tipe YAML 1.2, bolak-balik, bentuk berbahaya
+
+Berkas `YML-01.idk`:
+
+```indonesiaku
+# Modul yaml: teks blok, tipe YAML 1.2, bolak-balik, bentuk berbahaya ditolak
+impor yaml
+dari yaml impor GalatYAML
+d = yaml.urai(chr(65279) + "nama: Kafe ☕  # komentar\r\nbuka: 07:30\r\npajak: no\r\nmenu:\r\n- nama: \"\\u00e9\"\r\n  harga: 12500\r\n- {gula: true, ukuran: [1.5, 0xFF]}\r\ncatatan: |\r\n  satu\r\n    dua\r\n")
+cetak(d)
+cetak(yaml.ke_yaml(d))
+cetak(yaml.urai(yaml.ke_yaml(d)) == d)
+untuk s dalam ["a: &x [1]\nb: *x", "a: !!python/none x", "a: 1\na: 2", "sandi: \"rahasia", "a:\n\tb: 1", "telp: 0812", "- " * 5000] {
+    coba {
+        yaml.urai(s, "app.yaml")
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk YML-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+{"nama": "Kafe ☕", "buka": "07:30", "pajak": "no", "menu": [{"nama": "é", "harga": 12500}, {"gula": benar, "ukuran": [1.5, 255]}], "catatan": "satu\n  dua\n"}
+nama: Kafe ☕
+buka: "07:30"
+pajak: "no"
+menu:
+  - nama: é
+    harga: 12500
+  - gula: true
+    ukuran:
+      - 1.5
+      - 255
+catatan: |
+  satu
+    dua
+
+benar
+app.yaml:1:4: anchor dan alias tidak didukung (beri kutip bila ini teks)
+app.yaml:1:4: tag tidak didukung (beri kutip bila ini teks)
+app.yaml:2:1: kunci 'a' ganda
+app.yaml:1:8: teks tanpa kutip penutup
+app.yaml:2:1: tab tidak boleh dipakai untuk indentasi
+app.yaml:1:7: bilangan bulat berawalan nol ambigu (beri kutip bila ini teks)
+app.yaml:1:201: kedalaman melebihi batas 100
+```
+
+BOM dan CRLF di masukan tidak mengubah hasil, `no` tetap teks, dan pesan galat tidak pernah mengutip nilai (`rahasia`).
+
+#### YML-02 — `konfigurasi`: sumber `.yaml` (folder kerja harus bisa ditulisi)
+
+Berkas `YML-02.idk`:
+
+```indonesiaku
+# konfigurasi.muat() dari .yaml: nilai bertipe, lingkungan menang, sandi disamarkan
+impor konfigurasi
+dari konfigurasi impor GalatKonfigurasi
+tulis_semua("_yml02.yaml", "server:\r\n  port: 8080\r\n  tls: false\r\ndb:\r\n  sandi: s3cret\r\n")
+k = konfigurasi.muat(berkas = "_yml02.yaml", awalan_lingkungan = "APP_", isi_lingkungan = {"APP_SERVER_PORT": "9000"}, skema = {"server.port": "bulat"})
+cetak(k)
+tulis_semua("_yml02.yaml", "server:\n  port: 1\n port: 2\n")
+coba {
+    konfigurasi.muat(berkas = "_yml02.yaml")
+} kecuali GalatKonfigurasi sebagai e {
+    cetak(e.pesan)
+}
+hapus_berkas("_yml02.yaml")
+```
+
+Jalankan `indk YML-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+Konfigurasi({"server.port": 9000, "server.tls": salah, "db.sandi": "***"})
+_yml02.yaml:3: indentasi tidak cocok dengan kunci sebelumnya
+```
+
+Sandi tampil `***`, dan berkas `_yml02.yaml` terhapus sesudahnya.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis

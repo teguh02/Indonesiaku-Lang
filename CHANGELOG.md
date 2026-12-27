@@ -65,11 +65,24 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   aturan definisi ulang tabel di spesifikasi. `toml.bentuk(kamus)` menulis
   TOML yang bila diurai lagi sama dengan data asal. Galat `GalatTOML` menyebut
   sumber, baris, dan kolom tanpa mengutip nilainya; ukuran (1 MiB) dan
-  kedalaman (100) dibatasi. Panduan: `07_PUSTAKA_STANDAR.md` §2.38. YAML dan
-  TOML 1.1 belum didukung.
+  kedalaman (100) dibatasi. Panduan: `07_PUSTAKA_STANDAR.md` §2.38. TOML 1.1
+  belum didukung.
 - **`konfigurasi.muat()` menerima berkas `.toml`**, ditambah `urai_toml` dan
   `baca_toml`. Tabel diratakan menjadi `bagian.kunci` seperti INI. Larik yang
   berisi tabel dengan kunci rahasia disamarkan seluruhnya.
+- **Modul `yaml`: subset aman YAML 1.2 (Fase 24).** `yaml.urai(teks)` dan
+  `yaml.baca(jalur)` membaca pemetaan dan daftar (blok dan alir), semua gaya
+  teks termasuk `|` dan `>`, dan tipe skema inti: `no`, `yes`, tanggal, dan
+  `12:30` adalah teks. `yaml.ke_yaml(nilai)` menulis YAML yang bila diurai lagi
+  sama dengan data asal. Bentuk di luar subset selalu galat `GalatYAML`
+  berlokasi, tanpa mengutip nilai: anchor, alias, `<<`, tag, direktif, banyak
+  dokumen, kunci ganda, dan bulat berawalan nol. Tanpa alias, "YAML bomb"
+  tidak mungkin; ukuran (1 MiB) dan kedalaman (100) tetap dibatasi. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.39. ⚠️ `yaml` menjadi nama modul standar, jadi
+  paket bernama `yaml` ditolak.
+- **`konfigurasi.muat()` menerima berkas `.yaml` dan `.yml`**, ditambah
+  `urai_yaml` dan `baca_yaml`, dengan perataan dan penyamaran yang sama
+  seperti TOML.
 
 ### Diperbaiki
 

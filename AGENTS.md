@@ -301,6 +301,13 @@ agents alike:
   multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
   corrupt a valid file. TOML errors must never quote a value (it may be a
   password); report the position and the key name only.
+- **`pustaka/yaml.idk` is a strict subset: a form outside it is an error with a
+  position, never a guess.** Keep anchors, aliases, `<<` and tags rejected --
+  without aliases the result is never larger than the input, which is the whole
+  defence against YAML bombs. After changing the scanner, compare it with
+  PyYAML using a YAML 1.2 core resolver; the known, intended differences are
+  listed in `docs/RENCANA_FITUR/selesai/yaml.md` §7. Its lookup tables are
+  built inside functions because one chunk holds only 256 constants.
 - **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
   split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
   two workers then take the same row, and only `tests/antrean_pekerja.sh`

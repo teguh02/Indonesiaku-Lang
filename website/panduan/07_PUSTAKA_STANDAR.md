@@ -2649,7 +2649,7 @@ container berikut tabel troubleshooting.
 
 ### 2.23 `pustaka/konfigurasi.idk` — konfigurasi aplikasi
 
-Membaca berkas `.env`, INI dan TOML, lalu menggabungkan beberapa sumber dengan
+Membaca berkas `.env`, INI, TOML dan YAML, lalu menggabungkan beberapa sumber dengan
 prioritas yang jelas dan memvalidasinya dengan skema sederhana. BOM UTF-8 dan
 akhir baris CRLF (berkas dari Notepad) ditangani otomatis; galat format
 menyebut sumber dan nomor baris.
@@ -2683,6 +2683,7 @@ cetak(konf)       # Konfigurasi({"port": 9000, "mode": "dev", "token": "***"})
 | `urai_ini(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN)` | Kamus `bagian → kamus`. `kunci = nilai` atau `kunci: nilai`; komentar `;`/`#` di awal baris; kunci sebelum bagian pertama masuk bagian `""`. Bagian/kunci ganda adalah galat |
 | `baca_env(jalur)`, `baca_ini(jalur)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
 | `urai_toml(teks, sumber, batas_ukuran)`, `baca_toml(jalur)` | Kamus bertingkat dengan nilai bertipe, lewat modul `toml` (§2.38) |
+| `urai_yaml(teks, sumber, batas_ukuran)`, `baca_yaml(jalur)` | Sama untuk YAML, lewat modul `yaml` (§2.39). Akarnya harus pemetaan dan semua kuncinya teks; dokumen kosong menjadi kamus kosong |
 | `muat(bawaan, berkas, awalan_lingkungan, skema, isi_lingkungan, berkas_opsional=salah, batas_ukuran)` | Objek `Konfigurasi` (lihat di bawah) |
 | `BATAS_UKURAN` | 1048576 bita (1 MiB) per sumber |
 | `GalatKonfigurasi` | Galat format/validasi; `.pesan` (`"sumber:baris: alasan"`), `.sumber`, `.baris` |
@@ -2692,11 +2693,11 @@ argumen `bawaan` < `berkas` (urut daftar) < lingkungan.
 
 - `berkas`: satu jalur atau daftar. `.env` (atau nama `.env`/`.env.*`) diurai
   sebagai `.env`; `.ini`/`.cfg`/`.conf` sebagai INI dan diratakan menjadi
-  kunci `bagian.kunci`; `.toml` diratakan dengan cara yang sama sedalam apa
-  pun (`[server.batas] detik = 2` → `server.batas.detik`), nilainya sudah
-  bertipe, dan larik tetap satu nilai. Berkas yang tidak ada adalah galat,
-  kecuali `berkas_opsional = benar`. `.yaml` belum didukung dan ditolak
-  dengan pesan jelas.
+  kunci `bagian.kunci`; `.toml` dan `.yaml`/`.yml` diratakan dengan cara yang sama
+  sedalam apa pun (`[server.batas] detik = 2` → `server.batas.detik`),
+  nilainya sudah bertipe, dan larik tetap satu nilai. Di YAML, `kunci:` tanpa
+  nilai menghasilkan `kosong`. Berkas yang tidak ada adalah galat, kecuali
+  `berkas_opsional = benar`.
 - Lingkungan hanya dibaca bila `awalan_lingkungan` diberikan (boleh `""`), dan
   **hanya untuk kunci yang dikenal** (skema, bawaan, berkas) dengan nama
   `awalan + KUNCI` — huruf besar, `.` dan `-` menjadi `_` (`db.port` →
@@ -2720,7 +2721,7 @@ dan `untuk k dalam konf`.
 **Rahasia:** kunci bertanda `"rahasia": benar`, atau yang namanya memuat
 `SANDI`, `PASSWORD`, `PASSWD`, `SECRET`, `RAHASIA`, `TOKEN`, `KEY` atau
 `KUNCI` (tak peka huruf), tampil `***` saat objek dicetak, di `repr()` dan
-`samarkan()` (larik TOML yang berisi tabel dengan kunci seperti itu
+`samarkan()` (larik TOML/YAML yang berisi tabel dengan kunci seperti itu
 disamarkan seluruhnya), dan nilainya tidak pernah dimasukkan ke pesan galat.
 `ke_kamus()` dan `konf["k"]` tetap mengembalikan nilai asli.
 
@@ -3912,8 +3913,98 @@ untuk isi dalam ["[db]\nsandi = rahasia123", "[a]\n[a]", "a = 1\na = 2"] {
   dan tipe lain. Tupel ditulis sebagai larik. Komentar dan tata letak berkas
   asal tidak dipertahankan.
 
-> **Belum tersedia:** YAML dan sintaks baru TOML 1.1 (tabel sebaris beberapa
+> **Belum tersedia:** sintaks baru TOML 1.1 (tabel sebaris beberapa
 > baris, escape `\e` dan `\xHH`, detik opsional).
+
+### 2.39 `pustaka/yaml.idk` — membaca dan menulis YAML
+
+Mengurai subset aman [YAML 1.2](https://yaml.org/spec/1.2.2/) (skema inti) dan
+menulis data kembali sebagai YAML. Untuk konfigurasi aplikasi dengan skema dan
+lingkungan, pakai `konfigurasi.muat(berkas = "aplikasi.yaml")` (§2.23).
+
+```indonesiaku
+impor yaml
+
+data = yaml.urai("""
+nama: Toko ☕          # komentar
+negara: no            # teks "no", bukan salah
+db:
+  port: 5432
+  cadangan: [10.0.0.1, 10.0.0.2]
+produk:
+- nama: Palu
+  harga: 12500
+- nama: Paku
+catatan: |
+  baris satu
+  baris dua
+""")
+cetak(data["db"]["port"], data["negara"])      # 5432 no
+untuk p dalam data["produk"] {
+    cetak(p["nama"], ambil(p, "harga", 0))     # Palu 12500, lalu Paku 0
+}
+data["db"]["port"] = 6543
+cetak(yaml.ke_yaml(data))
+cetak(yaml.urai(yaml.ke_yaml(data)) == data)   # benar
+```
+
+| Nama | Deskripsi |
+|------|-----------|
+| `urai(teks, sumber="<teks>", batas_ukuran=BATAS_UKURAN, batas_kedalaman=BATAS_KEDALAMAN)` | Kamus, daftar, atau skalar. Dokumen kosong menghasilkan `kosong`. `sumber` hanya dipakai di pesan galat |
+| `baca(jalur, batas_ukuran, batas_kedalaman)` | Sama, dari berkas; ukuran diperiksa **sebelum** berkas dibaca |
+| `ke_yaml(nilai)` | Teks YAML; hasil `urai`-nya sama dengan data asal |
+| `BATAS_UKURAN`, `BATAS_KEDALAMAN` | 1048576 bita dan 100 tingkat |
+| `GalatYAML` | `.pesan` (`"sumber:baris:kolom: alasan"`), `.alasan`, `.sumber`, `.baris`, `.kolom` |
+
+| YAML | Indonesiaku |
+|------|-------------|
+| pemetaan blok, `{a: 1}` | kamus, urutan kunci dipertahankan |
+| daftar blok (`- x`), `[1, 2]` | daftar |
+| teks polos, `'...'`, `"..."`, blok <code>&#124;</code> dan `>` (dengan `-`, `+`, 1–9) | teks |
+| `42`, `0xFF`, `0o17` | bulat; di luar 64-bit adalah galat |
+| `1.5`, `.5`, `1e3`, `.inf`, `.nan` | desimal; di luar jangkauan (`1e999`) adalah galat |
+| `true` / `false` (juga `True`, `TRUE`) | `benar` / `salah` |
+| `null`, `~`, tanpa nilai | `kosong` |
+| `yes`, `no`, `on`, `off`, `2026-12-27`, `12:30`, `1_000` | **teks** |
+
+**Yang tidak didukung selalu menjadi galat**, tidak pernah dibaca dengan
+menebak:
+
+- anchor `&a`, alias `*a`, kunci gabung `<<`, tag `!x` / `!!str`, dan direktif
+  `%YAML`. Karena alias tidak ada, "YAML bomb" tidak mungkin, dan mengurai
+  tidak pernah membangun objek;
+- lebih dari satu dokumen, dan kunci ganda;
+- bulat berawalan nol seperti `0812345678`: beri kutip supaya nolnya tidak
+  hilang;
+- kunci selain teks, bulat, dan logika (`3.10: x` harus ditulis `"3.10": x`),
+  kunci eksplisit `? x`, dan `[a: 1]` atau `{a}` tanpa nilai;
+- tab sebagai indentasi.
+
+```indonesiaku
+impor yaml
+dari yaml impor GalatYAML
+
+untuk isi dalam ["db:\n  sandi: \"rahasia123", "a: &x [1]\nb: *x", "a: 1\na: 2", "telepon: 0812345678"] {
+    coba {
+        yaml.urai(isi, "aplikasi.yaml")
+    } kecuali GalatYAML sebagai e {
+        cetak(e.pesan)
+    }
+}
+# aplikasi.yaml:2:10: teks tanpa kutip penutup
+# aplikasi.yaml:1:4: anchor dan alias tidak didukung (beri kutip bila ini teks)
+# aplikasi.yaml:2:1: kunci 'a' ganda
+# aplikasi.yaml:1:10: bilangan bulat berawalan nol ambigu (beri kutip bila ini teks)
+```
+
+- Pesan galat menyebut lokasi dan nama kunci, tetapi **tidak pernah mengutip
+  nilainya**, supaya sandi yang salah tulis tidak masuk log.
+- `ke_yaml()` mengutip teks yang bisa berubah tipe, termasuk bagi pembaca YAML
+  1.1 (`"no"`, `"2026-12-27"`). Tupel menjadi daftar. Himpunan dan objek
+  ditolak; tanggal ditulis sebagai teks lewat `w.iso()`. Komentar dan tata
+  letak berkas asal tidak dipertahankan.
+- BOM UTF-8 di awal diabaikan dan CRLF dibaca sebagai baris baru. UTF-8 rusak
+  dan karakter kendali mentah ditolak.
 
 ### 2.42 `pustaka/antrean.idk` — antrean tugas latar belakang
 
