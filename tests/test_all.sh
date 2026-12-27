@@ -707,6 +707,18 @@ if [ -f tests/antrean_pekerja.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
+# server yang putus atau diam, dan sandi yang tidak pernah bocor.
+if [ -f tests/surel_server.sh ]; then
+    echo ""
+    if bash tests/surel_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES surel-server"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul berkas: tautan simbolik tidak pernah diikuti dalam operasi pohon.
 if [ -f tests/berkas_tautan.sh ]; then
     echo ""

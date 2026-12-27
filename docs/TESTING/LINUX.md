@@ -2059,6 +2059,94 @@ salin_berkas(): 'diri.txt' berkas yang sama
 Setelahnya `diri.txt` masih berisi `penting` (hapus manual). Nomor baris pada
 jejak menunjuk `pustaka/berkas.idk`.
 
+#### SRL-01 — Modul `surel`: menyusun email dan amplop
+
+Berkas `SRL-01.idk`:
+
+```indonesiaku
+# Email UTF-8 dengan tembusan buta dan lampiran, tanpa jaringan
+impor surel
+impor tanggal_waktu
+p = surel.Pesan("Toko Çelik <toko@contoh.id>", ("Santoso, Budi", "budi@contoh.id"), "Nota ☕",
+    teks="Total = 10.000", tembusan_buta="arsip@contoh.id", id_pesan="1@contoh.id",
+    tanggal=tanggal_waktu.buat(2026, 12, 27, 10, 0, 0, offset="+07:00"))
+p.lampirkan("nota.txt", "kopi")
+cetak(ganti(p.mime(), "\r\n", "\n"))
+cetak(p.penerima())
+coba {
+    surel.Klien("contoh.id", keamanan="tanpa", pengguna="u", sandi="RAHASIA")
+} kecuali Galat sebagai e {
+    cetak(e.pesan)
+}
+```
+
+Jalankan `indk SRL-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+Date: Sun, 27 Dec 2026 10:00:00 +0700
+From: =?UTF-8?B?VG9rbyDDh2VsaWs=?= <toko@contoh.id>
+Message-ID: <1@contoh.id>
+Subject: =?UTF-8?B?Tm90YSDimJU=?=
+To: "Santoso, Budi" <budi@contoh.id>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_indk_mixed"
+
+--=_indk_mixed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Total =3D 10.000
+--=_indk_mixed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename="nota.txt"
+
+a29waQ==
+--=_indk_mixed--
+
+["budi@contoh.id", "arsip@contoh.id"]
+sandi tidak dikirim lewat koneksi tanpa enkripsi; pakai keamanan="starttls" atau "tls", atau izinkan_auth_polos=benar untuk server lokal
+```
+
+stderr kosong. Tidak butuh internet. Pengirimannya (TLS, STARTTLS, AUTH, server
+yang putus atau diam) diuji otomatis oleh `tests/surel_server.sh`.
+
+#### SRL-02 — Header injection lewat subjek email ditolak
+
+Berkas `SRL-02.idk`:
+
+```indonesiaku
+# CRLF di subjek tidak boleh menjadi header Bcc baru
+impor surel
+cetak("sebelum")
+surel.Pesan("toko@contoh.id", "budi@contoh.id", "Halo\r\nBcc: korban@contoh.id", teks="x")
+cetak("tidak tercetak")
+```
+
+Jalankan `indk SRL-02.idk`. **Kode keluar: `70`.**
+
+stdout yang diharapkan:
+
+```text
+sebelum
+```
+
+stderr yang diharapkan:
+
+```text
+subjek tidak boleh memuat CR, LF, atau karakter kontrol
+[baris 59, kolom 94] dalam _satu_baris()
+    …eh memuat CR, LF, atau karakter kontrol")
+                                             ^
+[baris 352, kolom 52] dalam init()
+[baris 4, kolom 90] dalam skrip
+```
+
+Nomor baris pada jejak menunjuk `pustaka/surel_pesan.idk`.
+
 ### JDW — Penjadwal (Fase 21)
 
 #### JDW-01 — Modul `penjadwal`: cron pada akhir bulan, kabisat, tahun baru, ekspresi tidak sah
@@ -2360,6 +2448,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | LIN-14 | Proses anak | PUS-05 | `0 benar` |
 | LIN-15 | Shell bash, zsh, dan sh (dash) | CLI-04 di setiap shell | `3 ["satu", "dua tiga", "3"]` |
 | LIN-16 | Modul `berkas`: symlink tidak diikuti, unduhan lokal (Fase 17) | `bash tests/berkas_tautan.sh` dan `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo | `ok   berkas: tautan simbolik tidak diikuti` dan `ok   jaringan.unduh() terhadap server lokal` |
+| LIN-17 | Modul `surel` terhadap server SMTP lokal (Fase 21) | `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 
 ## 7. Hasil uji terakhir — `1.6.1`, 2026-11-10
 
