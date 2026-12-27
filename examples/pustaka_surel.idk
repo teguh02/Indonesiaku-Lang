@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul `surel`: menyusun email tanpa jaringan. Pengirimannya diuji
+# tests/surel_server.sh terhadap server lokal.
+impor surel
+impor tanggal_waktu
+dari surel impor GalatSurel, GalatKeamananSurel
+
+# Tanggal dan Message-ID tetap supaya keluarannya sama di setiap jalan.
+WAKTU = tanggal_waktu.buat(2026, 12, 27, 10, 0, 0, offset="+07:00")
+
+fungsi tampil(p) {
+    cetak(ganti(p.mime(), "\r\n", "\n"))
+}
+
+fungsi galat(label, f) {
+    coba {
+        f()
+        cetak(label, "-> DITERIMA")
+    } kecuali GalatSurel sebagai e {
+        cetak(label, "->", e.pesan)
+    }
+}
+
+# Reset sandi: teks + HTML. Tautannya memuat '=' yang wajib tersandi.
+fungsi surel_reset(kepada, tautan) {
+    kembalikan surel.Pesan("Toko Çelik <no-reply@contoh.id>", kepada, "Atur ulang sandi ☕",
+        teks="Buka tautan ini (berlaku 30 menit):\n" + tautan + "\n.\nAbaikan bila bukan Anda.",
+        html="<p><a href=\"" + tautan + "\">Atur ulang sandi</a></p>",
+        tanggal=WAKTU, id_pesan="reset-1@contoh.id")
+}
+
+# Notifikasi: beberapa penerima, tembusan buta, header tambahan, lampiran.
+fungsi surel_notifikasi() {
+    variabel p = surel.Pesan("toko@contoh.id",
+        ["Budi <budi@contoh.id>", ("Santoso, \"Ani\"", "ani@contoh.id")],
+        "Pesanan 1042 sudah dibayar dan sedang disiapkan oleh gudang kami di Bandung hari ini",
+        teks="Total: Rp10.000", tembusan="gudang@contoh.id", tembusan_buta="arsip@contoh.id",
+        balas_ke="cs@contoh.id", kepala={"Auto-Submitted": "auto-generated",
+            "List-Unsubscribe": "<mailto:stop@contoh.id>,  <https://contoh.id/stop?u=1042&kunci=a1b2c3d4> "},
+        tanggal=WAKTU, id_pesan="nota-1042@contoh.id")
+    kembalikan p.lampirkan("nota.csv", "barang,harga\nkopi,10000\n").lampirkan("nota \"é\".pdf", [37, 80, 68, 70, 255])
+}
+
+fungsi uji_pesan() {
+    cetak("== reset sandi ==")
+    tampil(surel_reset("budi@contoh.id", "https://contoh.id/reset?token=" + "a1B2" * 12))
+    cetak("== notifikasi ==")
+    n = surel_notifikasi()
+    tampil(n)
+    cetak("amplop:", n.alamat_pengirim(), n.penerima())
+}
+
+fungsi uji_header_injection() {
+    cetak("== header injection ditolak ==")
+    A = "a@contoh.id"
+    galat("subjek CRLF", fungsi() { surel.Pesan(A, A, "Halo\r\nBcc: korban@contoh.id", teks="x") })
+    galat("subjek LF", fungsi() { surel.Pesan(A, A, "Halo\nBcc: korban@contoh.id", teks="x") })
+    galat("nama CR", fungsi() { surel.Pesan(("Budi\rX: 1", A), A, "x", teks="x") })
+    galat("alamat CRLF", fungsi() { surel.Pesan(A, "a@contoh.id>\r\nDATA", "x", teks="x") })
+    galat("nilai header", fungsi() { surel.Pesan(A, A, "x", teks="x", kepala={"X-A": "1\nBcc: b@c.id"}) })
+    galat("nama header", fungsi() { surel.Pesan(A, A, "x", teks="x", kepala={"X: 1\nBcc": "b"}) })
+    galat("header dikelola", fungsi() { surel.Pesan(A, A, "x", teks="x", kepala={"BCC": "b@c.id"}) })
+    galat("header terstruktur", fungsi() { surel.Pesan(A, A, "x", teks="x", kepala={"List-Id": "é <a.id>"}) })
+    galat("nama lampiran", fungsi() { surel.Pesan(A, A, "x", teks="x").lampirkan("a\r\nb.txt", "") })
+    galat("tipe lampiran", fungsi() { surel.Pesan(A, A, "x", teks="x").lampirkan("a", "", "text/plain; x=1") })
+}
+
+fungsi uji_alamat() {
+    cetak("== alamat ==")
+    untuk a dalam ["budi@contoh.id", "Budi S <b.s+uji@contoh.id>", "\"S, Budi\" <b@localhost>"] {
+        cetak(surel.urai_alamat(a))
+    }
+    untuk a dalam ["", "budi", "a@b@c.id", ".a@c.id", "a..b@c.id", "a b@c.id", "a@-c.id", "a@c..id",
+                   "a@c.id, b@c.id", "a@c.id, b <b@c.id>", "\"A\" <a@c.id>, \"B\" <b@c.id>", "é@c.id", "a@c.id>", "\"a b\"@c.id"] {
+        galat(repr(a), fungsi() { surel.urai_alamat(a) })
+    }
+}
+
+fungsi uji_batas() {
+    cetak("== batas dan kebijakan ==")
+    A = "a@contoh.id"
+    galat("tanpa penerima", fungsi() { surel.Pesan(A, [], "x", teks="x") })
+    galat("tanpa isi", fungsi() { surel.Pesan(A, A, "x") })
+    galat("lampiran besar", fungsi() { surel.Pesan(A, A, "x", teks="x", maks_ukuran=1000).lampirkan("a.bin", "x" * 1000) })
+    galat("isi besar", fungsi() { surel.Pesan(A, A, "x", teks="x" * 2000, maks_ukuran=1000).mime() })
+    galat("bita rusak", fungsi() { surel.Pesan(A, A, "x", teks="x").lampirkan("a.bin", [256]) })
+    galat("jalur di nama", fungsi() { surel.Pesan(A, A, "x", teks="x").lampirkan("../a.txt", "") })
+    coba {
+        surel.Klien("contoh.id", keamanan="tanpa", pengguna="u", sandi="RAHASIA")
+    } kecuali GalatKeamananSurel sebagai e {
+        cetak("sandi polos ->", e.pesan)
+    }
+    coba {
+        surel.Klien("contoh.id", pengguna="u", sandi=ambil_lingkungan("INDK_UJI_TIDAK_ADA"))
+    } kecuali GalatNilai sebagai e {
+        cetak("sandi kosong ->", e.pesan)
+    }
+}
+
+uji_pesan()
+uji_header_injection()
+uji_alamat()
+uji_batas()
