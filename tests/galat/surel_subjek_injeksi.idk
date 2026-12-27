@@ -1,0 +1,5 @@
+# CRLF di subjek (mis. dari formulir) tidak boleh menjadi header baru.
+impor surel
+cetak("sebelum")
+surel.Pesan("a@contoh.id", "b@contoh.id", "Halo\r\nBcc: korban@contoh.id", teks="x")
+cetak("tidak tercetak")

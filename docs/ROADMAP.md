@@ -771,7 +771,7 @@ Bagian ini menyatukan rencana P1–P7, WDB-01–05, WEB-01–07, DX-01–02, SSR
    - Dua jebakan yang sengaja ditunjukkan contoh ini: `db_baris_terpengaruh()` sesudah UPDATE/DELETE (tanpa itu id yang tidak ada tetap dijawab `200`), dan parameter `?` alih-alih perangkaian teks SQL.
    - **Database Fase 10: terpenuhi 1.6.0** — `examples/api_siswa_pg.idk` adalah CRUD API yang sama di atas **PostgreSQL**, diuji lewat HTTP sungguhan dengan curl di `tests/api_siswa_pg_server.sh` (12 pemeriksaan): POST 201, GET/PUT/DELETE, **404 di ketiga metode** untuk id yang tidak ada, badan tanpa field wajib 400, JSON rusak 400, dan sandi tidak bocor ke log. Kredensial dibaca dari lingkungan, tidak ditulis di berkas contoh.
    - CI yang sudah jalan: **slow client** (`tests/web_batas_waktu_server.sh`), **graceful shutdown** (`tests/web_jalankan_server.sh`), **request besar + malformed HTTP** (`tests/web_badan_server.sh`), **redirect** (`tests/http_pengalihan_server.sh`).
-   - **upload multipart**: sudah diuji lewat HTTP sungguhan (`curl -F`) di `tests/web_badan_server.sh`, bukan hanya terhadap teks.
+   - **upload multipart**: diuji lewat HTTP sungguhan (`curl -F`) di `tests/web_badan_server.sh`. Uji itu hanya memakai berkas teks, sehingga berkas biner yang rusak dan kuadratik lolos; kini dijaga `tests/web_badan_performa.sh` dan `tests/administrasi_mahasiswa.sh`.
    - **sertifikat kedaluwarsa/tidak cocok**: ditutup `tests/https_klien.sh` (1.5.0) — empat kasus badssl.com ditolak dengan sebab spesifik.
    - **resource leak**: ditutup `tests/kebocoran_resource.sh` — fd dihitung dari `/proc` sesudah 90 permintaan campuran di jalur yang biasanya bocor (penangan meledak, klien putus di tengah, badan besar). Hasil: 4 → 4, tidak ada kebocoran.
    - **race**: masih BELUM dan sengaja tidak diklaim. Eksekusi satu permintaan pada satu waktu, jadi belum ada balapan untuk dideteksi; ini baru bermakna setelah ada worker/thread.
@@ -818,7 +818,7 @@ Bagian ini menyatukan rencana P1–P7, WDB-01–05, WEB-01–07, DX-01–02, SSR
 
 ### Fase 13 — Keamanan dan fitur aplikasi web
 
-**Tujuan:** membangun fondasi aplikasi bisnis yang membutuhkan input pengguna, login, session dan otorisasi. **Status:** ✅ selesai, terbit di `v1.6.0`. Satu gap dicatat sadar: unggah berkas berbahaya belum diuji (belum ada API penyimpanan berkas yang punya permukaan serang). **Pemetaan:** WEB-04, WEB-05, WEB-06.
+**Tujuan:** membangun fondasi aplikasi bisnis yang membutuhkan input pengguna, login, session dan otorisasi. **Status:** ✅ selesai, terbit di `v1.6.0`. Uji unggah berkas berbahaya, yang dulu dicatat sebagai gap, kini ada di `tests/administrasi_mahasiswa.sh`. **Pemetaan:** WEB-04, WEB-05, WEB-06.
 
 **Prasyarat yang sudah dikerjakan:** builtin `acak_bita()` (CSPRNG). Sebelum ini
 satu-satunya sumber acak adalah `rand()` + `srand(time(NULL))`, yang membuat ID
@@ -838,7 +838,7 @@ menghasilkan fitur yang tampak benar dan sepenuhnya tidak aman. Rencananya di
 3. [x] Sediakan validasi input, output escaping sesuai konteks, proteksi CSRF pada endpoint state-changing dengan session-cookie, CORS yang dibatasi dan trusted-proxy yang eksplisit (**WEB-05**). *(v1.6.0: CSRF — `web.token_csrf`, `web.periksa_csrf`, `web.wajib_csrf` dengan perbandingan waktu-tetap. Output escaping sudah ada sejak Fase 12 (`templat.aman`). CORS — `app.cors()` dengan daftar asal eksplisit (`"*"` ditolak), `Vary: Origin`, preflight 204. Trusted-proxy — `app.proxy_tepercaya()` + builtin `soket_alamat_peer()`; entri X-Forwarded-For paling kanan.)*
 4. [x] Implementasikan autentikasi, password hashing adaptif yang teruji (utamakan Argon2id jika dependensi tersedia), login/logout, role/permission, dan perlindungan brute force/rate limit (**WEB-06**). *(v1.6.0: `web.hash_sandi`/`periksa_sandi` (PBKDF2-SHA256, 600k iterasi OWASP, garam per sandi, parameter tersimpan di dalam hash), `perlu_hash_ulang` untuk menaikkan biaya bertahap, `wajib_peran` (401 vs 403), `PembatasPercobaan`. **Argon2id TIDAK dipakai**: menuntut pustaka C pihak ketiga sedangkan proyek hanya bergantung libc + mbedTLS — pilihan sadar, dicatat di panduan.)*
 5. [x] Siapkan contoh aplikasi CRUD dengan login dan role (admin/pengguna), memanfaatkan database Fase 10, HTTP Fase 11, SSR Fase 12. *(v1.6.0: `examples/catatan_app.idk` — CRUD catatan, 2 peran, CSRF di tiap formulir, rotasi sesi, kepemilikan diperiksa di server. Helper `web.alihkan()` (303) ditambahkan untuk pola POST-redirect-GET.)*
-6. [x] Tambahkan tes terhadap session fixation, CSRF, cookie flags, file upload berbahaya, validasi izin lintas pengguna, timing/lockout, secret leakage serta regresi keamanan. *(v1.6.0: `tests/keamanan_app.sh` — 25 pemeriksaan lewat HTTP nyata; 8 sabotase pertahanan semuanya terdeteksi. **Unggah berkas berbahaya TIDAK diuji**: belum ada API penyimpanan berkas yang punya permukaan serang — dicatat terbuka di rencana, bukan diam-diam dilewati.)*
+6. [x] Tambahkan tes terhadap session fixation, CSRF, cookie flags, file upload berbahaya, validasi izin lintas pengguna, timing/lockout, secret leakage serta regresi keamanan. *(v1.6.0: `tests/keamanan_app.sh` — 25 pemeriksaan lewat HTTP nyata; 8 sabotase pertahanan semuanya terdeteksi. **Unggah berkas berbahaya** baru diuji belakangan lewat `tests/administrasi_mahasiswa.sh`: HTML menyamar PNG, nama berisi jalur dan HTML, ukuran berlebih, tanpa token CSRF, dan peran tanpa izin.)*
 
 **Selesai jika:** jalur login-logout, kontrol akses, session, CSRF dan validasi input diuji otomatis; tidak ada default credential atau penyimpanan password plaintext.
 
@@ -1051,7 +1051,7 @@ kalkulator-indonesiaku/
 
 ### Fase 20 — Asynchronous I/O dan concurrency yang terukur
 
-**Status:** ⬜ belum. **Target RC rekomendasi:** `v1.15.0-rc.1`. **Target stabil rekomendasi:** `v1.15.0`. **Ketergantungan:** VM/GC (fase awal), networking Fase 11, keamanan runtime Fase 18.
+**Status:** ⬜ belum — rancangan langkah 1–3 berstatus *usulan* di [`async_concurrency.md`](RENCANA_FITUR/async_concurrency.md), menunggu keputusan pemilik proyek. **Target RC rekomendasi:** `v1.15.0-rc.1`. **Target stabil rekomendasi:** `v1.15.0`. **Ketergantungan:** VM/GC (fase awal), networking Fase 11, keamanan runtime Fase 18.
 
 **Tujuan:** mendukung tugas I/O yang berjalan bersamaan tanpa memblokir seluruh layanan, terutama REST API, koneksi jaringan dan operasi file. Jangan menganggap kemampuan async yang baru otomatis aman untuk beban produksi atau setara multithreading.
 
@@ -1067,7 +1067,7 @@ kalkulator-indonesiaku/
 
 ### Fase 21 — Real-time, cache, komunikasi dan background processing
 
-**Status:** 🟨 sebagian (V1 penjadwal; sisanya per langkah di bawah). **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
+**Status:** 🟨 sebagian (V1 email SMTP, klien Redis, penjadwal, dan antrean tugas; sisanya per langkah di bawah). **Target RC rekomendasi:** `v1.16.0-rc.1`. **Target stabil rekomendasi:** `v1.16.0`. **Ketergantungan:** Fase 10–11, 13, 18 dan 20.
 
 **Tujuan:** aplikasi nyata memiliki WebSocket, Redis/cache, email, antrean tugas dan scheduler. Utamakan library `.idk` di atas primitive native yang sudah teruji; **tidak semua fitur harus dibuat di C atau menjadi keyword compiler**.
 
@@ -1075,9 +1075,9 @@ kalkulator-indonesiaku/
 
 1. [ ] Buat rencana terpisah: `docs/RENCANA_FITUR/websocket.md`, `redis_cache.md`, `email_smtp.md`, `background_jobs_scheduler.md` dan matriks dependensi native vs `.idk`.
 2. [ ] **(prioritas 4 — terakhir)** Implementasikan **WebSocket** untuk server dan klien: handshake, frame text/binary, ping/pong, close, batas ukuran pesan, autentikasi/origin yang aman, backpressure dan integrasi async. Uji malformed frame serta klien terputus.
-3. [ ] **(prioritas 2)** Implementasikan **Redis** client beserta pooling yang terukur, timeout/TLS/auth, TTL, namespace key, cache-aside dan opsi session store. Hindari cache secrets sembarangan; uji gagal koneksi dan invalidasi.
-4. [ ] **(prioritas 1 — mulai dulu)** Implementasikan **email SMTP** dengan STARTTLS/SMTP TLS, validasi sertifikat, auth aman, MIME/multipart, lampiran, batas ukuran, dan pencegahan header injection. Sediakan contoh notifikasi dan reset password tanpa menyimpan rahasia di kode.
-5. [ ] Implementasikan **background job queue**: enqueue, worker, retry dengan exponential backoff, idempotency key, dead-letter/error handling, concurrency limit dan shutdown. Bedakan pengiriman *at least once* dari klaim *exactly once*; gunakan Redis/DB sebagai backend sesuai kebutuhan.
+3. [ ] **(prioritas 2)** Implementasikan **Redis** client beserta pooling yang terukur, timeout/TLS/auth, TTL, namespace key, cache-aside dan opsi session store. Hindari cache secrets sembarangan; uji gagal koneksi dan invalidasi. *(🟨 sebagian — V1 modul `redis` ([rencana](RENCANA_FITUR/selesai/redis.md)): RESP2 aman biner, AUTH/SELECT/TLS, batas waktu baca/tulis, TTL, cache-aside `Tembolok` ber-namespace, uji gagal koneksi dan invalidasi. **Sisa:** pooling, session store (butuh metode simpan di kontrak toko `web.idk`), batas waktu membuka koneksi TCP.)*
+4. [x] **(prioritas 1 — selesai, V1)** Implementasikan **email SMTP** dengan STARTTLS/SMTP TLS, validasi sertifikat, auth aman, MIME/multipart, lampiran, batas ukuran, dan pencegahan header injection. Sediakan contoh notifikasi dan reset password tanpa menyimpan rahasia di kode. *(`pustaka/surel.idk`, rencana `docs/RENCANA_FITUR/selesai/smtp.md`; ditunda: OAuth2, `cid:`, DKIM, batas waktu connect)*
+5. [ ] Implementasikan **background job queue**: enqueue, worker, retry dengan exponential backoff, idempotency key, dead-letter/error handling, concurrency limit dan shutdown. Bedakan pengiriman *at least once* dari klaim *exactly once*; gunakan Redis/DB sebagai backend sesuai kebutuhan. *(🟨 sebagian — V1 `pustaka/antrean.idk`, `docs/RENCANA_FITUR/selesai/antrean_tugas.md`: SQLite, beberapa proses pekerja di satu mesin, sewa, percobaan ulang, kunci idempotensi, tugas mati, tunda. **Sisa:** backend Redis, prioritas, berhenti lewat SIGTERM.)*
 6. [ ] **(prioritas 3)** Implementasikan **scheduler** untuk tugas sekali jalan/berulang, timezone dan DST, locking bila lebih dari satu worker, kebijakan misfire, retry serta graceful shutdown. *(🟨 sebagian — V1 `pustaka/penjadwal.idk`, `docs/RENCANA_FITUR/selesai/penjadwal.md`: sekali/selang/cron 5 field, offset tetap, misfire, percobaan ulang, berhenti dari tugas, `jalankan_jatuh_tempo()` untuk cron sistem. **Sisa:** zona IANA dan DST, kunci antarproses, berhenti lewat SIGTERM.)*
 7. [ ] Buat contoh teruji: chat WebSocket minimal, cache CRUD, email notifikasi, import data dalam job, dan backup terjadwal. Masukkan tes integrasi container terisolasi untuk Redis/SMTP serta negative/security tests.
 8. [ ] Dokumentasikan batas dukungan produksi, konfigurasi environment, deployment worker terpisah dari web server, monitoring antrean dan batas resource.
@@ -1185,12 +1185,12 @@ kalkulator-indonesiaku/
 
 ### Milestone lintas fase — Validasi aplikasi dunia nyata (wajib sebelum klaim production-ready)
 
-**Status:** ⬜ belum. **Bukan otomatis Fase 26 dan bukan tag rilis tersendiri.** Milestone ini harus dilakukan bertahap ketika dependensi masing-masing aplikasi siap, lalu dinilai lagi sebelum menyebut ekosistem siap dipakai produksi.
+**Status:** 🟨 sebagian (aplikasi 1 dari 3). **Bukan otomatis Fase 26 dan bukan tag rilis tersendiri.** Milestone ini harus dilakukan bertahap ketika dependensi masing-masing aplikasi siap, lalu dinilai lagi sebelum menyebut ekosistem siap dipakai produksi.
 
-1. [ ] **Sistem administrasi mahasiswa SSR:** login/logout, session dan CSRF, CRUD siswa, database SQL dengan query berparameter, validasi form, upload file, template auto-escaping, authorization serta tes browser/HTTP. Fokus dependensi Fase 10–13, 18, 23.
+1. [x] **Sistem administrasi mahasiswa SSR:** login/logout, session dan CSRF, CRUD siswa, database SQL dengan query berparameter, validasi form, upload file, template auto-escaping, authorization serta tes browser/HTTP. Fokus dependensi Fase 10–13, 18, 23. *(`examples/administrasi_mahasiswa/`; tes HTTP otomatis `tests/administrasi_mahasiswa.sh` di Linux, macOS, dan Windows. Tampilan diperiksa manual di peramban, belum ada tes browser otomatis.)*
 2. [ ] **REST API server:** CRUD JSON, autentikasi, paging/filter, PostgreSQL/MySQL/SQLite sesuai skenario, logging terstruktur, validasi input, tes integrasi dan beban, graceful shutdown. Fokus dependensi Fase 10–11, 13, 20–22.
 3. [ ] **Otomasi server:** copy/backup arsip, download HTTPS dengan verifikasi hash, SSH/SFTP dengan host-key verification, scheduler, enkripsi data, retry/error recovery dan observability. Fokus Fase 17–18, 21–23.
-4. [ ] Tulis `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md` dan matriks gap untuk setiap aplikasi: **tersedia**, **sebagian**, **belum**, **bug**, **tidak didukung**. Setiap gap harus mempunyai tes reproduksi dan owner/issue, bukan hanya uraian aspiratif.
+4. [ ] Tulis `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md` dan matriks gap untuk setiap aplikasi: **tersedia**, **sebagian**, **belum**, **bug**, **tidak didukung**. Setiap gap harus mempunyai tes reproduksi dan owner/issue, bukan hanya uraian aspiratif. *(Sebagian: [rencana dan matriks](RENCANA_FITUR/validasi_aplikasi_nyata.md) aplikasi SSR sudah ada; matriks REST API dan otomasi server ditulis bersama aplikasinya.)*
 5. [ ] Tetapkan acceptance tests: semua alur penting selesai tanpa runtime Python/PHP/Node.js, kecuali browser asset/tooling opsional yang terdokumentasi; tidak ada bypass keamanan; deployment dilakukan pada lingkungan terisolasi dengan rollback dan backup; seluruh contoh dan CI lulus.
 6. [ ] Ukur resource CPU/RAM, latensi dan failure rate, error message, pengalaman onboarding developer, dokumentasi, packaging, observability dan kompatibilitas lintas platform. Publikasikan batas hasil serta faktor eksternal.
 7. [ ] Gunakan hasil validasi untuk **memperbaiki atau menunda fitur**; jangan menambah fase sekadar meniru semua API bahasa lain. Bila API/semantik perlu breaking change, rencanakan deprecation/migration guide dan pertimbangkan `v2.0.0` sesuai kebijakan SemVer.
@@ -1220,22 +1220,22 @@ kalkulator-indonesiaku/
 |---|---|---|
 | 9 | LSP dan dukungan editor | ✅ selesai (v1.4.0) |
 | 10 | SQLite, MySQL/MariaDB, PostgreSQL | 🟨 sebagian — SQLite lengkap; **PostgreSQL** (wire protocol v3 + SCRAM-SHA-256) dan **MySQL/MariaDB** (prepared statement) jalan, diuji ke PG 16 dan MariaDB 11 sungguhan. MySQL 8 tak terverifikasi (CPU tanpa x86-64-v2). WDB-04 (`db.idk`) dan WDB-05 migrasi skema (`migrasi.idk`) selesai; query builder ditunda sengaja |
-| 11 | HTTP/HTTPS dan backend server | 🟨 sebagian — langkah 1–6 dan 8 `[x]`; langkah 7 tinggal **race** saja (butuh worker/thread, Fase 20). CRUD di atas DB Fase 10 sudah terpenuhi lewat `examples/api_siswa_pg.idk` |
-| 12 | Server-Side Rendering / HTML template | 🟨 sebagian — mesin render (`templat.idk`, 1600+ baris) dipakai luas di contoh/pustaka lain; belum diverifikasi cakupan penuh terhadap rencana fase (layout warisan, cache, dsb sudah ada tapi belum diaudit satu-satu) |
-| 13 | Session, keamanan, login dan otorisasi | 🟨 sebagian — sesi (`TokoSesi`, rotasi ID saat login) dan proteksi CSRF (WEB-04/WEB-05) selesai di `web.idk`; belum ada helper login/user store atau otorisasi berbasis peran (RBAC) siap pakai — itu masih tanggung jawab aplikasi |
-| 14 | Package manager dan developer tooling | 🟨 sebagian — manajer paket V1 lokal (`indk paket`) dan generator proyek (`indk buat`) selesai; registri belum |
-| 15 | Debugger, embedding C, FFI | 🟨 sebagian — Debugger VS Code (F5) dan `indk awakutu` CLI selesai (v1.8.0); embedding C dan FFI belum dikerjakan sama sekali |
+| 11 | HTTP/HTTPS dan backend server | 🟨 sebagian — langkah 1–6 dan 8 `[x]`; langkah 7 tinggal **race** (butuh worker/thread, Fase 20). CRUD di atas DB Fase 10 lewat `examples/api_siswa_pg.idk`; unggah biner, badan terpotong, dan `app.statis()` di Windows diperbaiki dan diuji lewat aplikasi administrasi mahasiswa |
+| 12 | Server-Side Rendering / HTML template | ✅ selesai — langkah 1–11 diaudit terhadap kode dan tesnya, lalu dipakai di `examples/administrasi_mahasiswa/`. Batas yang tetap berlaku: belum ada escaper khusus URL dan konteks `<script>`/`<style>` |
+| 13 | Session, keamanan, login dan otorisasi | ✅ selesai — sesi, CSRF, CORS, `hash_sandi`/`periksa_sandi`, `wajib_peran`, dan `PembatasPercobaan` ada di `web.idk`; unggah berkas berbahaya kini diuji (`tests/administrasi_mahasiswa.sh`). Batas: sesi di memori proses, PBKDF2 (bukan Argon2id), tabel pengguna milik aplikasi |
+| 14 | Package manager dan developer tooling | 🟨 sebagian — manajer paket V1 lokal (`indk paket`, langkah 1–2) dan generator proyek (`indk buat`, langkah 4) selesai; registri belum |
+| 15 | Debugger, embedding C, FFI | 🟨 sebagian — debugger CLI `indk awakutu`, adapter VS Code (F5), dan API embedding C (`src/indk.h`, `make libindk.a`, `tests/embedding.sh`) tersedia; FFI, step into/out asli, dan kebijakan stabilitas ABI belum |
 | 16 | WASM playground dan optimasi lanjut | ⬜ belum |
 | 17 | cp/file, FTP/FTPS, SSH/SFTP dan download HTTP(S) | 🟨 sebagian — V1 selesai: `berkas` (salin/pindah/hapus pohon, aman dari symlink) dan `jaringan.unduh` (streaming, checksum); **belum ada**: resume Range, FTP/FTPS, SSH/SFTP |
 | 18 | Enkripsi/kriptografi dan keamanan interpreter/VM | 🟨 sebagian — modul `kripto` V1 selesai (AES-256-GCM, ChaCha20-Poly1305, HKDF, CSPRNG, hash kata sandi PBKDF2); Argon2id belum tersedia (mbedTLS belum mendukung); keamanan runtime/VM (sandbox lanjutan) belum diaudit terpisah |
 | 19 | Kelengkapan pustaka, XML, validasi, dokumentasi ala kategori W3Schools | 🟨 sebagian — modul `validasi`, `tanggal_waktu`, `xml` V1 selesai; dokumentasi gaya W3Schools (per-kategori interaktif) belum dikerjakan |
-| 20 | Async I/O, concurrency dan cancellation | ⬜ belum — belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
-| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — penjadwal V1 (`pustaka/penjadwal.idk`); status bagian lain ada di Fase 21 |
+| 20 | Async I/O, concurrency dan cancellation | ⬜ belum — rancangan diusulkan (`docs/RENCANA_FITUR/async_concurrency.md`); belum ada primitif async/concurrency sama sekali; ini perubahan level VM (butuh event loop/threading di C), bukan sekadar pustaka `.idk` |
+| 21 | Redis/cache, WebSocket, SMTP, scheduler dan background jobs | 🟨 sebagian — SMTP V1 (`pustaka/surel.idk`), klien Redis V1 (`pustaka/redis.idk`), penjadwal V1 (`pustaka/penjadwal.idk`), antrean tugas V1 (`pustaka/antrean.idk`); status bagian lain ada di Fase 21 |
 | 22 | Logging, profiling, observability, kompatibilitas dan keamanan rilis | 🟨 sebagian — Observability V1 selesai (`app.pantau()`: /health, /ready, /metrics Prometheus; `log.idk` format JSON + request_id); profiling (`indk profil`) sudah ada dari fase sebelumnya; kompatibilitas rilis lintas-OS belum diaudit penuh |
 | 23 | Byte/buffer, streaming, ZIP/TAR/gzip dan keamanan arsip | 🟨 sebagian — V1 gzip/zlib + TAR/TAR.GZ/ZIP dengan ekstraksi aman; tipe `bita`/stream belum |
 | 24 | Unicode, i18n, konfigurasi, YAML/TOML dan serialisasi | 🟨 sebagian — modul `konfigurasi` (.env/INI/TOML), `toml` (TOML 1.0, baca dan tulis) dan `unicode` (huruf besar/kecil/lipat Latin-Yunani-Sirilik) V1 selesai; **YAML belum ada**
 | 25 | CLI framework, HTTP test client, MQTT/RabbitMQ opsional | 🟨 sebagian — V1: `cli` (sub-perintah, bantuan, validasi, kode keluar, autocomplete Bash) dan `uji_http` (klien uji in-process + asersi, terpadu `indk uji`); broker MQTT/AMQP ditunda |
-| Lintas fase | Validasi 3 aplikasi nyata (SSR, REST API, otomasi server) | ⬜ belum |
+| Lintas fase | Validasi 3 aplikasi nyata (SSR, REST API, otomasi server) | 🟨 sebagian — aplikasi SSR selesai; REST API dan otomasi server belum |
 
 ## Standar branch dan kontribusi
 
