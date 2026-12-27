@@ -1,0 +1,4 @@
+# Sandi yang lupa dikutip: galat menyebut lokasi, bukan nilainya.
+impor toml
+toml.urai("[db]\nsandi = rahasia123\n", "aplikasi.toml")
+cetak("TIDAK BOLEH TERCETAK")

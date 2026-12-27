@@ -1,0 +1,3 @@
+# "5/15" ditafsirkan berbeda oleh tiap cron, jadi ditolak dengan saran penulisan.
+impor penjadwal
+penjadwal.Cron("5/15 * * * *", "+07:00")

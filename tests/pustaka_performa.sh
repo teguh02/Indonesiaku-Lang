@@ -100,6 +100,16 @@ untuk i dalam rentang(0, n) { tambah(bagian, "x") }
 cetak(panjang(base64.enkode(bita.ke_bita(teks_gabung(bagian, "")))))
 EOF
 
+# toml: berkas konfigurasi; teks non-ASCII membuat teks[i] O(n) bila dipakai.
+cat > "$TMP/ukur_toml.idk" <<'EOF'
+impor toml
+variabel n = ke_bulat(ambil_lingkungan("N"))
+variabel bagian = daftar()
+untuk i dalam rentang(0, n) { tambah(bagian, f"[t{i}]\nnama = \"kafé {i}\"\nangka = [1, 2.5, 1979-05-27]\nx.y = {i}\n") }
+cetak(panjang(toml.bentuk(toml.urai(teks_gabung(bagian, "")))))
+EOF
+
+periksa "toml urai+bentuk"  "$TMP/ukur_toml.idk"        2000
 periksa "json_teks(daftar)" "$TMP/json_daftar.idk" 20000
 periksa "json_escape"       "$TMP/json_escape.idk" 20000
 periksa "bita.ke_teks"      "$TMP/bita_teks.idk"   40000

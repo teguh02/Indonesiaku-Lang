@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Dokumen TOML yang tidak sah ditolak dengan lokasi, dan nilai (yang bisa jadi
+# sandi) tidak pernah dikutip di pesan galat.
+
+impor toml
+dari toml impor GalatTOML
+
+fungsi tolak(isi) {
+    coba {
+        toml.urai(isi, "app.toml")
+        cetak("TIDAK DITOLAK:", repr(isi))
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+fungsi sintaks() {
+    tolak("sandi = rahasia123")
+    tolak("a = 1\nb =\n")
+    tolak("= 1")
+    tolak("kunci_api = \"abc\"\nSandiSalahTempel")
+    tolak("a 1")
+    tolak("a = 1 b = 2")
+    tolak("a = [1 2]")
+    tolak("a = [1,\n  2")
+    tolak("a = { b = 1, }")
+    tolak("a = { b = 1\n}")
+    tolak("[a")
+    tolak("[[a]")
+    tolak("[]")
+    tolak("a..b = 1")
+}
+
+fungsi nilai() {
+    tolak("a = \"terbuka\nb = 1")
+    tolak("a = '''terbuka")
+    tolak("a = \"\\q\"")
+    tolak("a = \"\\u12\"")
+    tolak("a = \"\\ud800\"")
+    tolak("a = \"" + chr(1) + "\"")
+    tolak("# " + chr(127))
+    untuk angka dalam ["01", "1__0", "_1", "1_", "1.", ".5", "1e", "+0x1", "0b2", "0x", "Inf"] {
+        tolak("a = " + angka)
+    }
+    tolak("a = 9223372036854775808")
+    tolak("a = 0x8000000000000000")
+    tolak("a = 1e999")
+    untuk w dalam ["1979-02-30", "1979-05-27T07:32", "24:00:00", "07:32:60", "1979-05-27T07:32:00+7"] {
+        tolak("a = " + w)
+    }
+}
+
+fungsi definisi_ulang() {
+    tolak("a = 1\na = 2")
+    tolak("[a]\n[a]")
+    tolak("a.b = 1\n[a]")
+    tolak("[a.b]\n[a]\nb.c = 1")
+    tolak("a = 1\n[a.b]")
+    tolak("a = {}\n[a.b]")
+    tolak("a = {}\na.b = 1")
+    tolak("a = []\n[[a]]")
+    tolak("[a]\n[[a]]")
+    tolak("[[a]]\n[a]")
+}
+
+fungsi batas() {
+    tolak("a = " + "[" * 5000)
+    tolak("a" + ".b" * 5000 + " = 1")
+    coba {
+        toml.urai("a = 12345", "besar.toml", batas_ukuran = 8)
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan, "|", e.alasan, "|", e.sumber, e.baris)
+    }
+    coba {
+        toml.baca("_tidak_ada.toml")
+    } kecuali GalatTOML sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+sintaks()
+nilai()
+definisi_ulang()
+batas()
