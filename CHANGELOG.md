@@ -1,9 +1,30 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 # Changelog - Bahasa Pemrograman Indonesiaku
 
 Semua perubahan penting pada proyek ini akan didokumentasikan dalam file ini.
 
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Belum dirilis]
+
+### Diubah
+
+- **Pemberitahuan hak cipta di setiap berkas.** Indonesiaku tercatat di DJKI
+  sebagai Program Komputer, No. Pencatatan 001708421. Setiap berkas sumber kini
+  memuat pemilik, lisensi (format SPDX), dan tautan pencatatannya; berkas yang
+  tidak bisa diberi komentar dinyatakan di `REUSE.toml`. **Lisensinya tetap MIT**:
+  siapa pun boleh memakai, mengubah, dan berkontribusi. `LICENSE` kini menyebut
+  pemegang hak cipta yang tercatat dan hanya berisi teks MIT, sehingga GitHub
+  mengenalinya. Rincian di `HAK_CIPTA.md`; diperiksa CI lewat
+  `tools/hak_cipta.py`. Perilaku program tidak berubah.
 
 ## [1.8.0] - 2026-11-21
 

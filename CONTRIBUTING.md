@@ -1,3 +1,11 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
 # Panduan Kontribusi - Bahasa Pemrograman Indonesiaku
 
 Terima kasih atas minat Anda untuk berkontribusi pada proyek Indonesiaku! 🎉
@@ -9,6 +17,7 @@ Terima kasih atas minat Anda untuk berkontribusi pada proyek Indonesiaku! 🎉
 - [Development Setup](#development-setup)
 - [Panduan Coding](#panduan-coding)
 - [Mengirim Pull Request](#mengirim-pull-request)
+- [Hak Cipta Kontribusi](#hak-cipta-kontribusi)
 - [Pelaporan Bug](#pelaporan-bug)
 - [Permintaan Fitur](#permintaan-fitur)
 
@@ -284,6 +293,23 @@ Tambah: Implementasi operator modulo (%)
 
 Fixes #45
 ```
+
+## Hak Cipta Kontribusi
+
+Indonesiaku dilindungi hak cipta (tercatat di DJKI, No. 001708421) dan **tetap
+terbuka untuk kontribusi**. Dengan mengirim *pull request*:
+
+- Anda tetap memegang hak cipta atas bagian yang Anda tulis;
+- Anda melisensikannya di bawah [Lisensi MIT](LICENSE) yang sama;
+- Anda menyatakan kontribusi itu karya sendiri atau Anda berhak mengirimkannya.
+
+Setiap berkas baru membawa pemberitahuan hak cipta. Pasang otomatis sebelum commit:
+
+```bash
+python3 tools/hak_cipta.py --tulis
+```
+
+Rinciannya ada di [HAK_CIPTA.md](HAK_CIPTA.md).
 
 ## 🐛 Pelaporan Bug
 
