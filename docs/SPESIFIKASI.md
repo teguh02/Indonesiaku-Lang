@@ -47,6 +47,8 @@ Indonesiaku meniru **semantik** Python, tetapi **tidak** sintaks bloknya.
 
 **Keamanan kompatibilitas:** Jangan memberlakukan error kompilasi default untuk fungsi/kelas/variabel global yang tampak unused sebelum memahami penggunaan lintas-modul, API ekspor, callback, reflection, override, entrypoint atau akses dinamis. Prioritaskan peringatan `indk periksa` dan strict mode opsional; jadikan error default hanya setelah desain lengkap dan kajian perubahan kompatibilitas. Jika hal tersebut memutus perilaku sah seri v1.x, rencanakan untuk v2.0 dengan mekanisme migrasi. Pengecualian dan aturan `unused` yang spesifik harus dijabarkan pada dokumen rencana fitur sebelum implementasi.
 
+**Tersedia sebagai perkakas, bukan kontrak runtime:** `indk periksa` (lokal, satu berkas) dan `indk periksa --produksi` (lintas berkas). Kategori dan pengecualiannya ada di [rencana fiturnya](RENCANA_FITUR/selesai/pemeriksaan_simbol_tidak_dipakai.md).
+
 **Contoh bentuk yang diwajibkan (ilustratif):**
 
 ```indonesiaku

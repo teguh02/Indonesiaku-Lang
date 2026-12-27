@@ -34,7 +34,7 @@ tanpa perubahan visi eksplisit dari pemilik proyek terlebih dulu.
 1. **Python hanya referensi semantik dan ergonomi** (truthiness, objek, fungsi, koleksi, exception bila relevan), **bukan sumber sintaks yang harus disalin tanpa seleksi**. Setiap perbedaan dengan Python yang disengaja oleh proyek adalah keputusan desain yang lebih tinggi prioritasnya.
 2. **Kata kunci dan API publik bahasa menggunakan Bahasa Indonesia** sesuai aturan naming saat ini (contoh `fungsi`, `kelas`, `jika`, `kembalikan`). Jangan memperkenalkan sinonim keyword Inggris hanya agar kompatibel 1:1 dengan Python.
 3. **Blok program menggunakan kurung kurawal `{ ... }` seperti PHP/C**, termasuk isi fungsi, metode, kelas, kondisi dan perulangan. Indentasi hanyalah gaya pemformatan, bukan pembatas blok. Jangan menambahkan blok berbasis indentasi atau `:` ala Python.
-4. **Disiplin penggunaan simbol terinspirasi Go:** nama variabel, parameter, fungsi, kelas, atau impor yang dideklarasikan tetapi tidak pernah digunakan harus dideteksi dan mendapat **diagnostik** agar developer dapat menghapus atau mengomentari deklarasi yang tidak diperlukan. **Rincian dan tingkat keparahan masih harus dirancang**: Go secara khusus menolak unused local variables/imports, tetapi tidak secara umum menolak semua fungsi/kelas yang tidak digunakan. Untuk Indonesiaku, pemeriksaan function/class/global dan lintas-modul memerlukan analisis reachability/entrypoint. Jangan menganggap fitur ini sudah ada atau langsung membuat error kompilasi yang mematahkan kode sah versi 1.x.
+4. **Disiplin penggunaan simbol terinspirasi Go:** nama variabel, parameter, fungsi, kelas, atau impor yang dideklarasikan tetapi tidak pernah digunakan harus dideteksi dan mendapat **diagnostik** agar developer dapat menghapus atau mengomentari deklarasi yang tidak diperlukan. **Rincian dan tingkat keparahan masih harus dirancang**: Go secara khusus menolak unused local variables/imports, tetapi tidak secara umum menolak semua fungsi/kelas yang tidak digunakan. Untuk Indonesiaku, pemeriksaan function/class/global dan lintas-modul memerlukan analisis reachability/entrypoint. V1 tersedia sebagai peringatan di `indk periksa --produksi`; jangan mengubahnya menjadi error kompilasi yang mematahkan kode sah versi 1.x.
 5. **Kebijakan bertahap:** `indk periksa` saat ini (lokal/impor saja) dipertahankan apa adanya; pemeriksaan simbol global/fungsi/kelas tidak terpakai baru muncul sebagai **pemeriksaan mode build/production terpisah**, bukan mengubah perilaku `indk periksa` interaktif harian. Semua perubahan menjadi error default harus melewati evaluasi SemVer, deprecation/migration guide dan, jika breaking, direncanakan ke v2.0.
 6. **Pengecualian untuk menghindari false positive:** API publik yang sengaja diekspor untuk konsumen lain, metode override, hook/reflection, callback, dynamic import, symbol yang dipakai dari modul lain, entrypoint, kode contoh, serta variabel yang sengaja diabaikan harus mempunyai aturan eksplisit. Hindari menghapus fungsi/kelas hanya karena pemanggil tidak terlihat di satu file.
 7. **Tes wajib desain:** contoh positif/negatif untuk unused lokal, impor, parameter, fungsi internal, kelas internal, export publik, hook, closure, reflection dan variasi lintas-file; periksa perubahan code generation, debugger dan laporan error untuk mencegah false positive.
@@ -543,6 +543,15 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   those strings in `src/vm.c` breaks the debugger silently -- run
   `npm run test:dap` (also in the `editor-lsp` CI job). Step into/out are
   emulated in the adapter because awakutu only has `langkah` (step over).
+- **`indk periksa --produksi` lives in `src/periksa.c`, not in the compiler.** It
+  walks tokens (project files are compiled first, so the source is valid), builds
+  one node per top-level `fungsi`/`kelas`/global/import, and reports what is
+  unreachable from the entry points. Rule: when in doubt stay silent -- an
+  approximation may miss a finding, never report a used symbol. New syntax that
+  binds or reads a name (a new `sebagai`, a pattern, a spread) must be taught to
+  `kumpulkanSimbol`/`membacaNama`, with a case in `tests/lint/produksi/`. Plain
+  `indk periksa` output is frozen (the LSP parses it), including one known false
+  positive for `[{...} untuk e dalam x]` that only the production mode filters.
 - `allowTupleRHS` in `compiler.c` gates the bare-comma tupel (`x = 1, 2`). It is enabled by
   exactly four callers — `expressionStatement`, `varDeclaration`, `returnStatement` (both
   branches), and the `OP_INDEX_SET` path — and `maybeTupleTail` additionally requires
@@ -611,7 +620,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - `compiler/` is **not** the language compiler — it's the Windows installer (Inno Setup `.iss` + assets). `dist/` holds prebuilt `Indonesiaku-Setup-*.exe`. All language implementation lives in `src/`.
 - Root-level `test_*.idk` files are ad-hoc scratch scripts (git-ignored), not the test suite.
 - Typed errors use `kecuali GalatTipe sebagai e` or `kecuali (GalatTipe, GalatNilai) sebagai e`; instances carry `.pesan`. Keep the legacy `kecuali e` form working when changing VM error paths, and root newly created error instances/message strings until their fields own them.
-- `src/` map: `main.c` CLI/REPL · `scanner.c` lexer · `compiler.c` single-pass parser+codegen (Pratt) · `chunk.c` bytecode · `vm.c` interpreter loop + native registration + import · `native.c` builtins · `value.c`/`object.c` values & heap objects · `table.c` hash table · `memory.c` allocation + GC · `debug.c` disassembler.
+- `src/` map: `main.c` CLI/REPL · `scanner.c` lexer · `compiler.c` single-pass parser+codegen (Pratt) · `chunk.c` bytecode · `vm.c` interpreter loop + native registration + import · `native.c` builtins · `value.c`/`object.c` values & heap objects · `table.c` hash table · `memory.c` allocation + GC · `debug.c` disassembler · `periksa.c` `indk periksa --produksi`.
 - `docker/images/Dockerfile` is multi-stage (build → slim Alpine runtime, ~12.6 MB); it bundles the `indk` binary + `pustaka/` + `examples/`. Image is `teguh02/indonesiaku:<version>` and `:latest` on Docker Hub. Keep the `LABEL version` in sync with `INDK_VERSION`.
 
 ## Website (`website/`) vs language planning (`docs/`)
