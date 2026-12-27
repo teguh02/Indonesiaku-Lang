@@ -93,6 +93,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
   `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+- **Windows: `jaringan.unduh` ke tujuan ber-backslash** seperti
+  `C:\data\a.txt` gagal dengan "awalan tidak boleh memuat pemisah jalur".
+  Kini diterima, juga dengan `lanjutkan=benar`. Diuji `tests/unduh_server.sh`.
 
 ### Keamanan
 

@@ -74,6 +74,8 @@ terpotong   : GalatUnduhan
 putar       : GalatUnduhan
 batal       : GalatUnduhan
 batas waktu : Galat: soket_baca() melewati batas waktu menunggu data
+jalur OS    : benar benar [\"w.bin\"]
+jalur OS    : benar benar [\"w.bin\"]
 isi akhir   : [\"alih.bin\", \"arsip ☕.bin\", \"kecil.txt\"]"
 
 if [ "$HASIL" -ne 0 ]; then

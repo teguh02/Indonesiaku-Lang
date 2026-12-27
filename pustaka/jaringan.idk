@@ -559,11 +559,14 @@ fungsi unduh(url, tujuan, timpa = salah, batas_waktu = 30, maks_ukuran = kosong,
             naikkan GalatUnduhan(f"unduh(): '{tujuan}' sudah ada (pakai timpa=benar)")
         }
     }
-    variabel dir = jalur.nama_direktori(tujuan)
+    # Modul jalur hanya mengenal "/". Di POSIX "\" bagian sah dari nama berkas,
+    # jadi hanya diubah di Windows (jalur_indk() memuat "\" hanya di sana).
+    variabel terurai = jalur.dari_windows(tujuan) jika "\\" dalam jalur_indk() selain tujuan
+    variabel dir = jalur.nama_direktori(terurai)
     jika dir == "" {
         dir = "."
     }
-    variabel tampung = _Parsial(tujuan, dir, url) jika lanjutkan selain _Sekali(tujuan, dir)
+    variabel tampung = _Parsial(terurai, dir, url) jika lanjutkan selain _Sekali(terurai, dir)
     variabel selesai = salah
     coba {
         variabel hasil = _ambil_ke(url, tampung, batas_waktu, maks_ukuran, kemajuan,
