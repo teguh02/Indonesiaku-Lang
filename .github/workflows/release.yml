@@ -1,3 +1,9 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
 name: Build & Release
 
 on:
@@ -137,7 +143,7 @@ jobs:
           mkdir -p "dist/$PKG"
           cp indk "dist/$PKG/"
           cp -r pustaka examples "dist/$PKG/"
-          cp README.md CHANGELOG.md LICENSE "dist/$PKG/" 2>/dev/null || true
+          cp README.md CHANGELOG.md LICENSE HAK_CIPTA.md "dist/$PKG/" 2>/dev/null || true
           cp docs/SPESIFIKASI.md "dist/$PKG/" 2>/dev/null || true
           cd dist && tar -czf "$PKG.tar.gz" "$PKG"
           ls -lh "$PKG.tar.gz"
@@ -163,7 +169,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "dist/$pkg" | Out-Null
           Copy-Item indk.exe "dist/$pkg/"
           Copy-Item -Recurse pustaka,examples "dist/$pkg/"
-          foreach ($f in @("README.md","CHANGELOG.md","LICENSE","docs/SPESIFIKASI.md")) {
+          foreach ($f in @("README.md","CHANGELOG.md","LICENSE","HAK_CIPTA.md","docs/SPESIFIKASI.md")) {
             if (Test-Path $f) { Copy-Item $f "dist/$pkg/" }
           }
           # Compress-Archive (PowerShell 5) menulis pemisah path '\' di dalam

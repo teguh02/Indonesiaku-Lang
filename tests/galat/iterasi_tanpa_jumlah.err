@@ -1,5 +1,5 @@
 hitung_naik: sebutkan `jumlah` (versi eager punya batas)
-[baris 23, kolom 88] dalam hitung_naik()
+[baris 29, kolom 88] dalam hitung_naik()
     …tkan `jumlah` (versi eager punya batas)")
                                              ^
 [baris 3, kolom 19] dalam skrip

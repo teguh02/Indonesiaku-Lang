@@ -1,0 +1,39 @@
+# Hak cipta dan lisensi untuk berkas yang isinya TIDAK boleh disisipi komentar.
+# Format: https://reuse.software/spec-3.3/ -- berkas lain membawa pemberitahuannya
+# sendiri di baris-baris awal. Diperiksa oleh tools/hak_cipta.py.
+#
+# Hak cipta Indonesiaku tercatat di DJKI, No. Pencatatan 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+version = 1
+
+# Format tanpa komentar, gambar, dan berkas lisensi/deklarasi itu sendiri.
+[[annotations]]
+path = ["LICENSE", "REUSE.toml", "**.json", "**.code-snippets", "**.ico", "**.png",
+        "**.bmp", "**.dat", "**.txt", "editors/vscode-indonesiaku/LICENSE"]
+SPDX-FileCopyrightText = "2025-2026 Teguh Rijanandi dan kontributor Indonesiaku"
+SPDX-License-Identifier = "MIT"
+
+# Fixture: keluaran yang dibandingkan per byte, dan sumber yang nomor barisnya
+# ikut diuji. Satu baris tambahan saja membuat ujinya menguji hal yang salah.
+[[annotations]]
+path = ["tests/expected/**", "tests/galat/**", "tests/format/**", "tests/lint/**",
+        "tests/uji/**", "tests/data/**", "tests/bantu/aset/**"]
+SPDX-FileCopyrightText = "2025-2026 Teguh Rijanandi dan kontributor Indonesiaku"
+SPDX-License-Identifier = "MIT"
+
+# --- Karya pihak ketiga: BUKAN bagian dari pencatatan hak cipta Indonesiaku. ---
+
+[[annotations]]
+path = ["src/sqlite3.c", "src/sqlite3.h"]
+SPDX-FileCopyrightText = "NONE (domain publik, https://www.sqlite.org/copyright.html)"
+SPDX-License-Identifier = "blessing"
+
+[[annotations]]
+path = "src/vendor/mbedtls/**"
+SPDX-FileCopyrightText = "The Mbed TLS Contributors"
+SPDX-License-Identifier = "Apache-2.0 OR GPL-2.0-or-later"
+
+[[annotations]]
+path = "src/vendor/miniz/**"
+SPDX-FileCopyrightText = "2010-2014 Rich Geldreich and Tenacious Software LLC; 2013-2014 RAD Game Tools and Valve Software"
+SPDX-License-Identifier = "MIT"
