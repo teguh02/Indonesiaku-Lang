@@ -45,6 +45,10 @@ app.rute("POST", "/f", fungsi(req) {
     kembalikan web.teks(200, req["form"]["a"])
 })
 
+app.rute("POST", "/unggah", fungsi(req) {
+    kembalikan web.teks(200, ke_teks(panjang_byte(req["berkas"]["b"]["isi"])))
+})
+
 app.jalankan(ke_bulat(ambil_lingkungan("IDK_PORT")), 60, 0, salah)
 EOF
 
@@ -131,10 +135,36 @@ if [ "$t1" -lt 50 ] && [ "$t2" -lt 50 ]; then
     lulus=$((lulus + 1))
 elif [ "$t2" -gt $((t1 * 3 + 50)) ]; then
     echo "  GAGAL pertumbuhan kuadratik: ${t1} ms -> ${t2} ms saat ukuran 2x"
-    echo "        O(n^2) kembali di _web_dekode_persen (lihat pustaka/web.idk)"
+    echo "        O(n^2) kembali di _dekode_persen (lihat src/native.c)"
     gagal=$((gagal + 1))
 else
     echo "  ok   pertumbuhan linear: ${t1} ms -> ${t2} ms saat ukuran 2x"
+    lulus=$((lulus + 1))
+fi
+
+# Badan biner/non-ASCII. Memotong teks per KARAKTER itu O(n) sekali potong bila
+# isinya bukan ASCII, jadi gelung pembaca badan dan pengurai multipart pernah
+# kuadratik hanya untuk berkas biner: 50 KB = 13,6 s, 200 KB tidak selesai.
+unggah_ms() { # byte -> milidetik; isi 0x89 (awal PNG, byte lanjutan UTF-8)
+    { printf -- '--B\r\nContent-Disposition: form-data; name="b"; filename="a.png"\r\n\r\n'
+      head -c "$1" /dev/zero | LC_ALL=C tr '\0' '\211'
+      printf -- '\r\n--B--\r\n'; } > "$TMP/m.bin"
+    local awal akhir
+    awal="$(date +%s%N)"
+    curl -s --max-time 30 -H 'Content-Type: multipart/form-data; boundary=B' \
+         --data-binary @"$TMP/m.bin" "http://127.0.0.1:$PORT/unggah" >"$TMP/m.out" 2>&1
+    akhir="$(date +%s%N)"
+    echo $(((akhir - awal) / 1000000))
+}
+t1="$(unggah_ms 400000)"
+periksa "400 KB biner utuh" "400000" "$(cat "$TMP/m.out")"
+t2="$(unggah_ms 800000)"
+periksa "800 KB biner utuh" "800000" "$(cat "$TMP/m.out")"
+if [ "$t2" -gt $((t1 * 3 + 200)) ]; then
+    echo "  GAGAL unggahan biner kuadratik: ${t1} ms -> ${t2} ms saat ukuran 2x"
+    gagal=$((gagal + 1))
+else
+    echo "  ok   unggahan biner linear: ${t1} ms -> ${t2} ms saat ukuran 2x"
     lulus=$((lulus + 1))
 fi
 

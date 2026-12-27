@@ -766,6 +766,11 @@ void initVM() {
     defineNative("ke_desimal", nativeFnKeDesimal);
     defineNative("ke_teks", nativeFnKeTeks);
     defineNative("teks_gabung", nativeFnTeksGabung);
+    defineNative("_teks_cari", nativeFnTeksCari);
+    defineNative("_teks_pisah", nativeFnTeksPisah);
+    defineNative("_teks_pangkas", nativeFnTeksPangkas);
+    defineNative("_teks_bita", nativeFnTeksBita);
+    defineNative("_dekode_persen", nativeFnDekodePersen);
     defineNative("format", nativeFnFormat);
     defineNative("acak_bulat", nativeFnAcakBulat);
 
