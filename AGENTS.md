@@ -301,6 +301,13 @@ agents alike:
   multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
   corrupt a valid file. TOML errors must never quote a value (it may be a
   password); report the position and the key name only.
+- **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
+  split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
+  two workers then take the same row, and only `tests/antrean_pekerja.sh`
+  (real processes) shows it. `siap_pada` doubles as the lease expiry of a
+  running job and is NULL once a job has ended; every report is conditional
+  on the claim token, so a worker that lost its lease cannot overwrite the new
+  holder. The guarantee is at least once; do not document more.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.
@@ -597,6 +604,22 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   DESTINATION directory (rename is only atomic within one filesystem). A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
+- **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
+  (MIME, no network).** Every header value goes through `_satu_baris` and every
+  command through `_perintah`, which both reject CR/LF -- never write to the
+  socket around them. Server text never enters an AUTH error (it may echo the
+  credentials); elsewhere it goes through `_bersih`. A missing STARTTLS must stay
+  an error, and leftover plaintext after the 220 must abort. `tests/galat/surel_*`
+  contain line numbers from both files.
+- **SIGPIPE is ignored on POSIX once a program uses a socket**
+  (`sistemAbaikanSigpipe` via `indkEnsureWinsock`), otherwise writing to a closed peer
+  kills the process (exit 141) before `kecuali` runs. Any new code that creates a
+  socket must call it; child processes get `SIG_DFL` back in `src/sistem.c`.
+- **`pustaka/redis.idk` keeps one invariant: one command, one fully-read
+  reply.** Any error during an exchange closes the socket, so decode problems
+  (non-UTF-8 text, `-ERR` replies) must be RETURNED as objects from
+  `Pembaca.baca()` and raised only after the whole reply is consumed. Commands
+  that change the reply stream (`SUBSCRIBE`, `HELLO`, ...) stay in `_DILARANG`.
 - **`kecuali` takes a bare class name only**: `kecuali pola.GalatPola` is a compile error, so modules tell users to `dari pola impor GalatPola`. And `jenis()` returns `"angka"` for both bulat and desimal -- check for a whole number with `ke_bulat(x) adalah x` (identity distinguishes `1` from `1.0`).
 - **Fase 6 standard-library modules are namespace modules in `pustaka/`** (`koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`), used as `impor koleksi` / `dari koleksi impor Penghitung`, and deliberately **unprefixed** — unlike the older `pustaka/*.idk` files (`mat_`, `teks_`) that exist only for the shared-namespace `impor "..."` form. Both styles coexist; do not convert the old ones without checking every `examples/pustaka_*.idk`. `test_panduan.sh` runs every ```indonesiaku block, so a new module needs a runnable guide section.
 

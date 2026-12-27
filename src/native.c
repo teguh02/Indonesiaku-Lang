@@ -1928,7 +1928,8 @@ static void indkEnsureWinsock() {
     }
 }
 #else
-static void indkEnsureWinsock() { }
+// Soket butuh SIGPIPE diabaikan; lihat sistemAbaikanSigpipe().
+static void indkEnsureWinsock() { sistemAbaikanSigpipe(); }
 #endif
 
 // soket_dengar(port [, alamat]) -> soket server yang mendengarkan.

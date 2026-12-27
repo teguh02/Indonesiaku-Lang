@@ -1,0 +1,6 @@
+redis: argumen harus teks, angka, atau daftar bita, bukan kosong
+[baris 80, kolom 87] dalam _argumen()
+    …eks, angka, atau daftar bita, bukan {j}")
+                                             ^
+[baris 111, kolom 36] dalam enkode()
+[baris 2, kolom 37] dalam skrip
