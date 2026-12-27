@@ -20,6 +20,7 @@
 #include "memory.h"
 #include "vm.h"
 #include "native.h"
+#include "aliran.h"
 #include "arsip.h"
 #include "kompres.h"
 #include "pola.h"
@@ -835,6 +836,15 @@ void initVM() {
     defineNative("_arsip_ekstrak", nativeFnArsipEkstrak);
     defineNative("_arsip_buat", nativeFnArsipBuat);
     defineNative("_arsip_jenis", nativeFnArsipJenis);
+    defineNative("_aliran_buka", nativeFnAliranBuka);
+    defineNative("_aliran_baca", nativeFnAliranBaca);
+    defineNative("_aliran_baca_teks", nativeFnAliranBacaTeks);
+    defineNative("_aliran_baca_baris", nativeFnAliranBacaBaris);
+    defineNative("_aliran_tulis", nativeFnAliranTulis);
+    defineNative("_aliran_posisi", nativeFnAliranPosisi);
+    defineNative("_aliran_pindah", nativeFnAliranPindah);
+    defineNative("_aliran_siram", nativeFnAliranSiram);
+    defineNative("_aliran_tutup", nativeFnAliranTutup);
     defineNative("_pola_kompilasi", nativeFnPolaKompilasi);
     defineNative("_pola_cari", nativeFnPolaCari);
     defineNative("_pola_semua", nativeFnPolaSemua);
@@ -845,6 +855,8 @@ void initVM() {
     defineNative("_kripto_aead_buka", nativeFnKriptoAeadBuka);
     defineNative("_kripto_hkdf_sha256", nativeFnKriptoHkdfSha256);
     defineNative("_kripto_sama", nativeFnKriptoSama);
+    defineNative("_kripto_sha256_lanjut", nativeFnKriptoSha256Lanjut);
+    defineNative("_kripto_sha256_akhir", nativeFnKriptoSha256Akhir);
 
     // Sistem operasi (Fase 6 gelombang C2, src/sistem.c). lingkungan,
     // isi_direktori, dan _jalankan_proses ditolak di `indk --sandbox`.

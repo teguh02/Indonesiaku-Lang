@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "aliran.h"
 #include "arsip.h"
 #include "kompres.h"
 #include "memory.h"
@@ -61,26 +62,6 @@ static bool gagalK(Konteks* k, ObjClass* kelas, const char* fmt, ...) {
 // Entry names
 // ---------------------------------------------------------------------------
 
-static bool utf8Sah(const unsigned char* s) {
-    while (*s) {
-        unsigned c = *s;
-        int n = c < 0x80 ? 0 : (c >= 0xc2 && c < 0xe0) ? 1 : (c >= 0xe0 && c < 0xf0) ? 2
-              : (c >= 0xf0 && c < 0xf5) ? 3 : -1;
-        if (n < 0) return false;
-        unsigned kode = n == 0 ? c : c & (0x3f >> n);
-        for (int i = 1; i <= n; i++) {
-            if ((s[i] & 0xc0) != 0x80) return false;
-            kode = (kode << 6) | (s[i] & 0x3f);
-        }
-        if ((n == 2 && (kode < 0x800 || (kode >= 0xd800 && kode <= 0xdfff))) ||
-            (n == 3 && (kode < 0x10000 || kode > 0x10ffff))) {
-            return false;
-        }
-        s += n + 1;
-    }
-    return true;
-}
-
 #ifdef _WIN32
 // CON, PRN, AUX, NUL, COM1-9, LPT1-9 (with any extension) are devices on
 // Windows, and a trailing '.' or ' ' is silently dropped -- both would make
@@ -109,7 +90,7 @@ int arsipBersihkanNama(const char* masuk, char* keluar, size_t ukuran, const cha
     size_t panjang = strlen(masuk);
     if (panjang == 0) { *alasan = "nama kosong"; return -1; }
     if (panjang > BATAS_NAMA) { *alasan = "nama terlalu panjang"; return -1; }
-    if (!utf8Sah((const unsigned char*)masuk)) { *alasan = "nama bukan UTF-8 yang sah"; return -1; }
+    if (!aliranUtf8Sah((const uint8_t*)masuk, strlen(masuk))) { *alasan = "nama bukan UTF-8 yang sah"; return -1; }
     if (masuk[0] == '/') { *alasan = "jalur absolut"; return -1; }
     for (const char* p = masuk; *p; p++) {
         unsigned char c = (unsigned char)*p;

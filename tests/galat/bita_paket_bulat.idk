@@ -1,0 +1,3 @@
+# Bilangan yang tidak muat ditolak, tidak dipotong menjadi 44.
+impor bita
+bita.paket_bulat(300, 1)

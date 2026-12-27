@@ -1,0 +1,292 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul aliran: baca/tulis berkas biner sepotong demi sepotong.
+impor aliran
+impor bita
+impor kripto
+dari jalur impor gabung
+
+fungsi galat(f) {
+    coba {
+        f()
+        cetak("  TIDAK GAGAL")
+    } kecuali GalatOS sebagai e {
+        cetak("  GalatOS:", e.pesan)
+    } kecuali GalatNilai sebagai e {
+        cetak("  GalatNilai:", e.pesan)
+    } kecuali GalatTipe sebagai e {
+        cetak("  GalatTipe:", e.pesan)
+    }
+}
+
+fungsi uji_semua_bita() {
+    cetak("== semua bita 0..255, termasuk NUL ==")
+    variabel semua = daftar(rentang(256))
+    dengan aliran.buka(biner, "t") sebagai f {
+        cetak(f.tulis(semua), f.posisi())
+        f.siram()
+        cetak(f.tulis([]), f.tulis(semua), f.posisi())
+    }
+    dengan aliran.buka(biner) sebagai f {
+        cetak(f.baca(256) == semua, f.posisi())
+        cetak(f.baca(1000) == semua, f.baca(1), f.baca())
+    }
+    cetak("sambung")
+    dengan aliran.buka(biner, "s") sebagai f {
+        cetak(f.posisi(), f.tulis([0, 255]), f.posisi())
+    }
+    dengan aliran.buka(biner) sebagai f {
+        cetak([panjang(p) untuk p dalam f.potongan(200)])
+    }
+}
+
+fungsi uji_posisi() {
+    cetak("== posisi ==")
+    dengan aliran.buka(biner) sebagai f {
+        cetak(f.pindah(10), f.baca(2))
+        cetak(f.pindah(-2, "kini"), f.baca(1))
+        cetak(f.pindah(-2, "akhir"), f.baca(5))
+        cetak(f.pindah(5, "akhir"), f.baca(5))
+        cetak(f.pindah(3), f.posisi())
+        galat(fungsi() { f.pindah(-1) })
+        galat(fungsi() { f.pindah(-600, "akhir") })
+        cetak("posisi tetap", f.posisi())
+        galat(fungsi() { f.pindah(9223372036854775807, "akhir") })
+        galat(fungsi() { f.pindah(0, "tengah") })
+        galat(fungsi() { f.pindah(1.5) })
+    }
+    # Menimpa di tengah lewat pindah posisi.
+    dengan aliran.buka(teks, "t") sebagai f {
+        f.tulis("abcdef")
+        f.pindah(2)
+        f.tulis("XY")
+    }
+    cetak(baca_semua(teks))
+}
+
+fungsi uji_utf8() {
+    cetak("== UTF-8 terpotong di batas potongan ==")
+    variabel asli = "aé€😀z"                # 1 + 2 + 3 + 4 + 1 bita
+    tulis_semua(teks, asli)
+    untuk n dalam rentang(1, 13) {
+        variabel mentah = []
+        dengan aliran.buka(teks) sebagai f {
+            untuk p dalam f.potongan(n) {
+                mentah = mentah + p
+            }
+        }
+        variabel bagian = []
+        dengan aliran.buka(teks) sebagai f {
+            variabel t = f.baca_teks(n)
+            selagi t != "" {
+                tambah(bagian, t)
+                t = f.baca_teks(n)
+            }
+        }
+        cetak(n, bita.ke_teks(mentah) == asli, bagian)
+    }
+    bita.tulis_berkas(teks, [97, 226, 130])
+    dengan aliran.buka(teks) sebagai f {
+        galat(fungsi() { f.baca_teks(2) })
+        cetak(f.posisi())                   # tidak ada bita yang hilang
+        bita.tulis_berkas(teks, [97, 226, 130, 172])
+        cetak(f.baca_teks(2))               # penulisnya sudah melengkapi
+    }
+    bita.tulis_berkas(teks, [128, 97])
+    dengan aliran.buka(teks) sebagai f {
+        galat(fungsi() { f.baca_teks(10) })
+    }
+}
+
+fungsi uji_baris() {
+    cetak("== baris ==")
+    bita.tulis_berkas(teks, "satu\r\n\ndua é\n\r\ntanpa akhir")
+    dengan aliran.buka(teks) sebagai f {
+        cetak([b untuk b dalam f.baris()])
+    }
+    bita.tulis_berkas(teks, [97, 0, 255, 13, 10, 10, 98])
+    dengan aliran.buka(teks) sebagai f {
+        cetak([b untuk b dalam f.baris(mentah = benar)])
+        f.pindah(0)
+        galat(fungsi() { f.baca_baris() })
+        cetak(f.baca_baris(mentah = benar))
+    }
+    cetak("batas panjang baris")
+    bita.tulis_berkas(teks, "x" * 1000 + "\n" + "y" * 1001)
+    dengan aliran.buka(teks) sebagai f {
+        cetak(panjang(f.baca_baris(1000)))
+        galat(fungsi() { f.baca_baris(1000) })
+    }
+}
+
+fungsi uji_kosong() {
+    cetak("== berkas kosong ==")
+    aliran.buka(teks, "t").tutup()
+    dengan aliran.buka(teks) sebagai f {
+        cetak(f.baca(), repr(f.baca_teks()), f.baca_baris(), f.posisi(), f.pindah(0, "akhir"))
+        cetak([p untuk p dalam f.potongan()], [b untuk b dalam f.baris()])
+    }
+}
+
+fungsi uji_galat() {
+    cetak("== galat ==")
+    galat(fungsi() { aliran.buka(gabung(ruang, "tidak_ada.bin")) })
+    galat(fungsi() { aliran.buka(ruang) })
+    galat(fungsi() { aliran.buka(ruang, "t") })
+    galat(fungsi() { aliran.buka(teks, "rb") })
+    galat(fungsi() { aliran.buka("a\0b") })
+    galat(fungsi() { aliran.buka(5) })
+    dengan aliran.buka(teks, "t") sebagai f {
+        galat(fungsi() { f.baca() })
+        galat(fungsi() { f.tulis([1, 256]) })
+        galat(fungsi() { f.tulis([-1]) })
+        galat(fungsi() { f.tulis(["a"]) })
+        galat(fungsi() { f.tulis(5) })
+    }
+    variabel f = aliran.buka(teks)
+    galat(fungsi() { f.tulis("x") })
+    galat(fungsi() { f.baca(0) })
+    galat(fungsi() { f.baca(16777217) })
+    galat(fungsi() { f.baca("1") })
+    galat(fungsi() { f.baca_baris(10, "ya") })
+    f.tutup()
+    f.tutup()                               # aman diulang
+    galat(fungsi() { f.baca() })
+    galat(fungsi() { f.posisi() })
+    galat(fungsi() { f.siram() })
+    dengan aliran.buka(teks, "s") sebagai s {
+        galat(fungsi() { s.pindah(0) })
+    }
+    # Aliran tertutup walau bloknya gagal: di Windows berkas yang masih
+    # terbuka tidak bisa dihapus.
+    variabel luar = kosong
+    coba {
+        dengan aliran.buka(teks, "t") sebagai t {
+            luar = t
+            t.tulis("sebagian")
+            naikkan GalatNilai()
+        }
+    } kecuali GalatNilai {
+        cetak("blok gagal; isi tetap ditulis:", baca_semua(teks))
+    }
+    galat(fungsi() { luar.tulis("lagi") })
+    hapus_berkas(teks)
+    cetak(ada_berkas(teks))
+}
+
+fungsi uji_salin_hash() {
+    cetak("== salin sambil di-hash ==")
+    variabel tujuan = gabung(ruang, "salinan 日本.bin")
+    variabel h = kripto.Sha256()
+    dengan aliran.buka(biner) sebagai masuk {
+        dengan aliran.buka(tujuan, "t") sebagai keluar_ {
+            untuk p dalam masuk.potongan(100) {
+                h.perbarui(p)
+                keluar_.tulis(p)
+            }
+        }
+    }
+    cetak(isi_direktori(ruang))
+    cetak(h.heksa() == sha256(bita.baca_berkas(tujuan)), h.heksa() == sha256(bita.baca_berkas(biner)))
+}
+
+fungsi uji_sha256() {
+    cetak("== kripto.Sha256 ==")
+    cetak(kripto.Sha256().heksa())
+    cetak(kripto.Sha256("abc").heksa())
+    variabel h = kripto.Sha256().perbarui("a").perbarui([98])
+    variabel tengah = h.heksa()
+    cetak(tengah == sha256("ab"), h.perbarui("c").heksa() == sha256("abc"), panjang(h.bita()))
+    # Batas blok 64 bita: potongan apa pun memberi hasil yang sama.
+    variabel pesan = "0123456789é" * 40
+    untuk n dalam [1, 55, 56, 63, 64, 65, 200] {
+        variabel d = bita.ke_bita(pesan)
+        variabel s = kripto.Sha256()
+        untuk i dalam rentang(0, panjang(d), n) {
+            s.perbarui(d[i:i + n])
+        }
+        jika s.heksa() != sha256(pesan) {
+            cetak("BEDA", n)
+        }
+    }
+    galat(fungsi() { h.perbarui([300]) })
+    galat(fungsi() { h.perbarui(kosong) })
+    cetak(h.heksa() == sha256("abc"))       # galat tidak merusak keadaan
+    # Keadaan yang dirusak tidak boleh membocorkan memori interpreter.
+    h._keadaan = [0] * panjang(h._keadaan)
+    variabel kosong_total = h.heksa()
+    h._keadaan = [0] * 104 + [255] * (panjang(h._keadaan) - 104)
+    cetak(h.heksa() == kosong_total)
+}
+
+fungsi uji_bulat() {
+    cetak("== paket/urai bulat ==")
+    cetak(bita.paket_bulat(258, 2), bita.paket_bulat(258, 4, "kecil"))
+    cetak(bita.paket_bulat(-2, 2, bertanda = benar), bita.paket_bulat(255, 1))
+    cetak(bita.urai_bulat([1, 2]), bita.urai_bulat([1, 2], "kecil"))
+    cetak(bita.urai_bulat([255, 254]), bita.urai_bulat([255, 254], bertanda = benar))
+    variabel maks = 9223372036854775807
+    variabel min = -maks - 1
+    cetak(bita.paket_bulat(maks, 8), bita.paket_bulat(min, 8, "kecil", benar))
+    untuk urutan dalam ["besar", "kecil"] {
+        untuk ukuran dalam rentang(1, 9) {
+            variabel m = maks jika ukuran == 8 selain (1 << (8 * ukuran - 1)) - 1
+            untuk v dalam [0, 1, -1, m, -m - 1] {
+                jika bita.urai_bulat(bita.paket_bulat(v, ukuran, urutan, benar), urutan, benar) != v {
+                    cetak("BEDA", urutan, ukuran, v)
+                }
+            }
+        }
+    }
+}
+
+fungsi uji_bulat_galat() {
+    untuk f dalam [
+        fungsi() { bita.paket_bulat(256, 1) },
+        fungsi() { bita.paket_bulat(-1, 1) },
+        fungsi() { bita.paket_bulat(128, 1, bertanda = benar) },
+        fungsi() { bita.paket_bulat(-129, 1, bertanda = benar) },
+        fungsi() { bita.paket_bulat(-1, 8) },
+        fungsi() { bita.paket_bulat(1.5, 2) },
+        fungsi() { bita.paket_bulat(1, 9) },
+        fungsi() { bita.paket_bulat(1, 2.0) },
+        fungsi() { bita.paket_bulat(1, 2, "tengah") },
+        fungsi() { bita.urai_bulat([]) },
+        fungsi() { bita.urai_bulat([1, 256]) },
+        fungsi() { bita.urai_bulat([128, 0, 0, 0, 0, 0, 0, 0]) }
+    ] {
+        coba {
+            f()
+            cetak("  TIDAK GAGAL")
+        } kecuali GalatBita sebagai e {
+            cetak("  GalatBita:", e.pesan)
+        }
+    }
+}
+
+dari bita impor GalatBita
+ruang = "uji_aliran_sementara"
+buat_direktori(ruang)
+biner = gabung(ruang, "data.bin")
+teks = gabung(ruang, "teks.txt")
+coba {
+    uji_semua_bita()
+    uji_posisi()
+    uji_utf8()
+    uji_baris()
+    uji_kosong()
+    uji_galat()
+    uji_salin_hash()
+    uji_sha256()
+    uji_bulat()
+    uji_bulat_galat()
+} akhirnya {
+    untuk nama dalam isi_direktori(ruang) {
+        hapus_berkas(gabung(ruang, nama))
+    }
+    hapus_direktori(ruang)
+}

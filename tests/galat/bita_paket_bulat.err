@@ -1,0 +1,5 @@
+paket_bulat: 300 tidak muat di 1 bita tak bertanda
+[baris 198, kolom 99] dalam paket_bulat()
+    …at di {} bita {}", nilai, ukuran, tanda))
+                                             ^
+[baris 3, kolom 24] dalam skrip

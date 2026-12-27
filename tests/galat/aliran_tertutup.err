@@ -1,0 +1,5 @@
+aliran.baca(): aliran sudah ditutup
+[baris 57, kolom 48] dalam baca()
+    … kembalikan _aliran_baca(diri._berkas, n)
+                                             ^
+[baris 5, kolom 9] dalam skrip
