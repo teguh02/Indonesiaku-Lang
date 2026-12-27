@@ -100,14 +100,29 @@ static Value clockNative(int argCount, Value* args) {
     return NUMBER_VAL(sistemWaktuCpu());
 }
 
+// Storage of the main context. Static like `VM vm` itself (one runtime per
+// process, K22).
+static CallFrame mainFrames[FRAMES_MAX];
+static Value mainStack[STACK_MAX];
+static TryHandler mainTryHandlers[TRY_MAX];
+
+static void initMainKonteks(void) {
+    vm.konteks.frames = mainFrames;
+    vm.konteks.framesMax = FRAMES_MAX;
+    vm.konteks.stack = mainStack;
+    vm.konteks.stackLimit = mainStack + STACK_MAX;
+    vm.konteks.tryHandlers = mainTryHandlers;
+    vm.konteks.tryMax = TRY_MAX;
+}
+
 static void resetStack() {
-    vm.stackTop = vm.stack;
-    vm.frameCount = 0;
-    vm.openUpvalues = NULL;
-    vm.tryCount = 0;
-    vm.exitFrame = 0;
-    vm.currentGenerator = NULL;
-    vm.nativeCallDepth = 0;
+    vm.konteks.stackTop = vm.konteks.stack;
+    vm.konteks.frameCount = 0;
+    vm.konteks.openUpvalues = NULL;
+    vm.konteks.tryCount = 0;
+    vm.konteks.exitFrame = 0;
+    vm.konteks.currentGenerator = NULL;
+    vm.konteks.nativeCallDepth = 0;
 }
 
 // Print the source line for a runtime error with a caret at the column.
@@ -155,8 +170,8 @@ static void reportError(const char* message) {
     ObjFunction* lastFunction = NULL;
     int lastLine = -1;
     int repeated = 0;
-    for (int i = vm.frameCount - 1; i >= 0; i--) {
-        CallFrame* frame = &vm.frames[i];
+    for (int i = vm.konteks.frameCount - 1; i >= 0; i--) {
+        CallFrame* frame = &vm.konteks.frames[i];
         ObjFunction* function = frame->closure->function;
         size_t instruction = frame->ip - function->chunk.code - 1;
         int line = function->chunk.lines[instruction];
@@ -184,7 +199,7 @@ static void reportError(const char* message) {
         }
         // Only the innermost frame gets a snippet: printing one per frame
         // makes deep tracebacks unreadable.
-        if (i == vm.frameCount - 1) {
+        if (i == vm.konteks.frameCount - 1) {
             printRuntimeSnippet(function->chunk.source, line, column);
         }
     }
@@ -194,7 +209,7 @@ static void reportError(const char* message) {
 
     // The REPL and the embedding API keep running after this error, and a
     // closure stored in a global still points at these slots.
-    closeUpvalues(vm.stack);
+    closeUpvalues(vm.konteks.stack);
     resetStack();
 }
 
@@ -211,7 +226,7 @@ void runtimeError(const char* format, ...) {
     vsnprintf(vm.runtimeErrorMessage, sizeof(vm.runtimeErrorMessage), format, args);
     va_end(args);
 
-    if (vm.tryCount > 0 || vm.nativeCallDepth > 0) {
+    if (vm.konteks.tryCount > 0 || vm.konteks.nativeCallDepth > 0) {
         // No allocation here: the error string is created in interpret()
         // once the stack has been unwound to the handler. With
         // nativeCallDepth > 0 the pending error is picked up by
@@ -332,7 +347,7 @@ static ObjInstance* newError(ObjClass* klass, const char* message) {
 void defineNative(const char* name, NativeFn function) {
     push(OBJ_VAL(copyString(name, (int)strlen(name))));
     push(OBJ_VAL(newNative(function)));
-    tableSet(&vm.globals, AS_STRING(vm.stack[0]), vm.stack[1]);
+    tableSet(&vm.globals, AS_STRING(vm.konteks.stack[0]), vm.konteks.stack[1]);
     pop();
     pop();
 }
@@ -484,12 +499,12 @@ static bool awakutuLihat(CallFrame* frame, const char* nama) {
 }
 
 static void awakutuTumpukan(void) {
-    for (int i = vm.frameCount - 1; i >= 0; i--) {
-        CallFrame* f = &vm.frames[i];
+    for (int i = vm.konteks.frameCount - 1; i >= 0; i--) {
+        CallFrame* f = &vm.konteks.frames[i];
         ObjFunction* fn = f->closure->function;
         size_t ins = f->ip - fn->chunk.code - 1;
         int baris = fn->chunk.lines[ins];
-        fprintf(stderr, "  #%d [baris %d] %s\n", vm.frameCount - 1 - i, baris,
+        fprintf(stderr, "  #%d [baris %d] %s\n", vm.konteks.frameCount - 1 - i, baris,
                fn->name == NULL ? "skrip" : fn->name->chars);
     }
 }
@@ -535,14 +550,14 @@ static bool awakutuPrompt(CallFrame* frame, int baris) {
         if (*p == '\0') {
             // Enter kosong = langkah, kebiasaan dari gdb/pdb.
             vm.debugStep = true;
-            vm.debugStepFrame = vm.frameCount;
+            vm.debugStepFrame = vm.konteks.frameCount;
             selesai = true;
         } else if (strcmp(p, "lanjut") == 0 || strcmp(p, "l") == 0) {
             vm.debugStep = false;
             selesai = true;
         } else if (strcmp(p, "langkah") == 0 || strcmp(p, "s") == 0) {
             vm.debugStep = true;
-            vm.debugStepFrame = vm.frameCount;
+            vm.debugStepFrame = vm.konteks.frameCount;
             selesai = true;
         } else if (strcmp(p, "keluar") == 0 || strcmp(p, "q") == 0) {
             selesai = true;
@@ -618,7 +633,7 @@ static bool awakutuPeriksa(CallFrame* frame) {
     if (ins > 0 && fn->chunk.lines[ins - 1] == baris) return true;
 
     bool berhenti = false;
-    if (vm.debugStep && (vm.debugStepFrame < 0 || vm.frameCount <= vm.debugStepFrame)) {
+    if (vm.debugStep && (vm.debugStepFrame < 0 || vm.konteks.frameCount <= vm.debugStepFrame)) {
         berhenti = true;
     }
     for (int i = 0; i < vm.debugBreakCount && !berhenti; i++) {
@@ -663,6 +678,7 @@ static Value nativeJenisNama(int argCount, Value* args) {
 }
 
 void initVM() {
+    initMainKonteks();
     resetStack();
     vm.objects = NULL;
     vm.hadError = false;
@@ -963,26 +979,27 @@ void defineArgs(int argc, const char* argv[], int start) {
 }
 
 void push(Value value) {
-    if (vm.stackTop >= vm.stack + STACK_MAX) {
-        runtimeError("Stack overflow: maksimum kedalaman stack %d terlampaui", STACK_MAX);
+    if (vm.konteks.stackTop >= vm.konteks.stackLimit) {
+        runtimeError("Stack overflow: maksimum kedalaman stack %d terlampaui",
+                     (int)(vm.konteks.stackLimit - vm.konteks.stack));
         return;
     }
-    *vm.stackTop = value;
-    vm.stackTop++;
+    *vm.konteks.stackTop = value;
+    vm.konteks.stackTop++;
 }
 
 Value pop() {
-    if (vm.stackTop <= vm.stack) {
+    if (vm.konteks.stackTop <= vm.konteks.stack) {
         fatalError("Stack underflow: mencoba mengambil nilai dari stack kosong");
         return KOSONG_VAL;
     }
-    vm.stackTop--;
-    Value result = *vm.stackTop;
+    vm.konteks.stackTop--;
+    Value result = *vm.konteks.stackTop;
     return result;
 }
 
 static Value peek(int distance) {
-    return vm.stackTop[-1 - distance];
+    return vm.konteks.stackTop[-1 - distance];
 }
 
 // names != NULL: the last names->items.count arguments on the stack were
@@ -1011,7 +1028,7 @@ static bool call(ObjClosure* closure, int argCount, ObjList* names) {
     // Rebuild the parameter slots: positional args keep their place, keyword
     // args move to the slot their name selects, the rest get the marker that
     // tells the prologue to evaluate that parameter's default.
-    Value* base = vm.stackTop - argCount;
+    Value* base = vm.konteks.stackTop - argCount;
     Value slots[UINT8_COUNT];
     for (int i = 0; i < fn->arity; i++) {
         slots[i] = i < positional ? base[i] : TAKTERISI_VAL;
@@ -1044,14 +1061,14 @@ static bool call(ObjClosure* closure, int argCount, ObjList* names) {
         }
     }
 
-    if (vm.frameCount >= FRAMES_MAX) {
+    if (vm.konteks.frameCount >= vm.konteks.framesMax) {
         vm.runtimeErrorClass = vm.galatRekursi;
-        runtimeError("Call stack overflow: kedalaman maksimal panggilan fungsi %d terlampaui. Kemungkinan rekursi tak terbatas?", FRAMES_MAX);
+        runtimeError("Call stack overflow: kedalaman maksimal panggilan fungsi %d terlampaui. Kemungkinan rekursi tak terbatas?", vm.konteks.framesMax);
         return false;
     }
 
     for (int i = 0; i < fn->arity; i++) base[i] = slots[i];
-    vm.stackTop = base + fn->arity;
+    vm.konteks.stackTop = base + fn->arity;
 
     // Generator: arguments are now bound exactly as for a normal call, but the
     // body must not run yet. Capture the parameter slots into the generator
@@ -1070,12 +1087,12 @@ static bool call(ObjClosure* closure, int argCount, ObjList* names) {
         for (int i = 0; i < fn->arity; i++) gen->slots[i + 1] = base[i];
         gen->slotCount = fn->arity + 1;
         pop();
-        vm.stackTop = base - 1;                   // drop callee + arguments
+        vm.konteks.stackTop = base - 1;                   // drop callee + arguments
         push(OBJ_VAL(gen));
         return true;
     }
 
-    CallFrame* frame = &vm.frames[vm.frameCount++];
+    CallFrame* frame = &vm.konteks.frames[vm.konteks.frameCount++];
     frame->closure = closure;
     frame->ip = fn->chunk.code;
     frame->slots = base - 1;   // slot 0 is the callee itself
@@ -1159,7 +1176,7 @@ static bool callValue(Value callee, int argCount, ObjList* names) {
         switch (OBJ_TYPE(callee)) {
             case OBJ_BOUND_METHOD: {
                 ObjBoundMethod* bound = AS_BOUND_METHOD(callee);
-                vm.stackTop[-argCount - 1] = bound->receiver;
+                vm.konteks.stackTop[-argCount - 1] = bound->receiver;
                 return call(bound->method, argCount, names);
             }
             case OBJ_CLASS: {
@@ -1172,7 +1189,7 @@ static bool callValue(Value callee, int argCount, ObjList* names) {
                         klass->name->chars, missing->chars);
                     return false;
                 }
-                vm.stackTop[-argCount - 1] = OBJ_VAL(newInstance(klass));
+                vm.konteks.stackTop[-argCount - 1] = OBJ_VAL(newInstance(klass));
                 Value initializer;
                 if (tableGet(&klass->methods, vm.initString, &initializer)) {
                     return call(AS_CLOSURE(initializer), argCount, names);
@@ -1185,7 +1202,7 @@ static bool callValue(Value callee, int argCount, ObjList* names) {
                     // dan dulu menolak pesan: GalatNilai("x") gagal sementara
                     // subkelas buatan pengguna berhasil. Pesan disetel di sini
                     // supaya semua kelas galat berperilaku sama.
-                    ObjInstance* instance = AS_INSTANCE(vm.stackTop[-argCount - 1]);
+                    ObjInstance* instance = AS_INSTANCE(vm.konteks.stackTop[-argCount - 1]);
                     ObjString* key = copyString("pesan", 5);
                     push(OBJ_VAL(key));   // jaga key tetap terjangkau GC
                     tableSet(&instance->fields, key, peek(1));
@@ -1212,9 +1229,9 @@ static bool callValue(Value callee, int argCount, ObjList* names) {
                     return false;
                 }
                 vm.nativeArgNames = names;
-                Value result = native(argCount, vm.stackTop - argCount);
+                Value result = native(argCount, vm.konteks.stackTop - argCount);
                 vm.nativeArgNames = NULL;
-                vm.stackTop -= argCount + 1;
+                vm.konteks.stackTop -= argCount + 1;
                 push(result);
                 return true;
             }
@@ -1289,9 +1306,9 @@ static const char* contextManagerHint(ObjString* name) {
 static void fixReceiverSlot(ObjClass* klass, uint8_t kind, Value method,
                             int argCount) {
     if (kind == SPECIAL_STATIS) {
-        vm.stackTop[-argCount - 1] = method;
+        vm.konteks.stackTop[-argCount - 1] = method;
     } else if (kind == SPECIAL_KELAS) {
-        vm.stackTop[-argCount - 1] = OBJ_VAL(klass);
+        vm.konteks.stackTop[-argCount - 1] = OBJ_VAL(klass);
     }
 }
 
@@ -1419,7 +1436,7 @@ static bool invoke(ObjString* name, int argCount) {
                          AS_MODULE(receiver)->name->chars, name->chars);
             return false;
         }
-        vm.stackTop[-argCount - 1] = member;
+        vm.konteks.stackTop[-argCount - 1] = member;
         return callValue(member, argCount, NULL);
     }
 
@@ -1446,7 +1463,7 @@ static bool invoke(ObjString* name, int argCount) {
         }
         // @metode_kelas called through the class still needs the class in the
         // receiver slot; everything else sees only its own arguments.
-        vm.stackTop[-argCount - 1] =
+        vm.konteks.stackTop[-argCount - 1] =
             (kind == SPECIAL_KELAS) ? OBJ_VAL(klass) : member;
         return (kind == SPECIAL_KELAS)
                    ? call(AS_CLOSURE(member), argCount, NULL)
@@ -1466,9 +1483,9 @@ static bool invoke(ObjString* name, int argCount) {
             }
             // The receiver sits just below the arguments, so pass it as
             // args[0] — the same layout the free function already uses.
-            Value* slot = vm.stackTop - argCount - 1;
+            Value* slot = vm.konteks.stackTop - argCount - 1;
             Value result = fn(argCount + 1, slot);
-            vm.stackTop = slot;
+            vm.konteks.stackTop = slot;
             push(result);
             return true;
         }
@@ -1488,7 +1505,7 @@ static bool invoke(ObjString* name, int argCount) {
     // A field holding a callable takes precedence over a method.
     Value value;
     if (tableGet(&instance->fields, name, &value)) {
-        vm.stackTop[-argCount - 1] = value;
+        vm.konteks.stackTop[-argCount - 1] = value;
         return callValue(value, argCount, NULL);
     }
 
@@ -2028,8 +2045,8 @@ bool vmCariBerkasImpor(const char* path, char* out, size_t outSize) {
 // so two names pointing at the same file execute once.
 static bool loadModule(ObjString* name, Value* out) {
     char importerDir[512] = "";
-    if (vm.frameCount > 0) {
-        ObjModule* current = vm.frames[vm.frameCount - 1].closure->function->module;
+    if (vm.konteks.frameCount > 0) {
+        ObjModule* current = vm.konteks.frames[vm.konteks.frameCount - 1].closure->function->module;
         if (current != NULL && current->path != NULL) {
             dirNameOf(current->path->chars, importerDir, sizeof importerDir);
         }
@@ -2162,20 +2179,20 @@ static bool importModule(ObjString* path, ObjModule* into) {
 // Unwind to the nearest active 'coba' handler. Restores frame count and
 // stack top to the try-block's entry state and points the current frame's
 // ip at the 'kecuali' handler. Returns false if there is no handler.
-// Handlers registered *below* vm.exitFrame belong to a frame that is waiting
+// Handlers registered *below* vm.konteks.exitFrame belong to a frame that is waiting
 // on a C stack frame (a native running a callback) and must not be unwound
 // to directly — the native converts the error and re-raises it instead.
 static bool throwValue(void) {
-    if (vm.tryCount == 0) return false;
-    if (vm.tryHandlers[vm.tryCount - 1].frameCount <= vm.exitFrame) return false;
+    if (vm.konteks.tryCount == 0) return false;
+    if (vm.konteks.tryHandlers[vm.konteks.tryCount - 1].frameCount <= vm.konteks.exitFrame) return false;
 
-    TryHandler* handler = &vm.tryHandlers[--vm.tryCount];
+    TryHandler* handler = &vm.konteks.tryHandlers[--vm.konteks.tryCount];
     // Close any upvalues that live above the try block's stack top.
     closeUpvalues(handler->stackTop);
-    vm.frameCount = handler->frameCount;
-    vm.stackTop = handler->stackTop;
+    vm.konteks.frameCount = handler->frameCount;
+    vm.konteks.stackTop = handler->stackTop;
 
-    CallFrame* frame = &vm.frames[vm.frameCount - 1];
+    CallFrame* frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
     frame->ip = handler->handlerIp;
     return true;
 }
@@ -2193,7 +2210,7 @@ static int resolveNativeError() {
     vm.nativeErrorValue = KOSONG_VAL;
 
     if (!throwValue()) {
-        if (vm.nativeCallDepth > 0) {
+        if (vm.konteks.nativeCallDepth > 0) {
             // Inside a callback invoked from C: let the outer native see it.
             vm.nativeErrorValue = error;
             vm.nativeErrorPending = true;
@@ -2219,7 +2236,7 @@ static int resolveNativeError() {
 
 static ObjUpvalue* captureUpvalue(Value* local) {
     ObjUpvalue* prevUpvalue = NULL;
-    ObjUpvalue* upvalue = vm.openUpvalues;
+    ObjUpvalue* upvalue = vm.konteks.openUpvalues;
     while (upvalue != NULL && upvalue->location > local) {
         prevUpvalue = upvalue;
         upvalue = upvalue->next;
@@ -2233,7 +2250,7 @@ static ObjUpvalue* captureUpvalue(Value* local) {
     createdUpvalue->next = upvalue;
 
     if (prevUpvalue == NULL) {
-        vm.openUpvalues = createdUpvalue;
+        vm.konteks.openUpvalues = createdUpvalue;
     } else {
         prevUpvalue->next = createdUpvalue;
     }
@@ -2242,12 +2259,12 @@ static ObjUpvalue* captureUpvalue(Value* local) {
 }
 
 static void closeUpvalues(Value* last) {
-    while (vm.openUpvalues != NULL &&
-           vm.openUpvalues->location >= last) {
-        ObjUpvalue* upvalue = vm.openUpvalues;
+    while (vm.konteks.openUpvalues != NULL &&
+           vm.konteks.openUpvalues->location >= last) {
+        ObjUpvalue* upvalue = vm.konteks.openUpvalues;
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
-        vm.openUpvalues = upvalue->next;
+        vm.konteks.openUpvalues = upvalue->next;
     }
 }
 
@@ -2318,8 +2335,8 @@ static MagicDispatch binaryMagic(MagicKind kind, MagicKind mirror) {
     }
     if (mirror != MAGIC_NONE && instanceMagic(peek(0), mirror, &method)) {
         Value left = peek(1);
-        vm.stackTop[-2] = vm.stackTop[-1];
-        vm.stackTop[-1] = left;
+        vm.konteks.stackTop[-2] = vm.konteks.stackTop[-1];
+        vm.konteks.stackTop[-1] = left;
         return call(AS_CLOSURE(method), 1, NULL) ? MAGIC_STARTED : MAGIC_FAILED;
     }
     return MAGIC_ABSENT;
@@ -2346,7 +2363,7 @@ static bool callMagicNow(Value receiver, Value method, Value arg, int argCount,
                          Value* result) {
     push(receiver);                                   // GC: root before allocating
     ObjBoundMethod* bound = newBoundMethod(receiver, AS_CLOSURE(method));
-    vm.stackTop[-1] = OBJ_VAL(bound);
+    vm.konteks.stackTop[-1] = OBJ_VAL(bound);
     if (argCount == 1) push(arg);
     return callFromNative(argCount, result);
 }
@@ -2882,13 +2899,13 @@ static bool bitwiseBinary(uint8_t op) {
     // bool; shifts and any mix with bulat give bulat.
     bool keepsBool = IS_BOOL(left) && IS_BOOL(right) &&
                      (op == OP_BIT_AND || op == OP_BIT_OR || op == OP_BIT_XOR);
-    vm.stackTop -= 2;
+    vm.konteks.stackTop -= 2;
     push(keepsBool ? BOOL_VAL(result != 0) : INT_VAL(result));
     return true;
 }
 
 static InterpretResult run() {
-    CallFrame* frame = &vm.frames[vm.frameCount - 1];
+    CallFrame* frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
 
 #define READ_BYTE() (*frame->ip++)
 
@@ -2909,9 +2926,9 @@ static InterpretResult run() {
 
 #ifdef DEBUG_TRACE_EXECUTION
         int ipOffset = (int)(frame->ip - frame->closure->function->chunk.code);
-        fprintf(stderr, "[LOOP START] ip=%d, frameCount=%d\n", ipOffset, vm.frameCount);
+        fprintf(stderr, "[LOOP START] ip=%d, frameCount=%d\n", ipOffset, vm.konteks.frameCount);
         printf("          ");
-        for (Value* slot = vm.stack; slot < vm.stackTop; slot++) {
+        for (Value* slot = vm.konteks.stack; slot < vm.konteks.stackTop; slot++) {
             printf("[ ");
             printValue(*slot);
             printf(" ]");
@@ -2928,7 +2945,7 @@ static InterpretResult run() {
             MagicDispatch magic_ = (dispatch);                        \
             if (magic_ == MAGIC_FAILED) return INTERPRET_RUNTIME_ERROR; \
             if (magic_ == MAGIC_STARTED) {                            \
-                frame = &vm.frames[vm.frameCount - 1];                \
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];                \
                 break;                                                \
             }                                                         \
         }
@@ -2938,7 +2955,7 @@ static InterpretResult run() {
 #define RESOLVE_MAGIC_ERROR()                                         \
         if (vm.nativeErrorPending) {                                  \
             if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR; \
-            frame = &vm.frames[vm.frameCount - 1];                    \
+            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];                    \
             break;                                                    \
         }
 
@@ -3013,7 +3030,7 @@ static InterpretResult run() {
                 }
 
                 // seq stays rooted while strings allocate below.
-                int base = (int)(vm.stackTop - vm.stack) - 1;
+                int base = (int)(vm.konteks.stackTop - vm.konteks.stack) - 1;
                 for (int i = n - 1; i >= 0; i--) {
                     if (items != NULL) {
                         push(items->values[i]);
@@ -3026,8 +3043,8 @@ static InterpretResult run() {
                     }
                 }
                 // Drop seq, which now sits below the n elements.
-                for (int i = 0; i < n; i++) vm.stack[base + i] = vm.stack[base + 1 + i];
-                vm.stackTop -= 1;
+                for (int i = 0; i < n; i++) vm.konteks.stack[base + i] = vm.konteks.stack[base + 1 + i];
+                vm.konteks.stackTop -= 1;
                 break;
             }
             case OP_INDEX_DELETE: {
@@ -3058,7 +3075,7 @@ static InterpretResult run() {
                         if (vm.nativeErrorPending) {
                             // _hash_ raised: its error wins over the generic one.
                             if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             break;
                         }
                         vm.runtimeErrorClass = vm.galatTipe;
@@ -3081,7 +3098,7 @@ static InterpretResult run() {
                                  "atau kamus dengan kunci teks.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 break;
             }
             case OP_DELETE_PROPERTY: {
@@ -3148,7 +3165,7 @@ static InterpretResult run() {
                 // valuesEqual) may allocate and collect.
                 bool equal = valuesEqual(peek(1), peek(0));
                 RESOLVE_MAGIC_ERROR();
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 push(BOOL_VAL(equal));
                 break;
             }
@@ -3166,7 +3183,7 @@ static InterpretResult run() {
                     equal = valuesEqual(peek(1), peek(0));
                     RESOLVE_MAGIC_ERROR();
                 }
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 push(BOOL_VAL(!equal));
                 break;
             }
@@ -3185,12 +3202,12 @@ static InterpretResult run() {
                 int cmp;
                 if (IS_STRING(peek(0)) && IS_STRING(peek(1))) {
                     cmp = strcmp(AS_CSTRING(peek(1)), AS_CSTRING(peek(0)));
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(BOOL_VAL(orderHolds(greater, orEqual, cmp)));
                     break;
                 }
                 if (numberCompare(peek(1), peek(0), &cmp)) {
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     // NaN (2) is never ordered, so >= and <= are salah too.
                     push(BOOL_VAL(cmp != 2 && orderHolds(greater, orEqual, cmp)));
                     break;
@@ -3215,7 +3232,7 @@ static InterpretResult run() {
                         runtimeError("Hasil penjumlahan melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                 } else if (IS_NUMBER(peek(0)) && IS_NUMBER(peek(1))) {
                     double b = AS_NUMBER(pop());
@@ -3248,7 +3265,7 @@ static InterpretResult run() {
                         runtimeError("Hasil pengurangan melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                 } else {
                     double b = AS_NUMBER(pop());
@@ -3268,7 +3285,7 @@ static InterpretResult run() {
                         runtimeError("Hasil perkalian melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                     break;
                 }
@@ -3308,7 +3325,7 @@ static InterpretResult run() {
                         }
                     }
                     pop();
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(result);
                 } else {
                     ObjString* src = AS_STRING(seq);
@@ -3324,7 +3341,7 @@ static InterpretResult run() {
                     }
                     chars[length] = '\0';
                     ObjString* result = takeString(chars, length);
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(OBJ_VAL(result));
                 }
                 break;
@@ -3365,7 +3382,7 @@ static InterpretResult run() {
                         runtimeError("Hasil modulo melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                     break;
                 }
@@ -3391,7 +3408,7 @@ static InterpretResult run() {
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 RESOLVE_MAGIC_ERROR();
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 push(BOOL_VAL(found));
                 break;
             }
@@ -3403,7 +3420,7 @@ static InterpretResult run() {
                     RESOLVE_MAGIC_ERROR();
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 push(right);
                 push(BOOL_VAL(result));
                 break;
@@ -3454,7 +3471,7 @@ static InterpretResult run() {
                         runtimeError("Hasil pembagian bulat melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                     break;
                 }
@@ -3485,7 +3502,7 @@ static InterpretResult run() {
                         runtimeError("Hasil pemangkatan melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(INT_VAL(result));
                     break;
                 }
@@ -3499,7 +3516,7 @@ static InterpretResult run() {
                 // there must abort 'tidak' instead of yielding a value (T-U7).
                 bool falsey = isFalsey(peek(0));
                 RESOLVE_MAGIC_ERROR();
-                vm.stackTop[-1] = BOOL_VAL(falsey);
+                vm.konteks.stackTop[-1] = BOOL_VAL(falsey);
                 break;
             }
             case OP_NEGATE: {
@@ -3513,7 +3530,7 @@ static InterpretResult run() {
                             if (!call(AS_CLOSURE(method), 0, NULL)) {
                                 return INTERPRET_RUNTIME_ERROR;
                             }
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             break;
                         }
                         runtimeError("Operator '-' tidak didukung untuk '%s'.",
@@ -3530,7 +3547,7 @@ static InterpretResult run() {
                         runtimeError("Hasil negasi melebihi jangkauan bilangan bulat.");
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    vm.stackTop--;
+                    vm.konteks.stackTop--;
                     push(INT_VAL(-value));
                     break;
                 }
@@ -3572,7 +3589,7 @@ static InterpretResult run() {
                 }
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
             case OP_CALL_BERNAMA: {
@@ -3583,7 +3600,7 @@ static InterpretResult run() {
                 }
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
             case OP_ISI_BAWAAN: {
@@ -3626,7 +3643,7 @@ static InterpretResult run() {
                 break;
             }
             case OP_CLOSE_UPVALUE:
-                closeUpvalues(vm.stackTop - 1);
+                closeUpvalues(vm.konteks.stackTop - 1);
                 pop();
                 break;
             case OP_BUILD_LIST: {
@@ -3639,7 +3656,7 @@ static InterpretResult run() {
                     writeValueArray(&list->items, peek(i));
                 }
                 pop();                       // the list
-                vm.stackTop -= count;        // the elements
+                vm.konteks.stackTop -= count;        // the elements
                 push(OBJ_VAL(list));
                 break;
             }
@@ -3653,7 +3670,7 @@ static InterpretResult run() {
                     writeValueArray(&tuple->items, peek(i));
                 }
                 pop();                       // the tupel
-                vm.stackTop -= count;        // the elements
+                vm.konteks.stackTop -= count;        // the elements
                 push(OBJ_VAL(tuple));
                 break;
             }
@@ -3666,7 +3683,7 @@ static InterpretResult run() {
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 writeValueArray(&AS_LIST(peek(1))->items, peek(0));
-                vm.stackTop -= 2;
+                vm.konteks.stackTop -= 2;
                 break;
             }
             case OP_DICT_PUT: {
@@ -3677,7 +3694,7 @@ static InterpretResult run() {
                 if (!hashValue(key, &hash)) {
                     if (vm.nativeErrorPending) {
                         if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                        frame = &vm.frames[vm.frameCount - 1];
+                        frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                         break;
                     }
                     vm.runtimeErrorClass = vm.galatTipe;
@@ -3686,7 +3703,7 @@ static InterpretResult run() {
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 dictSet(AS_DICT(peek(2)), key, peek(0));
-                vm.stackTop -= 2;        // leave the kamus
+                vm.konteks.stackTop -= 2;        // leave the kamus
                 break;
             }
             case OP_BUILD_SET:
@@ -3697,14 +3714,14 @@ static InterpretResult run() {
                 if (!setAdd(AS_SET(peek(1)), peek(0))) {
                     if (vm.nativeErrorPending) {
                         if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                        frame = &vm.frames[vm.frameCount - 1];
+                        frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                         break;
                     }
                     vm.runtimeErrorClass = vm.galatTipe;
                     runtimeError("Anggota himpunan harus nilai yang dapat di-hash.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                vm.stackTop -= 1;        // leave the himpunan
+                vm.konteks.stackTop -= 1;        // leave the himpunan
                 break;
             }
             case OP_BUILD_DICT: {
@@ -3726,7 +3743,7 @@ static InterpretResult run() {
                             // handler, so the pops below must NOT run -- this
                             // `break` only leaves the for loop.
                             if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             unwound = true;
                             break;
                         }
@@ -3739,7 +3756,7 @@ static InterpretResult run() {
                 }
                 if (unwound) break;
                 pop();                          // the dict
-                vm.stackTop -= count * 2;       // the pairs
+                vm.konteks.stackTop -= count * 2;       // the pairs
                 push(OBJ_VAL(dict));
                 break;
             }
@@ -3767,7 +3784,7 @@ static InterpretResult run() {
                         pop();                      // generator
                         int handled = resolveNativeError();
                         if (handled < 0) return INTERPRET_RUNTIME_ERROR;
-                        frame = &vm.frames[vm.frameCount - 1];
+                        frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                         break;
                     }
                     pop();                          // index
@@ -3782,7 +3799,7 @@ static InterpretResult run() {
                         if (!call(AS_CLOSURE(method), 0, NULL)) {
                             return INTERPRET_RUNTIME_ERROR;
                         }
-                        frame = &vm.frames[vm.frameCount - 1];
+                        frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                         break;
                     }
                 }
@@ -3802,7 +3819,7 @@ static InterpretResult run() {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value key = dictKeyAt(dict, index);
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(key);
                     break;
                 }
@@ -3844,7 +3861,7 @@ static InterpretResult run() {
                         if (vm.nativeErrorPending) {
                             // _hash_ raised: its error wins over the generic one.
                             if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             break;
                         }
                         vm.runtimeErrorClass = vm.galatTipe;
@@ -3858,7 +3875,7 @@ static InterpretResult run() {
                     // can trigger a GC that would otherwise free them.
                     bool ada = valueTableGet(&dict->table, key, &value);
                     RESOLVE_MAGIC_ERROR();      // _sama_ raised (T-U7)
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     if (!ada) {
                         push(KOSONG_VAL);
                     } else {
@@ -3879,7 +3896,7 @@ static InterpretResult run() {
                     }
                     int offset = utf8ByteOffset(str, index);
                     ObjString* ch = copyString(str->chars + offset, utf8CharBytes(str, offset));
-                    vm.stackTop -= 2;
+                    vm.konteks.stackTop -= 2;
                     push(OBJ_VAL(ch));
                 } else if (IS_INSTANCE(peek(1))) {
                     // K19 tahap 2: objek[kunci] -> _ambil_(kunci). Stack is
@@ -3894,7 +3911,7 @@ static InterpretResult run() {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     if (!call(AS_CLOSURE(method), 1, NULL)) return INTERPRET_RUNTIME_ERROR;
-                    frame = &vm.frames[vm.frameCount - 1];
+                    frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 } else {
                     // Python: TypeError ('set' object is not subscriptable).
                     vm.runtimeErrorClass = vm.galatTipe;
@@ -3936,7 +3953,7 @@ static InterpretResult run() {
                         if (vm.nativeErrorPending) {
                             // _hash_ raised: its error wins over the generic one.
                             if (resolveNativeError() == -1) return INTERPRET_RUNTIME_ERROR;
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             break;
                         }
                         vm.runtimeErrorClass = vm.galatTipe;
@@ -3962,7 +3979,7 @@ static InterpretResult run() {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     if (!call(AS_CLOSURE(method), 2, NULL)) return INTERPRET_RUNTIME_ERROR;
-                    frame = &vm.frames[vm.frameCount - 1];
+                    frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 } else {
                     vm.runtimeErrorClass = vm.galatTipe;   // Python: TypeError
                     if (IS_STRING(peek(2))) {
@@ -3997,7 +4014,7 @@ static InterpretResult run() {
                         writeValueArray(outItems, src->values[i]);
                     }
                     pop();
-                    vm.stackTop -= 4;
+                    vm.konteks.stackTop -= 4;
                     push(out);
                 } else if (IS_STRING(target)) {
                     ObjString* src = AS_STRING(target);
@@ -4021,7 +4038,7 @@ static InterpretResult run() {
                     }
                     ObjString* out = copyString(buffer, len);
                     FREE_ARRAY(char, buffer, (size_t)count * 4 + 1);
-                    vm.stackTop -= 4;
+                    vm.konteks.stackTop -= 4;
                     push(OBJ_VAL(out));
                 } else {
                     vm.runtimeErrorClass = vm.galatTipe;
@@ -4054,7 +4071,7 @@ static InterpretResult run() {
                     if (!call(AS_CLOSURE(method), 0, NULL)) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
-                    frame = &vm.frames[vm.frameCount - 1];
+                    frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 }
                 break;
             }
@@ -4267,7 +4284,7 @@ static InterpretResult run() {
                             if (!call(AS_CLOSURE(method), 0, NULL)) {
                                 return INTERPRET_RUNTIME_ERROR;
                             }
-                            frame = &vm.frames[vm.frameCount - 1];
+                            frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                             break;
                         }
                         // Statics and class methods are not bound to the
@@ -4314,7 +4331,7 @@ static InterpretResult run() {
                 }
                 int ne = resolveNativeError();
                 if (ne == -1) return INTERPRET_RUNTIME_ERROR;
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
             case OP_GET_SUPER: {
@@ -4332,29 +4349,29 @@ static InterpretResult run() {
                 if (!invokeFromClass(superclass, method, argCount)) {
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
             case OP_TRY_BEGIN: {
                 uint16_t offset = READ_SHORT();
-                if (vm.tryCount == TRY_MAX) {
+                if (vm.konteks.tryCount == vm.konteks.tryMax) {
                     runtimeError("Terlalu banyak blok 'coba' bersarang.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                TryHandler* handler = &vm.tryHandlers[vm.tryCount++];
+                TryHandler* handler = &vm.konteks.tryHandlers[vm.konteks.tryCount++];
                 handler->handlerIp = frame->ip + offset;
-                handler->frameCount = vm.frameCount;
-                handler->stackTop = vm.stackTop;
+                handler->frameCount = vm.konteks.frameCount;
+                handler->stackTop = vm.konteks.stackTop;
                 break;
             }
             case OP_TRY_END:
                 // Normal completion of a 'coba' block: unregister its handler.
-                if (vm.tryCount > 0) vm.tryCount--;
+                if (vm.konteks.tryCount > 0) vm.konteks.tryCount--;
                 break;
             case OP_THROW: {
                 Value error = pop();
                 if (!throwValue()) {
-                    if (vm.nativeCallDepth > 0) {
+                    if (vm.konteks.nativeCallDepth > 0) {
                         // Inside a callback invoked from C: hand the value
                         // back to the native, which re-raises it.
                         vm.nativeErrorValue = error;
@@ -4375,7 +4392,7 @@ static InterpretResult run() {
                     }
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 push(error);  // make the raised value available to 'kecuali'
                 break;
             }
@@ -4410,7 +4427,7 @@ static InterpretResult run() {
                 pop();                        // drop the message expression
                 Value raised = OBJ_VAL(error);
                 if (!throwValue()) {
-                    if (vm.nativeCallDepth > 0) {
+                    if (vm.konteks.nativeCallDepth > 0) {
                         vm.nativeErrorValue = raised;
                         vm.nativeErrorPending = true;
                         return INTERPRET_RUNTIME_ERROR;
@@ -4426,7 +4443,7 @@ static InterpretResult run() {
                     }
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 push(raised);
                 break;
             }
@@ -4461,7 +4478,7 @@ static InterpretResult run() {
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 push(module);
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
             case OP_IMPORT_FROM: {
@@ -4498,21 +4515,21 @@ static InterpretResult run() {
                     push(KOSONG_VAL);
                 } else {
                     // A new frame is now executing the module.
-                    frame = &vm.frames[vm.frameCount - 1];
+                    frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 }
                 break;
             }
             case OP_YIELD: {
                 // Suspend this frame into its generator and return the value
-                // to whoever resumed it. vm.currentGenerator is set by
+                // to whoever resumed it. vm.konteks.currentGenerator is set by
                 // resumeGenerator(), which is the only way this frame started.
-                ObjGenerator* gen = vm.currentGenerator;
+                ObjGenerator* gen = vm.konteks.currentGenerator;
                 if (gen == NULL) {
                     runtimeError("'hasilkan' dijalankan di luar generator.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
                 Value yielded = peek(0);  // rooted: saving handlers allocates
-                int live = (int)(vm.stackTop - frame->slots) - 1;
+                int live = (int)(vm.konteks.stackTop - frame->slots) - 1;
                 if (live > GEN_SLOTS_MAX) {
                     runtimeError("Generator memakai terlalu banyak slot (%d > %d) saat 'hasilkan'.",
                                  live, GEN_SLOTS_MAX);
@@ -4524,8 +4541,8 @@ static InterpretResult run() {
                 gen->ip = frame->ip;
                 gen->state = GEN_TERTUNDA;
 
-                vm.frameCount--;
-                vm.stackTop = frame->slots;
+                vm.konteks.frameCount--;
+                vm.konteks.stackTop = frame->slots;
                 push(yielded);
                 return INTERPRET_OK;      // back to resumeGenerator()
             }
@@ -4535,26 +4552,26 @@ static InterpretResult run() {
                 // 'kembalikan' from inside 'coba' skips OP_TRY_END; drop the
                 // handlers registered by this frame so a later error cannot
                 // jump back into a function that has already returned.
-                while (vm.tryCount > 0 &&
-                       vm.tryHandlers[vm.tryCount - 1].frameCount >= vm.frameCount) {
-                    vm.tryCount--;
+                while (vm.konteks.tryCount > 0 &&
+                       vm.konteks.tryHandlers[vm.konteks.tryCount - 1].frameCount >= vm.konteks.frameCount) {
+                    vm.konteks.tryCount--;
                 }
-                vm.frameCount--;
-                if (vm.frameCount == vm.exitFrame) {
-                    if (vm.exitFrame == 0) {
+                vm.konteks.frameCount--;
+                if (vm.konteks.frameCount == vm.konteks.exitFrame) {
+                    if (vm.konteks.exitFrame == 0) {
                         pop();
                         return INTERPRET_OK;
                     }
                     // Returning to a native that invoked this callable from C:
                     // leave just the result where the callee sat.
-                    vm.stackTop = frame->slots;
+                    vm.konteks.stackTop = frame->slots;
                     push(result);
                     return INTERPRET_OK;
                 }
 
-                vm.stackTop = frame->slots;
+                vm.konteks.stackTop = frame->slots;
                 push(result);
-                frame = &vm.frames[vm.frameCount - 1];
+                frame = &vm.konteks.frames[vm.konteks.frameCount - 1];
                 break;
             }
         }
@@ -4573,7 +4590,7 @@ static InterpretResult run() {
 // run() with only a recorded message, so unwind to the handler, hand it the
 // error and keep running. EVERY entry into run() must go through here, or a
 // 'coba' in that code silently stops catching VM errors. Handlers at or below
-// vm.exitFrame belong to whoever called us through C; those errors stay
+// vm.konteks.exitFrame belong to whoever called us through C; those errors stay
 // pending and abortNested() passes them on.
 static InterpretResult runWithHandlers(void) {
     InterpretResult result = run();
@@ -4596,11 +4613,11 @@ static void abortNested(int frameBefore, Value* base) {
     // Before stackTop drops: a closure that outlives the aborted frame must
     // keep its variables, not point into stack space about to be reused.
     closeUpvalues(base);
-    if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
-    while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
-        vm.tryCount--;
+    if (vm.konteks.frameCount > frameBefore) vm.konteks.frameCount = frameBefore;
+    while (vm.konteks.tryCount > 0 && vm.konteks.tryHandlers[vm.konteks.tryCount - 1].frameCount > frameBefore) {
+        vm.konteks.tryCount--;
     }
-    vm.stackTop = base;
+    vm.konteks.stackTop = base;
     if (vm.runtimeErrorPending) {
         vm.runtimeErrorPending = false;
         vm.hadError = false;
@@ -4615,27 +4632,27 @@ static void abortNested(int frameBefore, Value* base) {
 // generator being suspended.
 static void suspendFrameState(ObjGenerator* gen, CallFrame* frame) {
     // Count first: growing the array may collect garbage, which must still
-    // see the upvalues on vm.openUpvalues and the slots on the stack.
-    int first = vm.tryCount;
-    while (first > 0 && vm.tryHandlers[first - 1].frameCount >= vm.frameCount) first--;
-    int count = vm.tryCount - first;
+    // see the upvalues on vm.konteks.openUpvalues and the slots on the stack.
+    int first = vm.konteks.tryCount;
+    while (first > 0 && vm.konteks.tryHandlers[first - 1].frameCount >= vm.konteks.frameCount) first--;
+    int count = vm.konteks.tryCount - first;
     if (count > gen->handlerCapacity) {
         gen->handlers = GROW_ARRAY(GeneratorHandler, gen->handlers, gen->handlerCapacity, count);
         gen->handlerCapacity = count;
     }
     for (int i = 0; i < count; i++) {
-        TryHandler* handler = &vm.tryHandlers[first + i];
+        TryHandler* handler = &vm.konteks.tryHandlers[first + i];
         gen->handlers[i].handlerIp = handler->handlerIp;
         gen->handlers[i].stackOffset = (int)(handler->stackTop - frame->slots);
     }
     gen->handlerCount = count;
-    vm.tryCount = first;
+    vm.konteks.tryCount = first;
 
     gen->upvalues = NULL;
     ObjUpvalue** tail = &gen->upvalues;
-    while (vm.openUpvalues != NULL && vm.openUpvalues->location >= frame->slots) {
-        ObjUpvalue* upvalue = vm.openUpvalues;
-        vm.openUpvalues = upvalue->next;
+    while (vm.konteks.openUpvalues != NULL && vm.konteks.openUpvalues->location >= frame->slots) {
+        ObjUpvalue* upvalue = vm.konteks.openUpvalues;
+        vm.konteks.openUpvalues = upvalue->next;
         upvalue->slot = (int)(upvalue->location - frame->slots);
         upvalue->closed = *upvalue->location;
         upvalue->location = &upvalue->closed;
@@ -4649,9 +4666,9 @@ static void suspendFrameState(ObjGenerator* gen, CallFrame* frame) {
 // frame sits above every open upvalue, so the whole list goes in front.
 static void resumeFrameState(ObjGenerator* gen, CallFrame* frame) {
     for (int i = 0; i < gen->handlerCount; i++) {
-        TryHandler* handler = &vm.tryHandlers[vm.tryCount++];
+        TryHandler* handler = &vm.konteks.tryHandlers[vm.konteks.tryCount++];
         handler->handlerIp = gen->handlers[i].handlerIp;
-        handler->frameCount = vm.frameCount;
+        handler->frameCount = vm.konteks.frameCount;
         handler->stackTop = frame->slots + gen->handlers[i].stackOffset;
     }
     gen->handlerCount = 0;
@@ -4663,8 +4680,8 @@ static void resumeFrameState(ObjGenerator* gen, CallFrame* frame) {
         *upvalue->location = upvalue->closed;
         tail = &upvalue->next;
     }
-    *tail = vm.openUpvalues;
-    vm.openUpvalues = gen->upvalues;
+    *tail = vm.konteks.openUpvalues;
+    vm.konteks.openUpvalues = gen->upvalues;
     gen->upvalues = NULL;
 }
 
@@ -4674,7 +4691,7 @@ static void resumeFrameState(ObjGenerator* gen, CallFrame* frame) {
 //  -1  an error was raised (pending as a native error)
 //
 // The suspended frame is rebuilt on top of the current stack, then run() is
-// confined to it with vm.exitFrame exactly as callFromNative does.
+// confined to it with vm.konteks.exitFrame exactly as callFromNative does.
 int resumeGenerator(ObjGenerator* gen, Value* result) {
     *result = KOSONG_VAL;
     if (gen->state == GEN_SELESAI) return 0;
@@ -4682,46 +4699,46 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
         nativeRaiseKelas(vm.galatNilai, "Generator sedang berjalan; tidak bisa dilanjutkan ulang.");
         return -1;
     }
-    if (vm.frameCount >= FRAMES_MAX) {
+    if (vm.konteks.frameCount >= vm.konteks.framesMax) {
         nativeRaiseKelas(vm.galatRekursi,
                          "Kedalaman panggilan maksimal %d terlampaui saat melanjutkan generator.",
-                         FRAMES_MAX);
+                         vm.konteks.framesMax);
         return -1;
     }
-    if (vm.stackTop + gen->slotCount + 1 >= vm.stack + STACK_MAX) {
+    if (vm.konteks.stackTop + gen->slotCount + 1 >= vm.konteks.stackLimit) {
         nativeRaiseKelas(vm.galatRekursi, "Stack penuh saat melanjutkan generator.");
         return -1;
     }
 
-    if (vm.tryCount + gen->handlerCount > TRY_MAX) {
+    if (vm.konteks.tryCount + gen->handlerCount > vm.konteks.tryMax) {
         nativeRaiseKelas(vm.galatRekursi, "Terlalu banyak blok 'coba' bersarang.");
         return -1;
     }
 
-    Value* base = vm.stackTop;
+    Value* base = vm.konteks.stackTop;
     for (int i = 0; i < gen->slotCount; i++) push(gen->slots[i]);
 
-    CallFrame* frame = &vm.frames[vm.frameCount++];
+    CallFrame* frame = &vm.konteks.frames[vm.konteks.frameCount++];
     frame->closure = gen->closure;
     frame->ip = gen->state == GEN_BELUM_MULAI ? gen->closure->function->chunk.code : gen->ip;
     frame->slots = base;
     resumeFrameState(gen, frame);
 
-    int frameBefore = vm.frameCount - 1;
-    int savedExit = vm.exitFrame;
-    ObjGenerator* savedGen = vm.currentGenerator;
-    vm.exitFrame = frameBefore;
-    vm.currentGenerator = gen;
+    int frameBefore = vm.konteks.frameCount - 1;
+    int savedExit = vm.konteks.exitFrame;
+    ObjGenerator* savedGen = vm.konteks.currentGenerator;
+    vm.konteks.exitFrame = frameBefore;
+    vm.konteks.currentGenerator = gen;
     gen->state = GEN_BERJALAN;
     // Same contract as callFromNative: errors raised inside are only recorded,
     // then converted to a catchable native error below.
-    vm.nativeCallDepth++;
+    vm.konteks.nativeCallDepth++;
 
     InterpretResult ir = runWithHandlers();
 
-    vm.nativeCallDepth--;
-    vm.exitFrame = savedExit;
-    vm.currentGenerator = savedGen;
+    vm.konteks.nativeCallDepth--;
+    vm.konteks.exitFrame = savedExit;
+    vm.konteks.currentGenerator = savedGen;
 
     if (ir != INTERPRET_OK || vm.nativeErrorPending) {
         // The body raised. The generator is dead; unwind whatever is left of
@@ -4733,7 +4750,7 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
     }
 
     Value produced = pop();
-    vm.stackTop = base;
+    vm.konteks.stackTop = base;
 
     if (gen->state == GEN_TERTUNDA) {   // OP_YIELD ran
         *result = produced;
@@ -4751,12 +4768,12 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
 // the result (also stored in *result). Any error is converted into a pending
 // native error, so the native's own caller unwinds normally.
 bool callFromNative(int argCount, Value* result) {
-    int frameBefore = vm.frameCount;
-    Value* calleeSlot = vm.stackTop - argCount - 1;
+    int frameBefore = vm.konteks.frameCount;
+    Value* calleeSlot = vm.konteks.stackTop - argCount - 1;
     Value callee = *calleeSlot;
 
-    if (vm.nativeCallDepth >= NATIVE_CALL_MAX) {
-        vm.stackTop = calleeSlot;
+    if (vm.konteks.nativeCallDepth >= NATIVE_CALL_MAX) {
+        vm.konteks.stackTop = calleeSlot;
         nativeRaiseKelas(vm.galatRekursi,
                          "Kedalaman panggilan balik dari fungsi bawaan melebihi %d. "
                          "Kemungkinan rekursi tak terbatas, misalnya _teks_ yang memanggil cetak(diri)?",
@@ -4766,27 +4783,27 @@ bool callFromNative(int argCount, Value* result) {
 
     // Raised while this flag is up, runtimeError only records the message;
     // we convert it to a catchable native error below.
-    vm.nativeCallDepth++;
+    vm.konteks.nativeCallDepth++;
 
     if (!callValue(callee, argCount, NULL)) {
-        vm.nativeCallDepth--;
+        vm.konteks.nativeCallDepth--;
         abortNested(frameBefore, calleeSlot);
         return false;
     }
 
-    if (vm.frameCount == frameBefore) {
+    if (vm.konteks.frameCount == frameBefore) {
         // A native callee: callValue already left the result on the stack.
-        vm.nativeCallDepth--;
-        if (vm.nativeErrorPending) { vm.stackTop = calleeSlot; return false; }
+        vm.konteks.nativeCallDepth--;
+        if (vm.nativeErrorPending) { vm.konteks.stackTop = calleeSlot; return false; }
         *result = pop();
         return true;
     }
 
-    int savedExit = vm.exitFrame;
-    vm.exitFrame = frameBefore;
+    int savedExit = vm.konteks.exitFrame;
+    vm.konteks.exitFrame = frameBefore;
     InterpretResult r = runWithHandlers();
-    vm.nativeCallDepth--;
-    vm.exitFrame = savedExit;
+    vm.konteks.nativeCallDepth--;
+    vm.konteks.exitFrame = savedExit;
 
     if (r != INTERPRET_OK) {
         abortNested(frameBefore, calleeSlot);
@@ -4848,11 +4865,11 @@ int runUnitTests(void) {
         // Remember the stack top: on failure callFromNative unwinds to the
         // callee slot, but a raised error can leave the stack deeper than we
         // started. Restoring it explicitly keeps each test independent.
-        Value* stackBefore = vm.stackTop;
+        Value* stackBefore = vm.konteks.stackTop;
         push(fn);                       // callee, no arguments
         Value result;
         bool ok = callFromNative(0, &result);
-        vm.stackTop = stackBefore;
+        vm.konteks.stackTop = stackBefore;
 
         if (ok) {
             printf("  LULUS  %s\n", name->chars);

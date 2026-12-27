@@ -44,6 +44,7 @@ kebijakan K14: dicatat di `CHANGELOG.md` dan didahului peringatan bila perlu
 | K17 | Sintaks tupel & himpunan | Tupel `(1, 2)`/`(1,)`/`()` seperti Python; himpunan **hanya** lewat `himpunan([...])`, tanpa literal `{1, 2}` | Tidak | disetujui (2026-10-25) |
 | K19 | Metode ajaib | Nama Indonesia berpola `_nama_` (06 §10), dicari di kelas; cerminan untuk perbandingan; `_sama_` membuat instansi tidak hashable | Tidak (perilaku baru; perbaikan NaN pada `>=`/`<=`/`!=`) | selesai ✅ (Fase 4) |
 | K21 | Lingkup variabel `untuk` | Ikuti Python: di-assign seperti `x = elemen` (bukan lokal blok); variabel comprehension tetap privat | Ya (nama yang dibayangi kini tertimpa) | disetujui (2026-11-03) — selesai ✅ |
+| K23 | Konkurensi (Fase 20) | Tugas kooperatif berstack sendiri di dalam VM, lewat modul `asinkron`; `app.jalankan()` tetap `serentak=1` | Tidak | disetujui 2026-12-27; dikerjakan bertahap |
 
 ---
 
@@ -489,3 +490,26 @@ dipetakan ke versi ber-handle tanpa mengubah namanya.
 pernah diam-diam menjalankan `_teks_` milik pengguna, yang bisa menaikkan
 galat atau memanggil balik ke C di tengah pembacaan.
 
+## K23 — Konkurensi: tugas kooperatif di dalam VM (disetujui 2026-12-27)
+
+**Masalah:** server web melayani satu klien setiap saat, sehingga satu klien
+yang diam menahan semua klien lain. Audit, perbandingan model, dan pengukuran
+ada di `docs/RENCANA_FITUR/async_concurrency.md`.
+
+**Keputusan pemilik proyek:**
+
+- **Tugas kooperatif.** Setiap tugas punya stack dan frame sendiri di dalam
+  satu VM, dan berpindah hanya saat menunggu soket atau `henti()`. Generator
+  `hasilkan` dan proses worker tidak dipilih sebagai dasarnya.
+- **Modul `asinkron`, tanpa kata kunci baru.** Kata kunci seperti `asinkron`
+  atau `tunggu` akan mematahkan program yang memakainya sebagai nama.
+- **`app.jalankan()` tetap melayani satu per satu** kecuali pengguna meminta
+  `serentak`, karena penangan yang berbagi keadaan bisa berubah hasilnya.
+
+Keputusan turunan (P3 dan P5–P10 di dokumen rencana) mengikuti saran di sana
+dan belum dikonfirmasi satu per satu.
+
+**Konsekuensi yang diterima:** satu inti CPU saja; perhitungan panjang di satu
+tugas menahan tugas lain; dan menunggu di dalam panggilan balik dari C
+(`peta`, `_teks_`) tetap memblokir. K22 tidak berubah: tetap satu runtime per
+proses dan satu utas.

@@ -426,8 +426,8 @@ static Value minMax(int argCount, Value* args, bool wantMax, const char* nama) {
         Value item = fromSeq ? seqGet(seq, i) : args[i];
         push(item);
         bool less;
-        if (!valueLess(vm.stackTop[-1], vm.stackTop[-2], nama, &less)) {
-            vm.stackTop -= 2;
+        if (!valueLess(vm.konteks.stackTop[-1], vm.konteks.stackTop[-2], nama, &less)) {
+            vm.konteks.stackTop -= 2;
             return NUMBER_VAL(0);
         }
         if (less != wantMax) {       // item lebih baik dari kandidat
@@ -3091,8 +3091,8 @@ static bool sortInstances(ObjList* hasil, int count, bool menurun) {
             // Ascending: move values[j] up while the held element is smaller.
             // Descending: the same test with the operands swapped, so equal
             // elements never move -- that is what keeps the sort stable.
-            Value a = menurun ? hasil->items.values[j] : vm.stackTop[-1];
-            Value b = menurun ? vm.stackTop[-1] : hasil->items.values[j];
+            Value a = menurun ? hasil->items.values[j] : vm.konteks.stackTop[-1];
+            Value b = menurun ? vm.konteks.stackTop[-1] : hasil->items.values[j];
             int found = instanceLessFor(a, b, &less);
             if (found == 0) { pop(); return false; }           // raised
             if (found < 0) {
