@@ -72,7 +72,7 @@ jobs:
       - name: Install build tools
         # python3: dibutuhkan tests/test_templat_playground.sh. Tanpa itu
         # tesnya gagal dengan "python3: command not found", bukan karena musl.
-        run: apk add --no-cache build-base bash curl python3
+        run: apk add --no-cache build-base bash curl python3 openssl
 
       - name: Build
         run: make
@@ -472,6 +472,7 @@ jobs:
                    tests/versi_konsisten.sh \
                    tests/http_pengalihan_server.sh \
                    tests/unduh_server.sh \
+                   tests/surel_server.sh \
                    tests/berkas_tautan.sh \
                    tests/cakupan_lintas_os.sh; do
             echo "=== $t ==="

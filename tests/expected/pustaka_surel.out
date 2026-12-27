@@ -1,0 +1,101 @@
+== reset sandi ==
+Date: Sun, 27 Dec 2026 10:00:00 +0700
+From: =?UTF-8?B?VG9rbyDDh2VsaWs=?= <no-reply@contoh.id>
+Message-ID: <reset-1@contoh.id>
+Subject: =?UTF-8?B?QXR1ciB1bGFuZyBzYW5kaSDimJU=?=
+To: budi@contoh.id
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_indk_alternative"
+
+--=_indk_alternative
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Buka tautan ini (berlaku 30 menit):
+https://contoh.id/reset?token=3Da1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B=
+2a1B2
+.
+Abaikan bila bukan Anda.
+--=_indk_alternative
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<p><a href=3D"https://contoh.id/reset?token=3Da1B2a1B2a1B2a1B2a1B2a1B2a1B2a=
+1B2a1B2a1B2a1B2a1B2">Atur ulang sandi</a></p>
+--=_indk_alternative--
+
+== notifikasi ==
+Date: Sun, 27 Dec 2026 10:00:00 +0700
+From: toko@contoh.id
+Message-ID: <nota-1042@contoh.id>
+Subject: Pesanan 1042 sudah dibayar dan sedang disiapkan oleh gudang kami di
+ Bandung hari ini
+To: "Budi" <budi@contoh.id>, "Santoso, \"Ani\"" <ani@contoh.id>
+Cc: gudang@contoh.id
+Reply-To: cs@contoh.id
+Auto-Submitted: auto-generated
+List-Unsubscribe: <mailto:stop@contoh.id>,
+ <https://contoh.id/stop?u=1042&kunci=a1b2c3d4>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_indk_mixed"
+
+--=_indk_mixed
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Total: Rp10.000
+--=_indk_mixed
+Content-Type: text/csv; charset=utf-8
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename="nota.csv"
+
+YmFyYW5nLGhhcmdhCmtvcGksMTAwMDAK
+--=_indk_mixed
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename*=UTF-8''nota%20%22%C3%A9%22.pdf
+
+JVBERv8=
+--=_indk_mixed--
+
+amplop: toko@contoh.id ["budi@contoh.id", "ani@contoh.id", "gudang@contoh.id", "arsip@contoh.id"]
+== header injection ditolak ==
+subjek CRLF -> subjek tidak boleh memuat CR, LF, atau karakter kontrol
+subjek LF -> subjek tidak boleh memuat CR, LF, atau karakter kontrol
+nama CR -> pengirim tidak boleh memuat CR, LF, atau karakter kontrol
+alamat CRLF -> kepada tidak boleh memuat CR, LF, atau karakter kontrol
+nilai header -> header X-A tidak boleh memuat CR, LF, atau karakter kontrol
+nama header -> nama header tambahan hanya boleh huruf, angka, dan '-'
+header dikelola -> header BCC diatur oleh modul surel, bukan lewat kepala=
+header terstruktur -> header List-Id hanya boleh berisi ASCII
+nama lampiran -> nama lampiran tidak boleh memuat CR, LF, atau karakter kontrol
+tipe lampiran -> tipe lampiran harus berbentuk 'jenis/subjenis' tanpa parameter
+== alamat ==
+("", "budi@contoh.id")
+("Budi S", "b.s+uji@contoh.id")
+("S, Budi", "b@localhost")
+"" -> alamat tidak sah: ""
+"budi" -> alamat tidak sah: "budi"
+"a@b@c.id" -> alamat tidak sah: "a@b@c.id"
+".a@c.id" -> alamat tidak sah: ".a@c.id"
+"a..b@c.id" -> alamat tidak sah: "a..b@c.id"
+"a b@c.id" -> alamat tidak sah: "a b@c.id"
+"a@-c.id" -> alamat tidak sah: "a@-c.id"
+"a@c..id" -> alamat tidak sah: "a@c..id"
+"a@c.id, b@c.id" -> alamat tidak sah: "a@c.id, b@c.id"
+"a@c.id, b <b@c.id>" -> alamat tidak sah: "a@c.id, b <b@c.id>" (satu teks = satu alamat)
+"\"A\" <a@c.id>, \"B\" <b@c.id>" -> alamat tidak sah: "\"A\" <a@c.id>, \"B\" <b@c.id>" (satu teks = satu alamat)
+"é@c.id" -> alamat tidak sah: "é@c.id"
+"a@c.id>" -> alamat tidak sah: "a@c.id>"
+"\"a b\"@c.id" -> alamat tidak sah: "\"a b\"@c.id"
+== batas dan kebijakan ==
+tanpa penerima -> pesan harus punya minimal satu penerima
+tanpa isi -> pesan harus punya teks atau html
+lampiran besar -> ukuran pesan 1371 bita melebihi maks_ukuran 1000
+isi besar -> ukuran pesan 2332 bita melebihi maks_ukuran 1000
+bita rusak -> data lampiran harus daftar bita 0..255
+jalur di nama -> nama lampiran harus 1-255 bita tanpa '/' dan '\'
+sandi polos -> sandi tidak dikirim lewat koneksi tanpa enkripsi; pakai keamanan="starttls" atau "tls", atau izinkan_auth_polos=benar untuk server lokal
+sandi kosong -> Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)

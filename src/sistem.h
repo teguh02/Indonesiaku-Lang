@@ -38,6 +38,11 @@ void sistemAturArgv0(const char* argv0);
 void sistemAturSandbox(bool aktif);
 bool sistemSandbox(void);
 
+#ifndef _WIN32
+// Menjadikan tulis ke soket tertutup sebuah galat, bukan sinyal mematikan.
+void sistemAbaikanSigpipe(void);
+#endif
+
 // CPU time used by this process, in seconds (user + kernel). Backs jam().
 double sistemWaktuCpu(void);
 
