@@ -83,6 +83,10 @@ void compilerSetLint(bool enabled) {
     if (enabled) lintCount = 0;   // reset when turning ON, never when turning off
 }
 int compilerLintCount(void) { return lintCount; }
+const char* compilerLintAt(int index, int* line) {
+    *line = lintFindings[index].line;
+    return lintFindings[index].name;
+}
 
 static void lintReportUnused(Token* name, int line) {
     if (!lintEnabled || lintCount >= LINT_MAX) return;

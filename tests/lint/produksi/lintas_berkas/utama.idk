@@ -1,0 +1,10 @@
+impor layanan.harga sebagai harga
+dari fasad impor Barang
+impor "bersama.idk"
+impor siklus_a
+impor refleksi
+
+fungsi dibaca_bersama() { kembalikan 1 }
+
+cetak(harga.hitung(2), Barang().nama, dari_bersama(), siklus_a.mulai(3))
+cetak(ambil_atribut(refleksi, "lewat_" + "nama")())

@@ -1445,7 +1445,7 @@ berkas.idk:3  variabel lokal 'sementara' tidak pernah dipakai
 
 Exit code 0 bila bersih, 1 bila ada temuan. Nama berawalan garis bawah
 (`_sisa`) sengaja diabaikan — itu konvensi "memang tidak dipakai". Parameter
-fungsi dan variabel dari `untuk`/`kecuali ... sebagai` tidak diperiksa.
+fungsi dan variabel dari `kecuali ... sebagai` tidak diperiksa.
 
 Menulis tanpa pernah membaca tetap dilaporkan, karena nilainya tidak pernah
 dipakai:
@@ -1461,6 +1461,66 @@ fungsi hitung(a, b) {
 Variabel yang ditulis di satu cabang lalu dibaca sesudahnya, akumulator di
 dalam perulangan, dan variabel yang ditangkap closure lewat `nonlokal`
 **tidak** dilaporkan — semuanya memang dipakai.
+
+### `indk periksa --produksi` — simbol tak terpakai di seluruh proyek
+
+`indk periksa` biasa melihat satu berkas dan hanya variabel lokal, cocok
+dijalankan terus-menerus saat menulis kode. Sebelum merilis, jalankan mode
+produksi: ia menelusuri semua `impor` dari titik masuk dan mencari fungsi,
+kelas, impor, variabel global, dan parameter yang tidak pernah terjangkau.
+Program tidak dijalankan.
+
+```text
+$ indk periksa --produksi toko.idk
+harga.idk:2  peringatan: fungsi 'diskon' hanya dipakai kode yang juga tidak terpakai; hapus, atau tandai '# periksa: abai'
+toko.idk:1  peringatan: impor 'json' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+toko.idk:4  peringatan: fungsi 'lama' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+3 temuan
+```
+
+Sasarannya boleh lebih dari satu:
+
+| Sasaran | Artinya |
+|---|---|
+| `server.idk` | titik masuk program; semua yang diimpornya ikut diperiksa |
+| `server.idk pekerja.idk` | beberapa proses yang berbagi modul; sebut semuanya |
+| `src/` | semua `.idk` di direktori itu (`.indk_paket` dan direktori berawalan titik dilewati) |
+
+Ini peringatan, bukan galat: `indk toko.idk` tetap berjalan seperti biasa.
+Kode keluarnya 0 bila bersih, 1 bila ada temuan, 65 bila ada galat sintaks,
+64 untuk pemakaian yang salah, dan 66 bila jalurnya tidak ada, jadi bisa
+dipasang di CI.
+
+**Yang sengaja tidak dilaporkan.** Pemeriksa memilih diam bila ragu:
+
+- metode apa pun, karena bisa berupa override, metode ajaib, atau dipanggil
+  lewat objek yang jenisnya tidak diketahui;
+- fungsi yang dikirim sebagai nilai (callback, rute web), berdekorator, atau
+  bernama `uji_*`; parameternya juga tidak, karena bentuknya ditentukan
+  pemanggil;
+- isi modul yang dipakai sebagai nilai, misalnya `ambil_atribut(modul, nama)`;
+- impor di dalam `coba`, dan impor modul proyek yang bekerja saat dimuat
+  (misalnya mendaftarkan rute);
+- nama publik sebuah **pustaka**. Hanya fungsi dan kelas `_privat`-nya yang
+  diperiksa, sebab nama publiknya bisa dipakai proyek lain. Berkas dianggap
+  pustaka bila tidak ada program yang mengimpornya selain uji dan contoh, atau
+  bila ia berkas masuk paket (`nama` di `indonesiaku.toml`).
+
+**Mengabaikan dengan sengaja.** Variabel, parameter, dan alias impor cukup
+diberi awalan `_`. Untuk fungsi, kelas, atau baris mana pun, pakai komentar di
+baris itu atau tepat di atasnya; alasannya boleh ditulis sesudahnya:
+
+```indonesiaku
+# periksa: abai -- dipanggil aplikasi C lewat indk.h
+fungsi dari_host() {
+    kembalikan 1
+}
+
+fungsi cadangan() { kembalikan 2 }  # periksa: abai
+```
+
+Untuk berkas yang memang API bagi proyek lain, tulis `# periksa: pustaka` di
+mana saja di berkas itu.
 
 ### `indk rapikan` — merapikan format kode
 
@@ -2720,8 +2780,11 @@ variabel lingkungan `INDK_PATH`, lalu `pustaka/` di direktori kerja, lalu
 `indk`, `../pustaka`, atau `../share/indonesiaku/pustaka`). Karena itu modul
 standar seperti `pola` atau `koleksi` bisa diimpor dari folder mana pun,
 dan modul Anda sendiri yang bernama sama tetap didahulukan.
-Paket yang dipasang dengan `indk paket` dicari paling akhir, di `.indk_paket/`
-akar proyek (lihat [Manajer Paket](10_MANAJER_PAKET.md)).
+Sesudah itu dicari paket yang dipasang dengan `indk paket`, di `.indk_paket/`
+akar proyek, dan paling akhir akar proyek itu sendiri, yaitu direktori terdekat
+ke atas yang berisi `indonesiaku.toml` (lihat
+[Manajer Paket](10_MANAJER_PAKET.md)). Karena itu `tests/uji_x.idk` bisa
+meng-`impor` modul di akar proyek.
 
 Modul yang diimpor **tidak** mencemari variabel Anda. Dua modul boleh memakai
 nama yang sama tanpa saling menimpa:

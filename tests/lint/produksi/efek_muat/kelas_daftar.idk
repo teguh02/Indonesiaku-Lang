@@ -1,0 +1,5 @@
+dari reg impor tambahkan
+kelas P {
+    nama = tambahkan("p")
+    metode(x) { kembalikan x }
+}
