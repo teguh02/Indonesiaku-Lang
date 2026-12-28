@@ -3427,7 +3427,8 @@
       ],
       "kembali": {"tipe": "kosong"},
       "galat": [
-        {"nama": "GalatNilai", "ket": {"id": "Nilai negatif atau terlalu besar.", "en": "Negative or too large."}}
+        {"nama": "GalatNilai", "ket": {"id": "Nilai negatif atau terlalu besar.", "en": "Negative or too large."}},
+        {"nama": "GalatTipe", "ket": {"id": "milidetik bukan bulat.", "en": "milidetik is not an integer."}}
       ],
       "sinonim": ["busy timeout", "database is locked"],
       "terkait": ["db_mulai"],
@@ -3435,12 +3436,28 @@
       "sumber": "src/db.c",
       "contoh": {
         "kode": [
-          "variabel db = db_buka(\":memory:\")",
-          "db_batas_tunggu(db, 2000)",
-          "cetak(db_ambil_satu(db, \"PRAGMA busy_timeout\"))",
-          "db_tutup(db)"
+          "variabel a = db_buka(\"toko.db\")",
+          "variabel b = db_buka(\"toko.db\")",
+          "db_eksekusi(a, \"CREATE TABLE barang (nama TEXT)\")",
+          "db_mulai(a)",
+          "db_eksekusi(a, \"INSERT INTO barang VALUES ('kopi')\")   # a memegang kunci tulis",
+          "",
+          "db_batas_tunggu(b, 1500)",
+          "variabel mulai = waktu()",
+          "coba {",
+          "    db_eksekusi(b, \"INSERT INTO barang VALUES ('teh')\")",
+          "} kecuali Galat sebagai e {",
+          "    cetak(e.pesan)",
+          "}",
+          "cetak(\"menunggu dulu:\", waktu() - mulai >= 1)",
+          "",
+          "db_komit(a)",
+          "db_eksekusi(b, \"INSERT INTO barang VALUES ('teh')\")       # kuncinya sudah lepas",
+          "cetak(db_ambil_satu(b, \"SELECT COUNT(*) AS jumlah FROM barang\"))",
+          "db_tutup(a)",
+          "db_tutup(b)"
         ],
-        "keluaran": ["{\"timeout\": 2000}"]
+        "keluaran": ["SQLite: database is locked", "menunggu dulu: benar", "{\"jumlah\": 2}"]
       }
     },
     {

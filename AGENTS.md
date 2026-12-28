@@ -338,6 +338,14 @@ agents alike:
   running job and is NULL once a job has ended; every report is conditional
   on the claim token, so a worker that lost its lease cannot overwrite the new
   holder. The guarantee is at least once; do not document more.
+- **`db_batas_tunggu()` installs `dbBusyHandler` (`src/db.c`), not
+  `sqlite3_busy_timeout()`.** SQLite has no lock queue and its own handler polls
+  every 100 ms; a busy writer frees the lock for a few ms at a time, so waiters
+  starved for the full timeout and queue workers died. Do not switch it back:
+  part 3 of `tests/antrean_pekerja.sh` fails 10 out of 10 with the old handler.
+  Keep the poll interval random: a fixed 5 ms fell in step with a steady writer
+  and still starved on Alpine CI. Keep `_JEDA_GILIRAN` in `antrean.idk` longer
+  than `DB_POLL_MAX_MS`: no polling helps if the writer never leaves a gap.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.

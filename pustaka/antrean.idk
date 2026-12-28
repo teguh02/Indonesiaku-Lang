@@ -44,7 +44,15 @@ _MUATAN_MAKS = 16384
 _KEDALAMAN_MAKS = 100
 _GALAT_MAKS = 1000
 _DETIK_MAKS = 3155760000
+# Pemanggil masukkan() biasanya server web, jadi tunggunya pendek. Pekerja
+# tidak ditunggu siapa pun, dan bila ia menyerah prosesnya mati serta tugas yang
+# sudah selesai dikerjakan ulang.
 _TUNGGU_KUNCI_MS = 5000
+_TUNGGU_PEKERJA_MS = 60000
+# Jeda sesudah setiap tugas, lebih lama daripada selang cek kunci (1-5 ms) di
+# db_batas_tunggu(). Tanpa ini pekerja merebut kuncinya lagi dalam sepersekian
+# milidetik dan yang menunggu, misalnya masukkan(), bisa tidak pernah kebagian.
+_JEDA_GILIRAN = 0.01
 
 # siap_pada = kapan tugas boleh diambil: tunda atau jeda ulang bagi 'menunggu',
 # akhir sewa bagi 'berjalan', NULL bagi yang sudah berakhir. Karena itu tugas
@@ -334,6 +342,7 @@ kelas Pekerja {
         _bulat("sewa", sewa, 2, _DETIK_MAKS)
         # henti() di POSIX meluap di atas ±4294 detik.
         _bulat("jeda_kosong", jeda_kosong, 1, 3600)
+        db_batas_tunggu(q._db, _TUNGGU_PEKERJA_MS)
         diri._antrean = q
         diri._sewa = sewa
         diri._jeda_kosong = jeda_kosong
@@ -452,6 +461,7 @@ kelas Pekerja {
             kembalikan salah
         }
         diri._proses(baris)
+        henti(_JEDA_GILIRAN)
         kembalikan benar
     }
 

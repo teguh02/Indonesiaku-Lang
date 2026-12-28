@@ -110,7 +110,7 @@ diambil lagi setelah sewa habis.
 bisnisnya tersimpan bersama atau batal bersama.
 
 **Galat.** `GalatAntrean` untuk salah pakai. Galat SQLite (berkas terkunci lebih
-dari 5 detik, disk penuh) diteruskan apa adanya dan menghentikan pekerja; ia
+dari 60 detik bagi pekerja dan 5 detik bagi `masukkan()`, disk penuh) diteruskan apa adanya dan menghentikan pekerja; ia
 tidak bisa bekerja tanpa basis datanya, dan pengawas proses yang memulainya lagi.
 
 ## 4. Rencana implementasi
