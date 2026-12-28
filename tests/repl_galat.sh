@@ -18,7 +18,7 @@ BIN=./indk
 GAGAL=0
 periksa() { # NAMA HARAPAN; kode dari stdin
     local hasil
-    hasil="$("$BIN" 2>/dev/null | tr -d '\r' | sed 's/^\(> \|\.\.\. \)*//' | grep -v '^$')"
+    hasil="$("$BIN" 2>/dev/null | tr -d '\r' | sed -E 's/^(> |\.\.\. )*//' | grep -v '^$')"
     if [ "$hasil" = "$2" ]; then echo "  ok   $1"
     else echo "  GAGAL $1 (dapat: '$hasil', harap: '$2')"; GAGAL=$((GAGAL+1)); fi
 }
