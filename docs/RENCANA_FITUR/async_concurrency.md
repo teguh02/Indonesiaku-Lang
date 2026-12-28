@@ -476,9 +476,12 @@ bisa diubah sebelum langkah 2 dirilis.
   penangan yang sedang berjalan.
 - `soket_terima()` yang gagal (misalnya fd habis) dicoba lagi selama masih ada
   koneksi aktif.
-- Satu koneksi database yang dipakai bersama oleh dua permintaan serentak belum
-  dicegah, hanya didokumentasikan. Pencegahannya menyusul bersama kolam koneksi
-  di V2.
+- Satu koneksi `pg`, `my`, atau `redis` yang dipakai dua tugas sekaligus ditolak
+  dengan galat, bukan mengantre: antrean diam-diam menyembunyikan bahwa semua
+  permintaan berebut satu koneksi, dan transaksi tetap harus milik satu tugas.
+  Pertukaran yang terputus di tengah menutup koneksinya. Kolam koneksi menyusul
+  di V2. SQLite belum dijaga: `db_*` tidak menunda, tetapi tugas lain masih bisa
+  masuk ke transaksi yang ditinggal menunggu.
 
 ## 12. Risiko
 

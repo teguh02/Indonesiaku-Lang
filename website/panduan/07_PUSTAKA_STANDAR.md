@@ -1037,6 +1037,39 @@ Dua beda yang perlu diketahui dibanding SQLite:
 **API lama tetap berjalan**: `db_*` untuk SQLite serta `my.sambung`/`pg.sambung`
 langsung. `db.idk` adalah lapisan tipis di atasnya, bukan penggantinya.
 
+### Satu koneksi, satu tugas
+
+Di dalam [`asinkron`](#247-pustakaasinkronidk--tugas-serentak-dalam-satu-utas)
+dan `app.jalankan(serentak = N)`, satu koneksi `pg`, `my`, atau `redis` hanya
+boleh dipakai satu tugas pada satu waktu. Tugas kedua langsung menerima galat
+"koneksi ... sedang dipakai tugas lain", bukan jawaban milik tugas pertama:
+
+- **Selama satu perintah** belum selesai dijawab.
+- **Selama transaksi terbuka**, dari `mulai()` sampai `komit()` atau `batal()`
+  (di Redis: dari `MULTI`/`WATCH` sampai `EXEC`/`DISCARD`). Tanpa ini, tulisan
+  tugas lain ikut masuk ke transaksi itu dan hilang saat dibatalkan.
+  Bila tugasnya selesai tanpa menutup transaksi, koneksinya diputus pada
+  pemakaian berikutnya supaya server membatalkan transaksi itu.
+
+Memakainya bergantian tetap boleh. Untuk bekerja serentak, buka satu koneksi per
+tugas:
+
+```indonesiaku-takjalan
+app.rute("GET", "/siswa", fungsi(req) {
+    k = db.sambung(KONFIGURASI)
+    coba {
+        kembalikan web.json(200, json_teks(k.ambil_semua("SELECT * FROM siswa")))
+    } akhirnya { k.tutup() }
+})
+```
+
+**Perintah yang terputus di tengah menutup koneksinya**, misalnya karena batas
+waktu atau tugasnya dibatalkan: jawaban yang datang terlambat tidak boleh
+terbaca sebagai jawaban perintah berikutnya. Ini berlaku juga tanpa `asinkron`.
+Pemakaian berikutnya menaikkan "koneksi ... sudah ditutup (terputus di tengah
+kueri)"; panggil `sambung()` lagi, atau `sambung_ulang()` di Redis. Galat biasa
+dari server, seperti SQL yang salah, tidak menutup koneksi.
+
 ## Migrasi skema: `pustaka/migrasi.idk`
 
 Perubahan skema yang tercatat, jadi menjalankan program dua kali tidak
@@ -1310,10 +1343,11 @@ Periksa tiga hal sebelum menyalakannya:
 - **Data bersama.** Permintaan lain bisa berjalan setiap kali penangan menunggu.
   Pola "baca, tunggu, tulis" bisa menimpa perubahan permintaan lain; contohnya
   ada di §2.47.
-- **Koneksi bersama.** Satu koneksi `pg`, `my`, atau `redis` tidak boleh dipakai
-  dua permintaan sekaligus, karena jawabannya bisa tertukar. Buka koneksi di
-  dalam penangan. Untuk `db` (SQLite), jangan menunggu di antara `db_mulai()` dan
-  `db_komit()`.
+- **Koneksi bersama.** Satu koneksi `pg`, `my`, atau `redis` hanya bisa dipakai
+  satu permintaan pada satu waktu; yang kedua ditolak dengan galat (lihat
+  [Satu koneksi, satu tugas](#satu-koneksi-satu-tugas)). Buka koneksi di dalam
+  penangan. SQLite tidak dijaga seperti itu: jangan menunggu di antara
+  `db_mulai()` dan `db_komit()`.
 - **Kedalaman panggilan.** Penangan berjalan di dalam tugas yang batasnya 256
   panggilan bersarang, bukan 1000.
 
@@ -4072,6 +4106,10 @@ fungsi ubah_harga(id, harga) {
   jalan; sambung ulang dicoba paling sering tiap 5 detik. `hapus()` tetap
   menaikkan galat, karena invalidasi yang gagal diam-diam berarti data basi.
 - Jangan menyimpan kata sandi, token, atau kunci di cache.
+- Di dalam tugas serentak, satu `Tembolok` untuk semua tugas berarti satu koneksi
+  bersama. Saat koneksinya dipakai tugas lain, `toleran=benar` menghitung ulang
+  tanpa cache, dan `toleran=salah` menaikkan galat.
+  [Penjelasannya](#satu-koneksi-satu-tugas).
 
 #### Galat
 

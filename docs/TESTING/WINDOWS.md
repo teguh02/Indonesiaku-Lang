@@ -2996,6 +2996,54 @@ dilayani: 5
 
 Perlu sekitar 5 detik: klien yang diam diputus 5 detik sesudah `berhenti()`. Memakai port 127.0.0.1:18720.
 
+#### ASN-04 — Satu koneksi database hanya untuk satu tugas
+
+Berkas `ASN-04.idk`:
+
+```indonesiaku
+# Satu koneksi database hanya boleh dipakai satu tugas pada satu waktu.
+# Servernya tiruan: "PONG" baru dikirim setelah 0,3 detik.
+impor asinkron
+impor redis
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18721)
+        k.mulai(fungsi() {
+            s = soket_terima(dengar)
+            coba {
+                selagi soket_baca(s) != "" {
+                    henti(0.3)
+                    soket_tulis(s, "+PONG\r\n")
+                }
+            } kecuali GalatOS { lewati }
+        })
+        r = redis.sambung({"port": 18721})
+        a = k.mulai(fungsi() { kembalikan r.ping() })
+        henti(0.1)
+        coba { r.ping() } kecuali e { cetak(e.pesan) }
+        cetak("tugas pertama:", a.tunggu())
+        cetak("bergantian:", r.ping())
+        coba {
+            asinkron.batas_waktu(0.1, fungsi() { r.ping() })
+        } kecuali e { cetak("batas waktu, koneksi hidup:", r.hidup()) }
+    })
+})
+```
+
+Jalankan `indk ASN-04.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+koneksi Redis sedang dipakai tugas lain; buka satu koneksi untuk tiap tugas
+tugas pertama: benar
+bergantian: benar
+batas waktu, koneksi hidup: salah
+```
+
+Memakai port 127.0.0.1:18721.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
