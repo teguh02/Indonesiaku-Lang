@@ -216,8 +216,8 @@ fungsi buat(opsi) {
             kembalikan halaman_masuk(req, 401, "Nama atau sandi salah.")
         }
         pembatas.berhasil(kunci_batas)
-        # Sesi BARU, bukan toko.putar(): ID maupun token CSRF dari sebelum
-        # masuk tidak ikut terbawa.
+        # Sesi BARU, bukan toko.putar(): isi sesi dari sebelum masuk tidak
+        # diperlukan, jadi tidak ada yang dibawa.
         toko.hapus(req["sid"])
         variabel sid = toko.buat({"pengguna_id": u["id"], "peran": u["peran"]})
         kembalikan web.set_kuki(web.alihkan("/mahasiswa"), "sesi", sid, opsi_kuki)

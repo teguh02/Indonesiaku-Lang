@@ -71,6 +71,26 @@ sleep 0.2
 periksa "klien diam tidak membekukan server" "200" "$(minta /halo)"
 exec 9<&- 2>/dev/null
 
+# Tenggat total: batas waktu per baca saja tidak cukup, karena klien yang
+# terus mengirim sedikit demi sedikit tidak pernah diam selama itu.
+# lambat <awal permintaan> <potongan> <jumlah> <jeda>
+lambat() {
+    exec 8<>"/dev/tcp/127.0.0.1/$PORT" || return
+    printf '%b' "$1" >&8
+    for _ in $(seq 1 "$3"); do sleep "$4"; printf '%b' "$2" >&8 || return; done
+    head -1 <&8 | tr -d '\r'
+}
+periksa "klien lambat tapi wajar tetap dilayani" "HTTP/1.1 200 OK" \
+    "$(lambat 'GET /halo HTTP/1.1' '\r\n' 2 0.2)"
+for awal in 'GET /halo HTTP/1.1\r\nX: ' 'POST /halo HTTP/1.1\r\nContent-Length: 900\r\n\r\n'; do
+    lambat "$awal" a 24 0.5 >/dev/null 2>&1 &
+    LAMBAT_PID=$!
+    sleep 0.3
+    periksa "klien terlalu lambat tidak menahan server" "200" "$(minta /halo)"
+    kill $LAMBAT_PID 2>/dev/null
+    wait $LAMBAT_PID 2>/dev/null
+done
+
 # Shutdown anggun: balasan /matikan harus TETAP sampai ke klien.
 periksa "balasan /matikan tetap terkirim" "200" "$(minta /matikan)"
 
@@ -117,6 +137,12 @@ if grep -qE 'sengaja meledak.*GALAT:web' "$LOG"; then
     periksa "pesan galat tidak menempel ke baris log" "terpisah" "menempel"
 else
     periksa "pesan galat tidak menempel ke baris log" "terpisah" "terpisah"
+fi
+
+if [ "$(grep -c 'melewati tenggat' "$LOG")" = "2" ]; then
+    periksa "tenggat baca tercatat" "ya" "ya"
+else
+    periksa "tenggat baca tercatat" "ya" "tidak"
 fi
 
 # Badan dan header TIDAK boleh muncul di log.

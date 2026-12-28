@@ -227,6 +227,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `soket_baca()` tidak lagi menahan 64 KB memori untuk setiap potongan kecil.
 - `bita.ke_bita()` mengembalikan byte asli untuk teks yang bukan UTF-8 sah.
 - `teks_cari()`, `teks_pisah()`, dan `teks_pangkas()` linear pada teks non-ASCII.
+- Contoh `catatan_app.idk`: lama jawaban halaman masuk kini sama untuk nama yang
+  terdaftar maupun tidak. Bila aplikasi Anda berawal dari contoh ini, terapkan
+  perubahan yang sama.
 - Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
   satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
   `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
@@ -251,12 +254,22 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   tetapi modul yang di-`impor` skrip itu masih dicari di direktori kerja lebih
   dulu, sehingga `toml.idk` atau `proses.idk` di proyek hasil klona ikut
   dijalankan oleh `indk paket pasang`.
+- ⚠️ **Keadaan modul `web` di memori kini terbatas.** `web.TokoSesi` dan
+  `web.PembatasPercobaan` menyimpan paling banyak 10.000 entri; dulu keduanya
+  tumbuh tanpa batas. Saat penuh, yang kedaluwarsa dibuang dulu, lalu sesi
+  anonim atau catatan yang belum terkunci. Atur dengan `TokoSesi(umur, maks)`
+  dan `PembatasPercobaan(maks, jeda, maks_catatan)`; `0` berarti tanpa batas.
+  Kegagalan yang lebih tua dari `jeda` tidak lagi ikut dihitung.
 
 ### Diubah
 
 - **CI: satu job macOS per PR.** Uji ekstensi VS Code di macOS digabung ke job
   suite macOS, karena runner macOS GitHub sering penuh dan membatalkan job yang
   antre terlalu lama. Push baru ke PR juga menghentikan CI commit lamanya.
+- ⚠️ `app.jalankan()` dan `web.baca_permintaan()` kini membatasi lama membaca
+  satu permintaan utuh: **30 detik**, setelah itu koneksinya ditutup. Ubah
+  dengan `tenggat = detik`, atau `0` untuk tanpa batas, misalnya bila menerima
+  unggahan besar lewat jaringan lambat.
 - ⚠️ Modul `web` menjawab **400** untuk badan yang lebih pendek dari
   `Content-Length` dan multipart tanpa pemisah penutup (dulu diproses sebagian),
   menolak baris baru di nilai header dan tujuan `web.alihkan()`, serta menutup
@@ -269,6 +282,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (`007`), nama tabel tanpa kutip yang memuat spasi, serta karakter kendali
   atau UTF-8 rusak, termasuk di komentar. ⚠️ `toml` menjadi nama modul
   standar, jadi paket bernama `toml` ditolak.
+- ⚠️ `TokoSesi.putar()` juga mengganti token CSRF; isi sesi yang lain tetap
+  pindah. Formulir yang dimuat sebelum login dijawab 403 bila dikirim
+  sesudahnya, jadi ambil token lagi dengan `web.token_csrf(toko, sid_baru)`.
 - `konfigurasi`: angka tak hingga atau `nan` untuk kunci bertipe `bulat` atau
   `desimal` dilaporkan sebagai pelanggaran skema.
 - **Pemberitahuan hak cipta di setiap berkas.** Indonesiaku tercatat di DJKI

@@ -1217,7 +1217,7 @@ gelung soket yang sudah ada tetap dipakai.
 | `app.gunakan(mw)` | Middleware `mw(req, teruskan)` |
 | `app.galat(penangan)` | Timpa respons 500 bawaan dengan `penangan(req, e)` |
 | `app.tangani(mentah)` | Teks request → teks respons |
-| `app.jalankan(port, batas_waktu, maks_permintaan, catat)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
+| `app.jalankan(port, batas_waktu, maks_permintaan, catat, alamat, tenggat)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
 | `app.berhenti()` | Hentikan gelung **setelah** balasan saat ini terkirim |
 | `app.pantau(kesehatan, kesiapan, periksa_siap, metrik)` | Rute `/health`, `/ready`, `/metrics` (Prometheus) dan header `X-Request-ID`; lihat *Observability* di bawah |
 | `app.metrik_teks()` | Teks metrics format Prometheus (setelah `pantau()`) |
@@ -1253,9 +1253,17 @@ Parameternya:
 | Parameter | Bawaan | Arti |
 |---|---|---|
 | `port` | wajib | Port TCP |
-| `batas_waktu` | `10` | Detik per koneksi; `0` berarti tanpa batas |
+| `batas_waktu` | `10` | Detik menunggu tiap baca/tulis; `0` berarti tanpa batas |
 | `maks_permintaan` | `0` | `0` melayani selamanya; angka positif berhenti setelah sekian koneksi (berguna untuk tes) |
 | `catat` | `benar` | Tulis satu baris log per permintaan |
+| `alamat` | `"127.0.0.1"` | Alamat dengar; `"0.0.0.0"` untuk container |
+| `tenggat` | `30` | Detik untuk membaca satu permintaan utuh; `0` berarti tanpa batas |
+
+`batas_waktu` memutus klien yang **diam**, `tenggat` memutus klien yang terus
+mengirim tetapi terlalu lambat. Keduanya perlu: selama satu permintaan dibaca,
+klien lain menunggu. `tenggat` diperiksa di antara dua baca, jadi koneksi bisa
+bertahan paling lama `tenggat` + `batas_waktu`. Naikkan `tenggat` bila aplikasi menerima unggahan besar
+lewat jaringan lambat; 1 MB dalam 30 detik berarti sekitar 35 KB per detik.
 
 Berhenti dari dalam penangan:
 
@@ -1398,6 +1406,10 @@ variabel mentah = web.baca_permintaan(klien)
 soket_tulis(klien, app.tangani(mentah))
 ```
 
+Tanda tangan lengkapnya `web.baca_permintaan(klien, maks_badan, tenggat)`.
+`tenggat` (bawaan 30 detik) membatasi seluruh pembacaan, tetapi klien yang diam
+hanya terputus bila soketnya juga diberi `soket_batas_waktu()`.
+
 **Yang ditolak terang-terangan:** `Transfer-Encoding: chunked` dijawab
 **411**. JSON rusak, `Content-Length` tidak sah, badan yang lebih pendek dari
 `Content-Length`, dan multipart tanpa pemisah penutup dijawab **400** (salah
@@ -1455,14 +1467,15 @@ jika "sesi" dalam kuki {
 }
 ```
 
-`web.TokoSesi(umur)` menyimpan sesi di memori proses (umur bawaan 3600 detik):
+`web.TokoSesi(umur, maks)` menyimpan sesi di memori proses (bawaan 3600 detik
+dan 10.000 sesi):
 
 | Metode | Guna |
 |---|---|
 | `buat(isi)` | sesi baru, kembalikan ID 64 karakter heks |
 | `ambil(sid)` | isi sesi, atau `kosong` bila tidak ada/kedaluwarsa |
 | `hapus(sid)` | invalidasi — inilah logout |
-| `putar(sid)` | ID baru, isi pindah, ID lama dihapus |
+| `putar(sid)` | ID baru, isi pindah, ID lama dihapus, token CSRF diganti |
 | `bersihkan()` | buang semua yang kedaluwarsa |
 
 **Panggil `putar()` tepat setelah login berhasil.** Tanpa rotasi, ID sesi yang
@@ -1473,6 +1486,17 @@ fixation*.
 ID sesi diambil dari `acak_bita()` (CSPRNG sistem), **bukan** `acak()`.
 `acak()` adalah `rand()` yang disemai waktu, jadi ID-nya dapat ditebak dari
 header `Date` respons.
+
+Jumlah sesi dibatasi karena pengunjung tanpa akun pun bisa membuatnya, misalnya
+lewat halaman masuk yang ber-CSRF. Saat penuh, yang dibuang berturut-turut:
+sesi kedaluwarsa, sesi anonim terlama (kosong atau hanya berisi token CSRF),
+lalu sesi berisi yang terlama. Naikkan `maks` bila pengguna yang masuk bersamaan
+lebih dari 10.000; `0` berarti tanpa batas.
+
+Sesi pengunjung yang diisi hal lain, misalnya pilihan bahasa atau keranjang,
+dihitung berisi dan setara dengan sesi pengguna yang masuk. Pasang batas laju
+di reverse proxy; batas ini melindungi memori, bukan menggantikannya. Formulir
+yang sesinya sudah dibuang dijawab 403 dan perlu dimuat ulang.
 
 Toko ini berumur sama dengan proses: sesi hilang saat server dimulai ulang,
 dan dua proses tidak berbagi sesi.
@@ -1505,8 +1529,9 @@ jika web.periksa_csrf(toko, req) {
 
 `web.token_csrf(toko, sid)` membuat token sekali lalu menyimpannya di dalam
 data sesi, jadi nilainya tetap selama sesi hidup — dua tab tidak saling
-membatalkan. Karena ikut tersimpan di sesi, `putar()` memindahkannya dan
-logout otomatis membatalkannya.
+membatalkan. Karena ikut tersimpan di sesi, logout otomatis membatalkannya.
+`putar()` menggantinya: token yang diketahui sebelum login tidak berlaku
+sesudahnya, jadi panggil `token_csrf()` lagi dengan ID yang baru.
 
 `web.periksa_csrf(toko, req)` mengembalikan `benar`/`salah`. `GET`, `HEAD`,
 dan `OPTIONS` selalu lolos — menurut definisi tidak mengubah keadaan. Token
@@ -1592,7 +1617,7 @@ reset massal.
 401 dan 403 sengaja dibedakan: 401 berarti "masuk dulu", 403 berarti
 "percuma mencoba lagi".
 
-`web.PembatasPercobaan(maks, jeda)` melambatkan tebakan beruntun:
+`web.PembatasPercobaan(maks, jeda, maks_catatan)` melambatkan tebakan beruntun:
 
 ```indonesiaku-takjalan
 variabel batas = web.PembatasPercobaan(5, 300)
@@ -1608,13 +1633,27 @@ batas.berhasil(nama)   # saat benar, hitungan dikosongkan
 **Periksa `terkunci()` sebelum memanggil `periksa_sandi()`**, bukan sesudah:
 kalau tidak, penyerang tetap memaksa server menghitung PBKDF2 pada setiap
 tebakan. Jeda dihitung sejak kegagalan terakhir, jadi yang terus mencoba tidak
-pernah lolos dari kuncian. Hitungan ada di memori dan hilang saat server
-dimulai ulang.
+pernah lolos dari kuncian. Kegagalan yang lebih tua dari `jeda` tidak dihitung
+lagi. Hitungan ada di memori dan hilang saat server dimulai ulang.
+
+Paling banyak `maks_catatan` kunci disimpan (bawaan 10.000, `0` tanpa batas).
+Saat penuh, catatan yang belum terkunci dibuang lebih dulu; kuncian baru ikut
+dibuang bila lebih dari 90% catatan sedang terkunci. Kunci teks di atas 64 byte,
+juga di dalam tupel, disimpan sebagai hash.
 
 Dua hal yang mudah terlewat saat menulis halaman login:
 
 - **Samakan pesan** untuk "nama tidak dikenal" dan "sandi salah". Pesan yang
   berbeda memberi tahu penyerang nama mana yang benar-benar terdaftar.
+- **Samakan juga lamanya.** Bila nama tidak dikenal, tetap panggil
+  `periksa_sandi()` dengan hash umpan yang iterasinya sama. Melewatinya membuat
+  jawaban datang jauh lebih cepat, dan itu sama jelasnya dengan pesan berbeda:
+
+  ```indonesiaku-takjalan
+  variabel HASH_UMPAN = web.hash_sandi("umpan")    # sekali, saat mulai
+  variabel cocok = web.periksa_sandi(sandi, HASH_UMPAN jika u == kosong selain u["sandi"])
+  jika u == kosong atau tidak cocok { ... }
+  ```
 - **Panggil `toko.putar(sid)` sesudah login berhasil** untuk menutup *session
   fixation*.
 
@@ -1759,7 +1798,7 @@ indk examples/catatan_app.idk 8090
 # budi  / rahasia123  (hanya catatannya sendiri)
 ```
 
-Empat hal yang mudah terlewat, dan karena itu ditulis eksplisit di sana:
+Lima hal yang mudah terlewat, dan karena itu ditulis eksplisit di sana:
 
 1. **Tiap formulir membawa `_csrf`** — termasuk formulir keluar. Tombol
    "keluar" berupa `<form method=post>`, bukan tautan, karena GET tidak boleh
@@ -1768,10 +1807,13 @@ Empat hal yang mudah terlewat, dan karena itu ditulis eksplisit di sana:
 3. **Kepemilikan diperiksa ulang di `/hapus`.** Menyembunyikan tombol hanya
    kenyamanan tampilan — siapa pun dapat mengirim POST langsung.
 4. **Parameter SQL terikat (`?`)**, tidak pernah disambung ke dalam query.
+5. **Sandi diperiksa walau namanya tidak dikenal**, terhadap hash umpan, supaya
+   lama jawabannya sama.
 
 `tests/keamanan_app.sh` menyerang aplikasi ini lewat HTTP sungguhan: session
 fixation, CSRF lintas situs, penghapusan milik pengguna lain, XSS tersimpan,
-SQL injection, enumerasi nama pengguna, dan kuncian brute force.
+SQL injection, enumerasi nama pengguna (pesan dan lama jawaban), dan kuncian
+brute force.
 
 #### Contoh lebih besar: `examples/administrasi_mahasiswa/`
 

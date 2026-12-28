@@ -2864,6 +2864,90 @@ aliran.buka(): 'tidak_ada.bin' tidak ada
 
 Yang diperiksa: `\r\n` dan baris kosong, baris yang melebihi batas ditolak, `tutup()` aman diulang, membaca aliran tertutup adalah galat, alasan `tidak ada` sama di semua OS, dan urutan bita bilangan.
 
+#### WEB-02 — Pemeriksaan parameter `app.jalankan()`
+
+Berkas `WEB-02.idk`:
+
+```indonesiaku
+# Parameter app.jalankan() diperiksa sebelum port dibuka
+impor web
+app = web.Aplikasi()
+untuk mulai dalam [
+    fungsi() { app.jalankan("delapan") },
+    fungsi() { app.jalankan(8080, batas_waktu = -1) },
+    fungsi() { app.jalankan(8080, tenggat = -1) },
+] {
+    coba { mulai() } kecuali web_galat { cetak(web_galat) }
+}
+```
+
+Jalankan `indk WEB-02.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+port harus angka
+batas_waktu tidak boleh negatif
+tenggat tidak boleh negatif
+```
+
+`tenggat` membatasi lama membaca satu permintaan utuh. Perilakunya di jaringan
+diuji OTO-20.
+
+#### WEB-03 — Sesi dan catatan percobaan masuk terbatas
+
+Berkas `WEB-03.idk`:
+
+```indonesiaku
+# Banjir pengunjung tidak menumbuhkan memori dan tidak mengeluarkan pengguna
+impor web
+toko = web.TokoSesi(3600, 20)
+masuk = toko.buat({"pengguna": "ani"})
+untuk i dalam rentang(200) { toko.buat({}) }
+cetak("sesi:", panjang(toko.data) <= 20, toko.ambil(masuk))
+batas = web.PembatasPercobaan(3, 300, 20)
+untuk i dalam rentang(3) { batas.gagal("ani") }
+untuk i dalam rentang(200) { batas.gagal("nama" + ke_teks(i)) }
+cetak("catatan:", panjang(batas.catatan) <= 20, batas.terkunci("ani"), batas.terkunci("nama1"))
+```
+
+Jalankan `indk WEB-03.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+sesi: benar {"pengguna": "ani"}
+catatan: benar benar salah
+```
+
+Sesi yang berisi dan kuncian yang berlaku harus bertahan.
+
+#### WEB-04 — Token CSRF diganti saat sesi diputar
+
+Berkas `WEB-04.idk`:
+
+```indonesiaku
+# putar() mengganti ID dan token CSRF, isi sesi yang lain tetap pindah
+impor web
+toko = web.TokoSesi()
+sid = toko.buat({"pengguna": "ani"})
+token = web.token_csrf(toko, sid)
+baru = toko.putar(sid)
+cetak(baru != sid, web.token_csrf(toko, baru) != token)
+cetak(toko.ambil(baru)["pengguna"], toko.ambil(sid))
+```
+
+Jalankan `indk WEB-04.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+benar benar
+ani kosong
+```
+
+Di versi lama nilai kedua baris pertama `salah`.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2903,12 +2987,13 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-11 | `web_csrf.sh` | Semua baris `ok`, terutama `serangan CSRF ditolak` (403) dan `token sesi lain ditolak` |
 | OTO-12 | `web_auth.sh` | Semua baris `ok`, termasuk `budi ditolak /admin` (403), `tanpa sesi -> 401` dan `terkunci -> 429` |
 | OTO-13 | `web_cors.sh` | `SEMUA LULUS` — CORS hanya untuk asal terdaftar, preflight 204, X-Forwarded-For hanya dari proxy tepercaya |
-| OTO-14 | `keamanan_app.sh` | Semua baris `ok` — `ID sesi diputar saat login`, `muatan XSS ter-escape`, `budi hapus catatan admin -> 403`, `sandi benar saat terkunci -> 429` |
+| OTO-14 | `keamanan_app.sh` | Semua baris `ok` — `ID sesi diputar saat login`, `muatan XSS ter-escape`, `lama jawaban sama untuk nama asing`, `budi hapus catatan admin -> 403`, `sandi benar saat terkunci -> 429` |
 | OTO-15 | `test_paket.sh` (atau `tests\test_paket.ps1` di PowerShell) | `PAKET: semua lulus` — git lokal dengan tag, kunci menahan tag yang bergeser, pasang ulang byte-identik, pasang tanpa jaringan dari cache, checksum rusak ditolak, transitif, konflik, dan penolakan url/nama |
 | OTO-16 | `administrasi_mahasiswa.sh` | `administrasi_mahasiswa.sh: SEMUA LULUS` — aplikasi SSR lengkap: masuk, peran, CRUD, cari, unggah, serta uji negatif keamanannya |
 | OTO-17 | `web_statis_server.sh` | `Semua tes statis web lulus.` — berkas statis, traversal, dan tautan keluar akar |
 | OTO-18 | `api_perpustakaan.sh` | `api_perpustakaan.sh: SEMUA LULUS` — REST API lengkap: token, peran, CRUD, halaman, konflik, dua server atas satu basis data, serta uji negatif keamanannya. Baris `beban` hanya laporan |
 | OTO-19 | `test_buat.sh` (atau `tests\test_buat.ps1` di PowerShell) | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
+| OTO-20 | `web_jalankan_server.sh` | `gelung server: 16 lulus, 0 gagal` — batas waktu, tenggat baca, galat per koneksi, dan berhenti anggun |
 
 ## 6. Uji khusus Windows
 

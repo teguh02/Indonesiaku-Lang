@@ -42,17 +42,19 @@ variabel BERKAS = "data_catatan_app.db"
 
 # --- basis data -------------------------------------------------------------
 
+# Iterasi rendah supaya contoh ini cepat dijalankan berulang kali.
+# Aplikasi sungguhan memakai bawaan 600.000.
+variabel ITERASI = 10000
+
 fungsi siapkan_db() {
     variabel k = db.sambung(kamus_dari([["jenis", "sqlite"], ["berkas", BERKAS]]))
     k.eksekusi("CREATE TABLE IF NOT EXISTS pengguna (" + "id INTEGER PRIMARY KEY AUTOINCREMENT, " + "nama TEXT UNIQUE NOT NULL, " + "sandi TEXT NOT NULL, " + "peran TEXT NOT NULL)")
     k.eksekusi("CREATE TABLE IF NOT EXISTS catatan (" + "id INTEGER PRIMARY KEY AUTOINCREMENT, " + "pemilik INTEGER NOT NULL, " + "judul TEXT NOT NULL, " + "isi TEXT NOT NULL)")
 
     jika k.ambil_satu("SELECT COUNT(*) AS n FROM pengguna")["n"] == 0 {
-        # Iterasi rendah supaya contoh ini cepat dijalankan berulang kali.
-        # Aplikasi sungguhan memakai bawaan 600.000.
         untuk p dalam [["admin", "admin"], ["budi", "anggota"]] {
             k.eksekusi("INSERT INTO pengguna (nama, sandi, peran) VALUES (?, ?, ?)",
-                       [p[0], web.hash_sandi("rahasia123", 10000), p[1]])
+                       [p[0], web.hash_sandi("rahasia123", ITERASI), p[1]])
         }
     }
     kembalikan k
@@ -84,6 +86,9 @@ variabel T_MASUK = "<form method=post action=/masuk>" + "<p><input name=nama pla
 # --- aplikasi ---------------------------------------------------------------
 
 variabel koneksi = siapkan_db()
+# Dibandingkan saat nama tidak dikenal, dengan iterasi yang sama, supaya lama
+# jawaban tidak memberi tahu nama mana yang terdaftar.
+variabel HASH_UMPAN = web.hash_sandi("umpan", ITERASI)
 variabel toko = web.TokoSesi(3600)
 variabel batas = web.PembatasPercobaan(5, 300)
 variabel app = web.Aplikasi()
@@ -152,12 +157,9 @@ app.rute("POST", "/masuk", fungsi(req) {
     }
 
     variabel u = koneksi.ambil_satu("SELECT * FROM pengguna WHERE nama = ?", [nama])
-    variabel sah = salah
-    jika u != kosong {
-        sah = web.periksa_sandi(sandi, u["sandi"])
-    }
+    variabel cocok = web.periksa_sandi(sandi, HASH_UMPAN jika u == kosong selain u["sandi"])
 
-    jika sah == salah {
+    jika u == kosong atau tidak cocok {
         batas.gagal(nama)
         # Pesan SAMA untuk nama tak dikenal dan sandi salah: pesan berbeda
         # memberi tahu penyerang nama mana yang terdaftar.

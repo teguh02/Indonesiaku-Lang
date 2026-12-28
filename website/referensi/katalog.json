@@ -5053,7 +5053,7 @@
         {"signature": "pantau(kesehatan = \"/health\", kesiapan = \"/ready\", periksa_siap = kosong, metrik = \"/metrics\")", "ringkas": {"id": "Menyalakan rute kesehatan, kesiapan, dan metrik Prometheus.", "en": "Enables health, readiness, and Prometheus metrics routes."}},
         {"signature": "metrik_teks()", "ringkas": {"id": "Metrik dalam format teks Prometheus.", "en": "Metrics in Prometheus text format."}},
         {"signature": "tangani(mentah, peer = kosong)", "ringkas": {"id": "Memproses satu permintaan mentah tanpa soket; berguna untuk pengujian.", "en": "Handles one raw request without a socket; useful in tests."}},
-        {"signature": "jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar, alamat = \"127.0.0.1\")", "ringkas": {"id": "Menjalankan server dan mengembalikan banyaknya koneksi yang dilayani.", "en": "Runs the server and returns the number of connections served."}},
+        {"signature": "jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar, alamat = \"127.0.0.1\", tenggat = 30)", "ringkas": {"id": "Menjalankan server dan mengembalikan banyaknya koneksi yang dilayani. batas_waktu memutus klien yang diam, tenggat memutus permintaan yang belum utuh sesudah sekian detik; 0 berarti tanpa batas.", "en": "Runs the server and returns the number of connections served. batas_waktu drops a silent client, tenggat drops a request still incomplete after that many seconds; 0 means no limit."}},
         {"signature": "berhenti()", "ringkas": {"id": "Menghentikan gelung server setelah balasan saat ini.", "en": "Stops the server loop after the current response."}}
       ],
       "catatan": [
@@ -5209,18 +5209,20 @@
       "jenis": "fungsi",
       "kategori": "web",
       "modul": "web",
-      "signature": "baca_permintaan(klien, maks_badan = 1048576)",
+      "signature": "baca_permintaan(klien, maks_badan = 1048576, tenggat = 30)",
       "ringkas": {"id": "Membaca satu permintaan HTTP utuh dari soket.", "en": "Reads one complete HTTP request from a socket."},
       "parameter": [
         {"nama": "klien", "tipe": "soket", "wajib": true, "ket": {"id": "Hasil soket_terima().", "en": "The result of soket_terima()."}},
-        {"nama": "maks_badan", "tipe": "bulat", "wajib": false, "ket": {"id": "Batas badan yang dikumpulkan dalam byte.", "en": "Limit of collected body bytes."}, "bawaan": "1048576"}
+        {"nama": "maks_badan", "tipe": "bulat", "wajib": false, "ket": {"id": "Batas badan yang dikumpulkan dalam byte.", "en": "Limit of collected body bytes."}, "bawaan": "1048576"},
+        {"nama": "tenggat", "tipe": "angka", "wajib": false, "ket": {"id": "Detik untuk membaca seluruh permintaan; 0 berarti tanpa batas. Diperiksa di antara dua baca.", "en": "Seconds to read the whole request; 0 means no limit. Checked between two reads."}, "bawaan": "30"}
       ],
       "kembali": {"tipe": "teks", "ket": {"id": "Teks kosong bila klien menutup koneksi lebih dulu.", "en": "Empty text when the client closed first."}},
       "galat": [
-        {"nama": "GalatWeb", "ket": {"id": "Kepala permintaan lebih dari 64 KB.", "en": "Request headers exceed 64 KB."}}
+        {"nama": "GalatWeb", "ket": {"id": "Kepala permintaan lebih dari 64 KB, atau tenggat terlewati.", "en": "Request headers exceed 64 KB, or tenggat has passed."}}
       ],
       "catatan": [
-        {"id": "Aplikasi.jalankan() sudah memanggilnya.", "en": "Aplikasi.jalankan() already calls it."}
+        {"id": "Aplikasi.jalankan() sudah memanggilnya.", "en": "Aplikasi.jalankan() already calls it."},
+        {"id": "Klien yang diam tidak dihentikan oleh tenggat; pasang juga soket_batas_waktu().", "en": "tenggat does not stop a silent client; set soket_batas_waktu() too."}
       ],
       "sinonim": ["read request", "soket"],
       "terkait": ["web.Aplikasi", "soket_baca"],
@@ -5331,10 +5333,14 @@
       "jenis": "kelas",
       "kategori": "web",
       "modul": "web",
-      "signature": "TokoSesi(umur = 3600)",
+      "signature": "TokoSesi(umur = 3600, maks = 10000)",
       "ringkas": {"id": "Penyimpanan sesi di memori proses.", "en": "In-memory session store."},
       "parameter": [
-        {"nama": "umur", "tipe": "angka", "wajib": false, "ket": {"id": "Umur sesi dalam detik.", "en": "Session lifetime in seconds."}, "bawaan": "3600"}
+        {"nama": "umur", "tipe": "angka", "wajib": false, "ket": {"id": "Umur sesi dalam detik.", "en": "Session lifetime in seconds."}, "bawaan": "3600"},
+        {"nama": "maks", "tipe": "bulat", "wajib": false, "ket": {"id": "Jumlah sesi terbanyak; 0 berarti tanpa batas. Saat penuh, sesi anonim terlama dibuang lebih dulu.", "en": "The most sessions kept; 0 means no limit. When full, the oldest anonymous sessions go first."}, "bawaan": "10000"}
+      ],
+      "galat": [
+        {"nama": "GalatWeb", "ket": {"id": "maks bukan angka 0 atau lebih.", "en": "maks is not a number of 0 or more."}}
       ],
       "metode": [
         {"signature": "buat(isi)", "ringkas": {"id": "Menyimpan isi dan mengembalikan id sesi acak.", "en": "Stores data and returns a random session id."}},
@@ -5583,11 +5589,15 @@
       "jenis": "kelas",
       "kategori": "web",
       "modul": "web",
-      "signature": "PembatasPercobaan(maks = 5, jeda = 300)",
+      "signature": "PembatasPercobaan(maks = 5, jeda = 300, maks_catatan = 10000)",
       "ringkas": {"id": "Memperlambat tebakan kata sandi yang beruntun.", "en": "Slows down repeated password guesses."},
       "parameter": [
         {"nama": "maks", "tipe": "angka", "wajib": false, "ket": {"id": "Kegagalan yang diizinkan sebelum terkunci.", "en": "Failures allowed before locking."}, "bawaan": "5"},
-        {"nama": "jeda", "tipe": "angka", "wajib": false, "ket": {"id": "Lama terkunci dalam detik.", "en": "Lock time in seconds."}, "bawaan": "300"}
+        {"nama": "jeda", "tipe": "angka", "wajib": false, "ket": {"id": "Lama terkunci dalam detik.", "en": "Lock time in seconds."}, "bawaan": "300"},
+        {"nama": "maks_catatan", "tipe": "bulat", "wajib": false, "ket": {"id": "Jumlah kunci terbanyak yang dicatat; 0 berarti tanpa batas. Saat penuh, yang belum terkunci dibuang lebih dulu.", "en": "The most keys recorded; 0 means no limit. When full, keys that are not locked go first."}, "bawaan": "10000"}
+      ],
+      "galat": [
+        {"nama": "GalatWeb", "ket": {"id": "maks_catatan bukan angka 0 atau lebih.", "en": "maks_catatan is not a number of 0 or more."}}
       ],
       "metode": [
         {"signature": "gagal(kunci)", "ringkas": {"id": "Mencatat satu kegagalan untuk kunci itu.", "en": "Records one failure for the key."}},

@@ -33,6 +33,12 @@ coba {
     cetak("ditolak:", e)
 }
 
+coba {
+    app.jalankan(8080, tenggat = 0 - 1)
+} kecuali e {
+    cetak("ditolak:", e)
+}
+
 # berhenti() boleh dipanggil kapan saja, termasuk sebelum jalankan().
 app.berhenti()
 cetak("selesai")

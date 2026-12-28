@@ -169,7 +169,20 @@ _WEB_KEPALA_MAKS = 65536
 #
 # maks_badan membatasi badan yang dikumpulkan; "" dikembalikan bila klien
 # menutup koneksi sebelum apa pun tiba.
-fungsi baca_permintaan(klien, maks_badan = 1048576) {
+#
+# tenggat membatasi lama membaca SELURUH permintaan (detik, 0 = tanpa batas).
+# soket_batas_waktu() hanya berlaku per baca, jadi klien yang terus mengirim
+# sedikit demi sedikit tidak pernah melewatinya. Diperiksa di antara dua baca:
+# batas waktu soket tetap diperlukan untuk klien yang diam.
+fungsi baca_permintaan(klien, maks_badan = 1048576, tenggat = 30) {
+    # waktu(), bukan jam(): jam() waktu CPU, yang berhenti selama menunggu.
+    variabel mulai = waktu()
+    fungsi baca_lagi() {
+        jika tenggat > 0 dan waktu() - mulai > tenggat {
+            naikkan GalatWeb("permintaan melewati tenggat " + ke_teks(tenggat) + " detik")
+        }
+        kembalikan soket_baca(klien)
+    }
     variabel buf = soket_baca(klien)
     jika buf == "" {
         kembalikan ""
@@ -180,7 +193,7 @@ fungsi baca_permintaan(klien, maks_badan = 1048576) {
         jika panjang_byte(buf) > _WEB_KEPALA_MAKS {
             naikkan GalatWeb("kepala permintaan melewati 64 KB")
         }
-        variabel potongan = soket_baca(klien)
+        variabel potongan = baca_lagi()
         jika potongan == "" {
             kembalikan buf
         }
@@ -211,7 +224,7 @@ fungsi baca_permintaan(klien, maks_badan = 1048576) {
     variabel bagian = [buf]
     variabel terkumpul = panjang_byte(dua[1])
     selagi terkumpul < cl {
-        variabel sisa = soket_baca(klien)
+        variabel sisa = baca_lagi()
         jika sisa == "" {
             hentikan
         }
@@ -1097,6 +1110,10 @@ kelas Aplikasi {
     # jalankan() API baru, jadi bawaannya dipilih yang aman. 0 tetap berarti
     # tanpa batas.
     #
+    # tenggat membatasi lama membaca satu permintaan utuh; lihat
+    # baca_permintaan(). Naikkan bila menerima unggahan besar lewat jaringan
+    # lambat. 0 berarti tanpa batas.
+    #
     # maks_permintaan = 0 berarti melayani selamanya. Angka positif membuat
     # gelung berhenti setelah sekian koneksi, dipakai tes supaya server
     # berakhir sendiri alih-alih dibunuh.
@@ -1107,7 +1124,7 @@ kelas Aplikasi {
     # belum punya primitif thread, jadi worker/backpressure belum berlaku di
     # sini. Jangan anggap setara server produksi; pakai reverse proxy di depan.
     jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar,
-             alamat = "127.0.0.1") {
+             alamat = "127.0.0.1", tenggat = 30) {
         jika jenis(port) != "angka" {
             naikkan GalatWeb("port harus angka")
         }
@@ -1116,6 +1133,9 @@ kelas Aplikasi {
         }
         jika maks_permintaan < 0 {
             naikkan GalatWeb("maks_permintaan tidak boleh negatif")
+        }
+        jika tenggat < 0 {
+            naikkan GalatWeb("tenggat tidak boleh negatif")
         }
 
         # Pencatat bernama "web": ambang bawaan pustaka log adalah PERINGATAN,
@@ -1143,7 +1163,7 @@ kelas Aplikasi {
                 variabel mulai = jam()
                 coba {
                     soket_batas_waktu(klien, batas_waktu)
-                    variabel mentah = baca_permintaan(klien, diri.maks_badan)
+                    variabel mentah = baca_permintaan(klien, diri.maks_badan, tenggat)
                     jika mentah != "" {
                         # Alamat peer dibaca SEBELUM menangani: sesudah
                         # respons terkirim soket bisa saja sudah ditutup.
@@ -1419,15 +1439,62 @@ fungsi baca_kuki(req) {
     kembalikan hasil
 }
 
+# _web_ringkas(data, maks, basi, penting) -> kamus baru berisi paling banyak
+# 90% dari maks. Yang basi dibuang dulu, lalu yang tidak penting dari yang
+# paling lama, dan baru sesudah itu yang penting dari yang paling lama.
+#
+# Dipakai saat penuh. Menyisakan 10% ruang membuat biaya telusurnya terbagi:
+# tanpa itu setiap penambahan saat penuh menelusuri seluruh kamus lagi.
+fungsi _web_ringkas(data, maks, basi, penting) {
+    variabel hidup = [k untuk k dalam data jika tidak basi(data[k])]
+    variabel lebih = max(0, panjang(hidup) - maks * 9 // 10)
+    variabel biasa = panjang([k untuk k dalam hidup jika tidak penting(data[k])])
+    variabel sisa_biasa = min(lebih, biasa)
+    variabel sisa_penting = lebih - sisa_biasa
+    variabel hasil = {}
+    untuk k dalam hidup {
+        jika penting(data[k]) {
+            jika sisa_penting > 0 {
+                sisa_penting = sisa_penting - 1
+                lanjut
+            }
+        } jika_lain sisa_biasa > 0 {
+            sisa_biasa = sisa_biasa - 1
+            lanjut
+        }
+        hasil[k] = data[k]
+    }
+    kembalikan hasil
+}
+
+# _web_periksa_maks(maks) -> galat bila bukan bilangan bulat >= 0.
+fungsi _web_periksa_maks(maks) {
+    jika jenis(maks) != "angka" atau maks < 0 {
+        naikkan GalatWeb("maks harus angka 0 atau lebih")
+    }
+}
+
+fungsi _web_sesi_anonim(isi) {
+    kembalikan jenis(isi) == "kamus" dan (isi == {} atau kunci(isi) == ["_csrf"])
+}
+
 # TokoSesi: penyimpanan sesi dalam memori proses.
+#
+# maks membatasi jumlah sesi (0 = tanpa batas), karena halaman masuk yang
+# ber-CSRF membuat sesi untuk pengunjung tanpa akun. Saat penuh, sesi anonim
+# (kosong atau hanya berisi token CSRF) yang paling lama dibuang lebih dulu,
+# supaya banjir sesi anonim tidak mengeluarkan orang yang sedang masuk. Sesi
+# pengunjung yang diisi aplikasi (bahasa, keranjang) dihitung berisi.
 #
 # Cukup untuk server ini yang melayani satu permintaan pada satu waktu.
 # Penyimpanan bersama (database/berkas) baru berguna setelah ada pekerja
 # paralel, dan itu Fase 20.
 kelas TokoSesi {
-    init(umur = 3600) {
+    init(umur = 3600, maks = 10000) {
+        _web_periksa_maks(maks)
         diri.data = {}        # sid -> [kedaluwarsa, isi]
         diri.umur = umur
+        diri.maks = maks
     }
 
     # ID 32 bita acak dari CSPRNG -> 64 karakter heks.
@@ -1438,6 +1505,12 @@ kelas TokoSesi {
     }
 
     buat(isi) {
+        jika diri.maks > 0 dan panjang(diri.data) >= diri.maks {
+            variabel sekarang = waktu()
+            diri.data = _web_ringkas(diri.data, diri.maks,
+                fungsi(baris) { kembalikan sekarang > baris[0] },
+                fungsi(baris) { kembalikan tidak _web_sesi_anonim(baris[1]) })
+        }
         variabel sid = diri._id_baru()
         diri.data[sid] = [waktu() + diri.umur, isi]
         kembalikan sid
@@ -1462,13 +1535,17 @@ kelas TokoSesi {
     }
 
     # Rotasi ID saat login: ID lama DIHAPUS supaya sesi yang ditanam penyerang
-    # sebelum korban masuk tidak ikut hidup (session fixation).
+    # sebelum korban masuk tidak ikut hidup (session fixation). Token CSRF juga
+    # diganti: yang diketahui sebelum masuk tidak boleh berlaku sesudahnya.
     putar(sid) {
         variabel isi = diri.ambil(sid)
         jika isi == kosong {
             kembalikan kosong
         }
         diri.hapus(sid)
+        jika jenis(isi) == "kamus" dan "_csrf" dalam isi {
+            isi.hapus_kunci("_csrf")
+        }
         kembalikan diri.buat(isi)
     }
 
@@ -1509,8 +1586,8 @@ fungsi _web_banding_tetap(a, b) {
 # token_csrf(toko, sid) -> token milik sesi itu, dibuat sekali lalu disimpan
 # DI DALAM data sesi.
 #
-# Karena ikut tersimpan di sesi: putar() memindahkannya, dan logout
-# membatalkannya tanpa kode tambahan.
+# Karena ikut tersimpan di sesi, logout membatalkannya tanpa kode tambahan.
+# putar() membuangnya, jadi token baru dibuat pada pemanggilan berikutnya.
 fungsi token_csrf(toko, sid) {
     variabel isi = toko.ambil(sid)
     jika isi == kosong {
@@ -1678,28 +1755,63 @@ fungsi wajib_peran(toko, daftar) {
 #
 # Kunci diserahkan pemanggil (nama pengguna, IP, atau gabungan) karena hanya
 # aplikasi yang tahu mana yang bermakna di belakang proxy.
+#
+# Kunci biasanya memuat nama kiriman klien, jadi jumlah catatan dibatasi
+# maks_catatan (0 = tanpa batas) dan kunci panjang disimpan sebagai hash.
+# Saat penuh, yang belum terkunci dibuang lebih dulu. Kuncian hanya ikut
+# dibuang bila lebih dari 90% catatan sedang terkunci.
 kelas PembatasPercobaan {
-    init(maks = 5, jeda = 300) {
+    init(maks = 5, jeda = 300, maks_catatan = 10000) {
+        _web_periksa_maks(maks_catatan)
         diri.maks = maks
         diri.jeda = jeda
+        diri.maks_catatan = maks_catatan
         diri.catatan = {}      # kunci -> [jumlah, waktu gagal terakhir]
     }
 
+    _kunci(kunci) {
+        jika jenis(kunci) == "teks" dan panjang_byte(kunci) > 64 {
+            kembalikan sha256(kunci)
+        }
+        jika jenis(kunci) == "tupel" {
+            kembalikan tupel([diri._kunci(k) untuk k dalam kunci])
+        }
+        kembalikan kunci
+    }
+
+    # Kegagalan yang lebih tua dari jeda tidak dihitung lagi.
+    _basi(baris) {
+        kembalikan waktu() - baris[1] > diri.jeda
+    }
+
     gagal(kunci) {
+        kunci = diri._kunci(kunci)
         variabel jumlah = 1
         jika kunci dalam diri.catatan {
-            jumlah = diri.catatan[kunci][0] + 1
+            jika tidak diri._basi(diri.catatan[kunci]) {
+                jumlah = diri.catatan[kunci][0] + 1
+            }
+            # Dihapus dulu supaya urutan kamus = urutan kegagalan terakhir.
+            diri.catatan.hapus_kunci(kunci)
+        }
+        jika diri.maks_catatan > 0 dan panjang(diri.catatan) >= diri.maks_catatan {
+            variabel pembatas = diri
+            diri.catatan = _web_ringkas(diri.catatan, diri.maks_catatan,
+                fungsi(baris) { kembalikan pembatas._basi(baris) },
+                fungsi(baris) { kembalikan baris[0] >= pembatas.maks })
         }
         diri.catatan[kunci] = [jumlah, waktu()]
     }
 
     berhasil(kunci) {
+        kunci = diri._kunci(kunci)
         jika kunci dalam diri.catatan {
             diri.catatan.hapus_kunci(kunci)
         }
     }
 
     terkunci(kunci) {
+        kunci = diri._kunci(kunci)
         jika kunci tidak dalam diri.catatan {
             kembalikan salah
         }
@@ -1709,7 +1821,7 @@ kelas PembatasPercobaan {
         }
         # Jeda dihitung sejak kegagalan TERAKHIR, jadi penyerang yang terus
         # mencoba tidak pernah lolos dari kuncian.
-        jika waktu() - baris[1] > diri.jeda {
+        jika diri._basi(baris) {
             diri.catatan.hapus_kunci(kunci)
             kembalikan salah
         }

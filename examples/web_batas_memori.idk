@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Sesi dan catatan percobaan masuk disimpan di memori, jadi jumlahnya harus
+# terbatas: pengunjung tanpa akun pun bisa membuat keduanya.
+
+impor web
+
+fungsi bagian_sesi() {
+    cetak("== TokoSesi ==")
+    variabel bawaan = web.TokoSesi()
+    untuk i dalam rentang(10050) { bawaan.buat({}) }
+    cetak("batas bawaan      :", panjang(bawaan.data) <= 10000)
+
+    variabel toko = web.TokoSesi(3600, 20)
+    variabel masuk = toko.buat({"pengguna": "ani"})
+    variabel anonim = toko.buat({})
+    web.token_csrf(toko, anonim)
+    untuk i dalam rentang(200) { toko.buat({}) }
+    variabel baru = toko.buat({})
+    cetak("paling banyak 20  :", panjang(toko.data) <= 20)
+    cetak("sesi berisi tetap :", toko.ambil(masuk) != kosong)
+    cetak("anonim lama pergi :", toko.ambil(anonim) adalah kosong)
+    cetak("yang baru ada     :", toko.ambil(baru) != kosong)
+
+    # Bila semuanya berisi, yang paling lama dibuang.
+    variabel kedua = toko.buat({"pengguna": "budi"})
+    untuk i dalam rentang(40) { toko.buat({"pengguna": i}) }
+    cetak("berisi pun dibatasi:", panjang(toko.data) <= 20, toko.ambil(kedua) adalah kosong)
+
+    variabel bebas = web.TokoSesi(3600, 0)
+    untuk i dalam rentang(50) { bebas.buat({}) }
+    cetak("0 = tanpa batas   :", panjang(bebas.data))
+}
+
+fungsi bagian_pembatas() {
+    cetak("== PembatasPercobaan ==")
+    variabel bawaan = web.PembatasPercobaan()
+    untuk i dalam rentang(10050) { bawaan.gagal("nama" + ke_teks(i)) }
+    cetak("batas bawaan      :", panjang(bawaan.catatan) <= 10000)
+
+    variabel batas = web.PembatasPercobaan(3, 300, 20)
+    untuk i dalam rentang(3) { batas.gagal("ani") }
+    untuk i dalam rentang(200) { batas.gagal("nama" + ke_teks(i)) }
+    cetak("paling banyak 20  :", panjang(batas.catatan) <= 20)
+    cetak("kuncian bertahan  :", batas.terkunci("ani"))
+
+    # Kunci panjang (nama kiriman klien) tidak disimpan utuh.
+    variabel panjang_sekali = "x" * 60000
+    untuk i dalam rentang(3) { batas.gagal(panjang_sekali) }
+    cetak("kunci panjang     :", batas.terkunci(panjang_sekali), batas.terkunci(panjang_sekali + "y"))
+    cetak("kunci tersimpan   :", max([panjang(k) untuk k dalam batas.catatan]) <= 64)
+    batas.berhasil(panjang_sekali)
+    cetak("sesudah berhasil  :", batas.terkunci(panjang_sekali))
+    batas.gagal((panjang_sekali, "127.0.0.1"))
+    cetak("tupel dipendekkan :", panjang_byte(ke_teks(kunci(batas.catatan)[-1])) < 100)
+    batas.gagal(("ani", "127.0.0.1"))
+    cetak("kunci tupel       :", batas.terkunci(("ani", "127.0.0.1")))
+
+    # Kegagalan yang lebih tua dari jeda tidak ikut dihitung.
+    variabel cepat = web.PembatasPercobaan(2, 0 - 1)
+    cepat.gagal("ani")
+    cepat.gagal("ani")
+    cetak("hitungan lama     :", cepat.catatan["ani"][0])
+}
+
+fungsi bagian_galat() {
+    cetak("== galat ==")
+    untuk buat dalam [fungsi() { web.TokoSesi(10, 0 - 1) },
+                      fungsi() { web.PembatasPercobaan(5, 300, "banyak") }] {
+        coba { buat() } kecuali web_galat { cetak(web_galat) }
+    }
+}
+
+bagian_sesi()
+bagian_pembatas()
+bagian_galat()

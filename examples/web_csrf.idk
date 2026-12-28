@@ -97,9 +97,12 @@ fungsi bagian_rotasi() {
     cetak("")
     cetak("== rotasi dan logout membatalkan token ==")
     variabel baru = toko.putar(sid)
-    # Token ikut pindah bersama isi sesi, jadi formulir yang sudah terbuka
-    # tetap sah setelah login — tapi ID sesi lama mati.
-    lapor("token ikut pindah", web.token_csrf(toko, baru) == token)
+    # Token ikut diganti: token yang diketahui sebelum login tidak boleh
+    # berlaku sesudahnya. Isi sesi yang lain tetap pindah.
+    lapor("token diganti    ", web.token_csrf(toko, baru) != token)
+    lapor("token lama ditolak", web.periksa_csrf(toko, permintaan(baru, token)) == salah)
+    lapor("token baru sah   ", web.periksa_csrf(toko, permintaan(baru, web.token_csrf(toko, baru))))
+    lapor("isi ikut pindah  ", "pengguna" dalam toko.ambil(baru))
     lapor("sesi lama mati   ", web.periksa_csrf(toko, permintaan(sid, token)))
 
     toko.hapus(baru)
