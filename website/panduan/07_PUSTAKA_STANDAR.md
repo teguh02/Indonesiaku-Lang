@@ -1066,14 +1066,17 @@ app.rute("GET", "/siswa", fungsi(req) {
 **Perintah yang terputus di tengah menutup koneksinya**, misalnya karena batas
 waktu atau tugasnya dibatalkan: jawaban yang datang terlambat tidak boleh
 terbaca sebagai jawaban perintah berikutnya. Ini berlaku juga tanpa `asinkron`.
+Pemakaian berikutnya menaikkan "koneksi ... sudah ditutup (terputus di tengah
+kueri)"; panggil `sambung()` lagi, atau `sambung_ulang()` di Redis. Galat biasa
+dari server, seperti SQL yang salah, tidak menutup koneksi.
 
 **Email.** `surel.Klien` mengikuti aturan yang sama: `kirim()` dari tugas kedua
 selagi klien itu bekerja menerima `GalatSurel`, dan tidak ada yang terkirim. Buat
 satu `Klien` untuk tiap tugas. Pengiriman yang dibatalkan di tengah menutup
 koneksinya; pesannya bisa saja sudah diterima server.
 
-**SQLite.** Panggilan `db_*` tidak pernah disela, jadi satu pegangan boleh
-dipakai bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
+**SQLite.** Satu panggilan `db_*` selalu utuh, jadi satu pegangan boleh dipakai
+bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
 dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai
 pegangan itu menerima `GalatNilai`. Bila tugasnya selesai tanpa menutup
 transaksi, transaksi itu dibatalkan pada pemakaian berikutnya, yang diberi tahu
@@ -1081,16 +1084,15 @@ lewat satu galat; sesudah itu pegangannya bisa dipakai lagi.
 
 "Tugas lain" termasuk tugas anak: tugas yang membuka transaksi lalu membagi
 pekerjaannya ke `kelompok()` harus menulis sendiri hasil anak-anaknya.
-`db_tutup()` tidak dijaga. Bila dipanggil di tengah transaksi, dari tugas mana
-pun, transaksinya dibatalkan.
+`db_tutup()` dari tugas lain juga ditolak selama transaksi itu terbuka. Tugas
+pemiliknya boleh menutup pegangan di tengah transaksi; transaksinya dibatalkan.
 
-Sebaiknya jangan menunggu di tengah transaksi. Pegangan kedua ke berkas yang
-sama memang tidak ditolak, tetapi menulis lewatnya berakhir dengan "database is
-locked", dan `db_batas_tunggu()` menahan semua tugas selama menunggu, termasuk
-tugas yang seharusnya menutup transaksinya.
-Pemakaian berikutnya menaikkan "koneksi ... sudah ditutup (terputus di tengah
-kueri)"; panggil `sambung()` lagi, atau `sambung_ulang()` di Redis. Galat biasa
-dari server, seperti SQL yang salah, tidak menutup koneksi.
+Untuk bekerja serentak, buka satu pegangan per tugas dan panggil
+`db_batas_tunggu(d, 5000)` pada masing-masing. Selama menunggu kunci hanya tugas
+itu yang tertahan, dan pembatalan serta `asinkron.batas_waktu()` tetap berlaku.
+Tanpa `db_batas_tunggu()`, menulis selagi tugas lain memegang kunci langsung
+gagal dengan "database is locked". Tetap usahakan transaksi pendek: penulis lain
+menunggu sampai transaksi itu ditutup.
 
 ## Migrasi skema: `pustaka/migrasi.idk`
 

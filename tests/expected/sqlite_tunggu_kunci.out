@@ -1,0 +1,10 @@
+menunggu penulis: ["a", "pemegang"] benar
+{"isi": "pemegang!"} 2
+menunggu pembaca: ["a", "b!", "c", "pemegang!"]
+SQLite: database is locked
+SQLite: database is locked
+batas waktu
+["a", "b!", "c", "pemegang", "pemegang!"]
+db: handle sudah ditutup
+db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+[]

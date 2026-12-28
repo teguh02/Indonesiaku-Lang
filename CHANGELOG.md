@@ -22,8 +22,13 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   menerima `GalatSurel`; tanpa ini dialog SMTP-nya bercampur pada koneksi tanpa
   TLS. Pengiriman yang dibatalkan di tengah menutup koneksinya. Diuji golden
   `surel_satu_tugas`.
+- **`db_batas_tunggu()` di dalam tugas hanya menahan tugas itu (Fase 20).** Dulu
+  menunggu kunci SQLite menidurkan seluruh proses, termasuk tugas pemegang
+  kuncinya, sehingga semua koneksi web membeku lalu tulisannya tetap gagal
+  "database is locked". Di luar `asinkron` tidak ada yang berubah. Diuji golden
+  `sqlite_tunggu_kunci`.
 - **Transaksi SQLite hanya bisa dipakai tugas yang membukanya (Fase 20).** Tugas
-  `asinkron` lain yang memakai pegangan yang sama menerima `GalatNilai`. Tanpa
+  `asinkron` lain yang memakai atau menutup pegangan yang sama menerima `GalatNilai`. Tanpa
   ini tulisannya ikut masuk ke transaksi itu, dan `db_batal()`-nya membatalkan
   pekerjaan tugas lain. Transaksi yang ditinggal tugas yang sudah selesai
   dibatalkan, dan pemakaian berikutnya diberi tahu. Di luar `asinkron` tidak ada
