@@ -485,6 +485,10 @@ bisa diubah sebelum langkah 2 dirilis.
   `SAVEPOINT` lewat `db_eksekusi()` ikut tercakup: SQLite sendiri yang ditanya
   (`sqlite3_get_autocommit`). Transaksi yang ditinggal tugasnya dibatalkan dengan
   satu galat; pegangannya tidak ditutup, karena itu menghapus `:memory:`.
+- Menunggu kunci SQLite di dalam tugas menunda tugas itu saja: penangan sibuknya
+  menyerah, pernyataannya diakhiri, lalu native dipanggil ulang. Itu aman karena
+  pernyataan yang berakhir `SQLITE_BUSY` belum mengubah apa pun. Kuerinya sendiri
+  tetap memblokir.
 
 ## 12. Risiko
 

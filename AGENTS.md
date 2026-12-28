@@ -740,6 +740,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   Read sockets through `bacaSoket()`. `GalatDibatalkan` is not a `Galat` on
   purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
   (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
+- **A db_* native may be run again (Fase 20).** Inside a task `dbBusyHandler`
+  never sleeps: it sets `db->terkunci`, the statement ends in `SQLITE_BUSY`, and
+  `dbWaitLock()` suspends the task so the whole native repeats. Call
+  `dbWaitLock()` last, after finalizing the statement, in any new native that
+  runs SQL, and do nothing irreversible before the SQL.
 - **`app.jalankan(serentak=N)` (`_jalankan_serentak` in `pustaka/web.idk`)** runs
   each connection as a task; `serentak=1` must keep the old loop. Both share
   `_layani()`, so per-connection behaviour goes there. Wait for a free slot

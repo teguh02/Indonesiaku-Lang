@@ -92,6 +92,10 @@ void tugasTidur(double detik);
 // The socket was not ready. Returns true when suspended, false when `batas`
 // seconds (0 = none) have already passed.
 bool tugasTungguSoket(long long fd, short minat, double batas);
+// The database is locked: try again after `jeda` seconds. True when the native
+// must return (suspended, or cancelled with the error pending), false when
+// `batas` seconds have passed since the first try.
+bool tugasTungguKunci(double batas, double jeda);
 // Bytes moved: the socket timeout starts over, as SO_RCVTIMEO does per recv().
 void tugasAdaKemajuan(void);
 void tugasSelesaiOperasi(ObjTugas* tugas);
