@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Codec dan konfigurasi pustaka/mqtt.idk tanpa jaringan: paket yang dibaca
+# sepotong-sepotong, batas ukuran, dan aturan TLS untuk sandi. Uji terhadap
+# broker ada di tests/mqtt_broker.sh.
+
+impor bita
+impor mqtt
+dari mqtt impor GalatMqtt
+
+fungsi paket() {
+    cetak("== paket keluar")
+    cetak(mqtt._enkode_terbit("a/b", [0, 255], 1, benar, 258, salah))
+    cetak(mqtt._enkode_terbit("☕", daftar(), 0, salah, 0, salah))
+    untuk n dalam [0, 127, 128, 16383, 16384] {
+        isi = [7] * n
+        cetak(n, mqtt._paket(48, isi)[1:panjang(mqtt._paket(48, isi)) - n])
+    }
+    konf = mqtt._konfigurasi({"id_klien": "k", "pengguna": "u", "sandi": "p", "jaga_hidup": 300,
+                              "wasiat": {"topik": "w", "isi": [0], "qos": 1, "simpan": benar}})
+    cetak(mqtt._enkode_sambung(konf))
+}
+
+fungsi terbelah() {
+    cetak("== paket masuk per bita")
+    data = mqtt._enkode_terbit("kota/☕", bita.ke_bita("é世"), 1, salah, 9, salah) + [208, 0]
+    p = mqtt.Pengurai()
+    untuk b dalam data {
+        p.isi([b])
+        hasil = p.ambil()
+        jika hasil != kosong dan hasil[0] == 3 {
+            pesan = mqtt._urai_terbit(hasil[1], hasil[2])
+            cetak(pesan.topik, pesan.teks(), pesan.qos, pesan.ganda, pesan.disimpan)
+        } jika_lain hasil != kosong {
+            cetak(hasil, "sisa", p.tersisa())
+        }
+    }
+    # Beberapa paket dalam satu potongan
+    p.isi([208, 0, 208, 0, 208])
+    cetak(p.ambil(), p.ambil(), p.ambil(), "sisa", p.tersisa())
+}
+
+fungsi batas() {
+    cetak("== ditolak dari kepalanya")
+    untuk data dalam [[48, 101], [48, 255, 255, 255, 127], [48, 128, 128, 128, 128, 1],
+                      [72, 84], [64, 3], [0, 0]] {
+        p = mqtt.Pengurai(100)
+        p.isi(data)
+        coba { cetak("LOLOS", p.ambil()) } kecuali GalatMqtt sebagai e { cetak(data, e.pesan) }
+    }
+}
+
+fungsi topik() {
+    cetak("== topik dan pola")
+    untuk t dalam ["", "a/+", "#", "a\0b", "x" * 65535 + "x"] {
+        coba { mqtt._topik(t) cetak("LOLOS") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+    }
+    untuk pola dalam ["#", "+", "a/+/b", "a/#", "/", "a+", "a/#/b", "a#"] {
+        coba { mqtt._pola(pola) cetak(pola, "sah") } kecuali GalatNilai sebagai e { cetak(pola, "ditolak") }
+    }
+    untuk isi dalam [27.5, kosong, [256], [1.0], ["a"]] {
+        coba { mqtt._isi_bita(isi) cetak("LOLOS") } kecuali GalatTipe sebagai e { cetak(e.pesan) }
+    }
+}
+
+fungsi tls() {
+    cetak("== TLS bawaan")
+    untuk host dalam ["localhost", "127.0.0.1", "127.9.9.9", "::1", "broker.contoh.id",
+                      "127.contoh.id", "127.0.0.1.contoh.id", "127.0.0", "192.168.1.5"] {
+        k = mqtt._konfigurasi({"host": host})
+        cetak(host, k["tls"], k["port"])
+    }
+    cetak(mqtt._konfigurasi({"host": "192.168.1.5", "tls": salah, "pengguna": "u", "sandi": "p",
+                             "sandi_tanpa_tls": benar})["port"])
+    untuk konf dalam [{"host": "192.168.1.5", "tls": salah, "pengguna": "u", "sandi": "RAHASIA"},
+                      {"password": "RAHASIA"}, {"sandi": "RAHASIA"}, {"sesi_bersih": salah},
+                      {"wasiat": {"topik": "w", "qos": 2}}, {"wasiat": {"topic": "w"}},
+                      {"jaga_hidup": 65536}, {"batas_waktu": 0}, {"port": 0}] {
+        coba { mqtt._konfigurasi(konf) cetak("LOLOS") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+    }
+}
+
+paket()
+terbelah()
+batas()
+topik()
+tls()

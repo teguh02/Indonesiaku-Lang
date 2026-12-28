@@ -134,7 +134,7 @@ if (Test-Path $errorDir) {
 }
 
 # indk uji: tests/uji/<nama>.uji = stdout yang diharapkan dari
-# `indk uji <sumber>`; sumbernya tests/uji/<nama>.idk atau examples/<nama>.idk.
+# `indk uji <sumber>`; sumbernya tests/uji/<nama>.idk atau examples/**/<nama>.idk.
 # Kode keluar 1 bila .uji memuat GAGAL, selain itu 0 (sama dengan test_uji.sh).
 $ujiDir = Join-Path $repo "tests\uji"
 if (Test-Path $ujiDir) {
@@ -144,8 +144,11 @@ if (Test-Path $ujiDir) {
         $name = $exp.BaseName
         $total++
         $src = Join-Path $ujiDir "$name.idk"
-        if (-Not (Test-Path $src)) { $src = Join-Path $repo "examples\$name.idk" }
         if (-Not (Test-Path $src)) {
+            $src = Get-ChildItem -Path (Join-Path $repo "examples") -Recurse -Filter "$name.idk" |
+                Select-Object -First 1 -ExpandProperty FullName
+        }
+        if (-Not $src) {
             Write-Host "  x uji/$name  (sumber tidak ada)" -ForegroundColor Red
             $failed++; $failures += "uji/$name"; continue
         }

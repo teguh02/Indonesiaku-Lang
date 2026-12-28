@@ -1,0 +1,4 @@
+# QoS 2 ditolak dengan jelas, bukan diturunkan diam-diam.
+impor mqtt
+mqtt._periksa_qos(2)
+cetak("TIDAK BOLEH TERCETAK")

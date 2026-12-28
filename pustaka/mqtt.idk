@@ -1,0 +1,834 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/mqtt.idk - Klien MQTT 3.1.1, QoS 0 dan 1 (modul `mqtt`, Fase 25 V1).
+# Pemakaian:
+#     impor mqtt
+#     k = mqtt.sambung({"host": "127.0.0.1"})
+#     k.langgan("gudang/+/suhu", qos=1)
+#     k.terbit("gudang/a/suhu", "27.5", qos=1)
+#     pesan = k.terima(10)
+#     cetak(pesan.topik, pesan.teks())
+#
+# Jaminan QoS 1 adalah MINIMAL SEKALI: pesan bisa datang lebih dari sekali.
+# Tidak ada utas latar; paket hanya dibaca dan PINGREQ hanya dikirim selagi
+# salah satu metode klien berjalan.
+#
+# Rancangan dan yang ditunda: docs/RENCANA_FITUR/selesai/mqtt.md
+
+impor bita
+
+MAKS_PAKET = 1048576            # bita per paket; 16 byte RAM per bita
+_MAKS_ANTREAN = 1000            # pesan masuk yang belum diambil terima()
+
+_CONNACK = 2
+_PUBLISH = 3
+_PUBACK = 4
+_SUBACK = 9
+_UNSUBACK = 11
+_PINGRESP = 13
+
+# --- galat -----------------------------------------------------------------
+
+kelas GalatMqtt < GalatOS {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# Koneksi gagal, terputus, atau melewati batas waktu. Soket sudah ditutup.
+kelas GalatKoneksiMqtt < GalatMqtt {}
+
+# Broker mengirim sesuatu yang bukan MQTT 3.1.1 atau melewati batas.
+kelas GalatProtokolMqtt < GalatKoneksiMqtt {}
+
+# Broker menolak: `kode` 1..5 dari CONNACK, atau 128 untuk langganan.
+kelas GalatDitolakMqtt < GalatMqtt {
+    init(pesan, kode) {
+        diri.pesan = pesan
+        diri.kode = kode
+    }
+}
+
+_ALASAN = {1: "versi protokol tidak didukung", 2: "ID klien ditolak",
+           3: "layanan broker tidak tersedia", 4: "nama pengguna atau sandi salah",
+           5: "tidak berwenang"}
+
+# --- enkode ----------------------------------------------------------------
+
+fungsi _adalah_bulat(x) {
+    kembalikan jenis(x) == "angka" dan x - x == 0 dan ke_bulat(x) adalah x
+}
+
+fungsi _adalah_angka(x) {
+    kembalikan jenis(x) == "angka" dan x - x == 0
+}
+
+fungsi _dua_bita(n) {
+    kembalikan [n // 256, n % 256]
+}
+
+# Isi pesan -> daftar bita. Angka dan logika ditolak: bentuk teksnya di
+# kawat harus dipilih pemanggil.
+fungsi _isi_bita(isi) {
+    variabel j = jenis(isi)
+    jika j == "teks" { kembalikan bita.ke_bita(isi) }
+    jika j != "daftar" dan j != "tupel" {
+        naikkan GalatTipe(f"mqtt: isi pesan harus teks atau daftar bita, bukan {j}")
+    }
+    untuk x dalam isi {
+        jika tidak _adalah_bulat(x) atau x < 0 atau x > 255 {
+            naikkan GalatTipe("mqtt: isi pesan berupa daftar harus berisi bita (bulat 0..255)")
+        }
+    }
+    kembalikan daftar(isi)
+}
+
+# Data berawalan panjang dua bita. `nama` dipakai di pesan galat; isinya
+# tidak pernah disebut karena bisa berupa sandi.
+fungsi _berpanjang(data, nama) {
+    jika panjang(data) > 65535 {
+        naikkan GalatNilai(f"mqtt: {nama} melebihi 65535 bita")
+    }
+    kembalikan _dua_bita(panjang(data)) + data
+}
+
+fungsi _teks_mqtt(t, nama) {
+    jika jenis(t) != "teks" { naikkan GalatTipe(f"mqtt: {nama} harus teks") }
+    variabel data = bita.ke_bita(t)
+    jika 0 dalam data { naikkan GalatNilai(f"mqtt: {nama} tidak boleh memuat NUL") }
+    variabel sah = benar
+    coba { bita.ke_teks(data) } kecuali Galat sebagai e { sah = salah }
+    jika tidak sah { naikkan GalatNilai(f"mqtt: {nama} bukan UTF-8 yang sah") }
+    kembalikan _berpanjang(data, nama)
+}
+
+fungsi _paket(kepala, isi) {
+    variabel n = panjang(isi)
+    jika n > 268435455 { naikkan GalatNilai("mqtt: paket melebihi batas protokol 256 MiB") }
+    variabel hasil = [kepala]
+    selagi benar {
+        variabel b = n % 128
+        n = n // 128
+        jika n > 0 { b = b + 128 }
+        tambah(hasil, b)
+        jika n == 0 { hentikan }
+    }
+    kembalikan hasil + isi
+}
+
+fungsi _periksa_qos(qos) {
+    jika qos == 2 {
+        naikkan GalatNilai("mqtt: QoS 2 tidak didukung; pakai 0 atau 1")
+    }
+    jika tidak _adalah_bulat(qos) atau (qos != 0 dan qos != 1) {
+        naikkan GalatNilai("mqtt: QoS harus 0 atau 1")
+    }
+    kembalikan qos
+}
+
+fungsi _periksa_logika(x, nama) {
+    jika jenis(x) != "logika" { naikkan GalatTipe(f"mqtt: {nama} harus benar atau salah") }
+    kembalikan x
+}
+
+# Topik tujuan terbit: tanpa wildcard.
+fungsi _topik(topik) {
+    variabel data = _teks_mqtt(topik, "topik")
+    jika topik == "" { naikkan GalatNilai("mqtt: topik tidak boleh kosong") }
+    jika "+" dalam topik atau "#" dalam topik {
+        naikkan GalatNilai("mqtt: topik terbit tidak boleh memuat '+' atau '#'")
+    }
+    kembalikan data
+}
+
+# Pola langganan: '+' harus satu tingkat utuh, '#' hanya tingkat terakhir.
+fungsi _pola(pola) {
+    variabel data = _teks_mqtt(pola, "pola langganan")
+    jika pola == "" { naikkan GalatNilai("mqtt: pola langganan tidak boleh kosong") }
+    variabel tingkat = _teks_pisah(pola, "/", -1)
+    untuk i dalam rentang(panjang(tingkat)) {
+        variabel t = tingkat[i]
+        variabel pagar = "#" dalam t dan (t != "#" atau i != panjang(tingkat) - 1)
+        jika pagar atau ("+" dalam t dan t != "+") {
+            naikkan GalatNilai("mqtt: pola langganan tidak sah: '+' harus satu tingkat utuh " +
+                               "dan '#' hanya di tingkat terakhir")
+        }
+    }
+    kembalikan data
+}
+
+fungsi _enkode_terbit(topik, isi, qos, simpan, id, ganda) {
+    variabel kepala = 48 + qos * 2
+    jika simpan { kepala = kepala + 1 }
+    jika ganda { kepala = kepala + 8 }
+    variabel badan = _topik(topik)
+    jika qos > 0 { badan = badan + _dua_bita(id) }
+    kembalikan _paket(kepala, badan + isi)
+}
+
+fungsi _enkode_sambung(konf) {
+    variabel flag = 0
+    variabel badan = _teks_mqtt(konf["id_klien"], "id_klien")
+    jika konf["sesi_bersih"] { flag = flag + 2 }
+    variabel w = konf["wasiat"]
+    jika w != kosong {
+        flag = flag + 4 + w["qos"] * 8
+        jika w["simpan"] { flag = flag + 32 }
+        badan = badan + _topik(w["topik"]) + _berpanjang(_isi_bita(w["isi"]), "isi wasiat")
+    }
+    jika konf["pengguna"] != "" {
+        flag = flag + 128
+        badan = badan + _teks_mqtt(konf["pengguna"], "pengguna")
+    }
+    jika konf["sandi"] != "" {
+        flag = flag + 64
+        badan = badan + _berpanjang(bita.ke_bita(konf["sandi"]), "sandi")
+    }
+    kembalikan _paket(16, [0, 4, 77, 81, 84, 84, 4, flag] + _dua_bita(konf["jaga_hidup"]) + badan)
+}
+
+# --- dekode ----------------------------------------------------------------
+
+fungsi _rusak(pesan) {
+    naikkan GalatProtokolMqtt("paket MQTT rusak: " + pesan)
+}
+
+# Pesan yang diterima. `isi` daftar bita apa adanya; `ganda` menandai kiriman
+# ulang menurut broker, tetapi pesan ganda bisa datang TANPA tanda itu.
+kelas Pesan {
+    init(topik, isi, qos, disimpan, ganda) {
+        diri.topik = topik
+        diri.isi = isi
+        diri.qos = qos
+        diri.disimpan = disimpan
+        diri.ganda = ganda
+        diri._id = 0
+        diri._koneksi = 0
+    }
+
+    teks() {
+        coba {
+            kembalikan bita.ke_teks(diri.isi)
+        } kecuali Galat sebagai e {
+            naikkan GalatMqtt("isi pesan MQTT bukan UTF-8 yang sah; pakai pesan.isi")
+        }
+    }
+}
+
+fungsi _urai_terbit(flag, isi) {
+    variabel qos = flag // 2 % 4
+    variabel ganda = flag >= 8
+    jika qos == 2 { naikkan GalatProtokolMqtt("broker mengirim pesan QoS 2 yang tidak didukung") }
+    jika qos == 3 atau (ganda dan qos == 0) { _rusak("flag PUBLISH tidak sah") }
+    jika panjang(isi) < 2 { _rusak("PUBLISH terlalu pendek") }
+    variabel akhir = 2 + isi[0] * 256 + isi[1]
+    jika akhir + qos * 2 > panjang(isi) { _rusak("PUBLISH terlalu pendek") }
+    variabel mentah = isi[2:akhir]
+    variabel topik = ""
+    variabel sah = tidak (0 dalam mentah) dan panjang(mentah) > 0
+    jika sah {
+        coba { topik = bita.ke_teks(mentah) } kecuali Galat sebagai e { sah = salah }
+    }
+    jika tidak sah atau "+" dalam topik atau "#" dalam topik { _rusak("topik tidak sah") }
+    variabel id = 0
+    jika qos == 1 {
+        id = isi[akhir] * 256 + isi[akhir + 1]
+        jika id == 0 { _rusak("ID paket nol") }
+        akhir = akhir + 2
+    }
+    variabel pesan = Pesan(topik, isi[akhir:], qos, flag % 2 == 1, ganda)
+    pesan._id = id
+    kembalikan pesan
+}
+
+# Panjang isi terkecil dan terbesar per tipe yang boleh datang dari broker.
+_UKURAN = {2: [2, 2], 3: [2, 268435455], 4: [2, 2], 9: [3, 3], 11: [2, 2], 13: [0, 0]}
+
+# Pengurai paket bertahap: isi(data) menambah bita yang baru diterima, ambil()
+# memberi [tipe, flag, isi] atau `kosong` bila paketnya belum lengkap.
+kelas Pengurai {
+    init(maks_paket=MAKS_PAKET) {
+        diri._maks = maks_paket
+        diri._data = daftar()
+        diri._pos = 0
+    }
+
+    # Bita yang sudah diterima tetapi belum menjadi paket.
+    tersisa() { kembalikan panjang(diri._data) - diri._pos }
+
+    isi(data) {
+        jika diri._pos > 0 {
+            diri._data = diri._data[diri._pos:]
+            diri._pos = 0
+        }
+        variabel tujuan = diri._data
+        untuk b dalam data { tambah(tujuan, b) }
+    }
+
+    # Semua yang bisa ditolak dari kepala ditolak sebelum isinya ditampung.
+    ambil() {
+        variabel ada = diri.tersisa()
+        jika ada == 0 { kembalikan kosong }
+        variabel kepala = diri._data[diri._pos]
+        variabel tipe = kepala // 16
+        variabel flag = kepala % 16
+        jika tipe tidak dalam _UKURAN { _rusak(f"tipe paket {tipe} tidak diharapkan") }
+        jika tipe != _PUBLISH dan flag != 0 { _rusak("flag kepala tidak sah") }
+        variabel n = 0
+        variabel kali = 1
+        variabel i = 1
+        selagi benar {
+            jika i > 4 { _rusak("panjang paket tidak sah") }
+            jika i >= ada { kembalikan kosong }
+            variabel b = diri._data[diri._pos + i]
+            n = n + b % 128 * kali
+            kali = kali * 128
+            i = i + 1
+            jika b < 128 { hentikan }
+        }
+        variabel ukuran = _UKURAN[tipe]
+        jika n < ukuran[0] atau n > ukuran[1] { _rusak("panjang paket tidak cocok dengan tipenya") }
+        jika n > diri._maks {
+            naikkan GalatProtokolMqtt(f"paket MQTT melebihi batas {diri._maks} bita")
+        }
+        jika ada < i + n { kembalikan kosong }
+        variabel mulai = diri._pos + i
+        diri._pos = mulai + n
+        kembalikan [tipe, flag, diri._data[mulai:mulai + n]]
+    }
+}
+
+# --- konfigurasi -----------------------------------------------------------
+
+_BAWAAN = {"host": "127.0.0.1", "port": kosong, "tls": kosong, "sandi_tanpa_tls": salah,
+           "pengguna": "", "sandi": "", "id_klien": "", "sesi_bersih": benar,
+           "jaga_hidup": 60, "wasiat": kosong, "batas_waktu": 10, "maks_paket": MAKS_PAKET,
+           "jeda_awal": 1, "jeda_maks": 30}
+
+_WASIAT = {"topik": "", "isi": "", "qos": 0, "simpan": salah}
+
+# "127.contoh.id" adalah nama DNS biasa, jadi keempat bagiannya harus angka.
+fungsi _lokal(host) {
+    variabel h = huruf_kecil(host)
+    jika h == "localhost" atau h == "::1" { kembalikan benar }
+    variabel bagian = _teks_pisah(h, ".", -1)
+    jika panjang(bagian) != 4 atau bagian[0] != "127" { kembalikan salah }
+    untuk b dalam bagian {
+        jika b == "" { kembalikan salah }
+        untuk c dalam b {
+            jika c < "0" atau c > "9" { kembalikan salah }
+        }
+    }
+    kembalikan benar
+}
+
+fungsi _gabung(bawaan, isi, nama) {
+    jika jenis(isi) != "kamus" { naikkan GalatTipe(f"mqtt.sambung(): {nama} harus kamus") }
+    variabel hasil = kamus()
+    untuk k dalam bawaan { hasil[k] = bawaan[k] }
+    untuk k dalam isi {
+        # Salah ketik "password" yang diabaikan berarti tersambung tanpa sandi.
+        jika k tidak dalam bawaan {
+            naikkan GalatNilai(f"mqtt.sambung(): {nama} tidak dikenal: {k}")
+        }
+        hasil[k] = isi[k]
+    }
+    kembalikan hasil
+}
+
+fungsi _bulat_antara(konf, nama, bawah, atas) {
+    jika tidak _adalah_bulat(konf[nama]) atau konf[nama] < bawah atau konf[nama] > atas {
+        naikkan GalatNilai(f"mqtt.sambung(): {nama} harus bulat {bawah}..{atas}")
+    }
+}
+
+fungsi _konfigurasi(isi) {
+    variabel hasil = _gabung(_BAWAAN, kamus() jika isi == kosong selain isi, "konfigurasi")
+    untuk k dalam ["host", "pengguna", "sandi", "id_klien"] {
+        jika jenis(hasil[k]) != "teks" { naikkan GalatTipe(f"mqtt.sambung(): {k} harus teks") }
+    }
+    jika hasil["host"] == "" { naikkan GalatNilai("mqtt.sambung(): host tidak boleh kosong") }
+    jika hasil["tls"] == kosong { hasil["tls"] = tidak _lokal(hasil["host"]) }
+    jika hasil["port"] == kosong { hasil["port"] = 8883 jika hasil["tls"] selain 1883 }
+    untuk k dalam ["tls", "sandi_tanpa_tls", "sesi_bersih"] { _periksa_logika(hasil[k], k) }
+    _bulat_antara(hasil, "port", 1, 65535)
+    _bulat_antara(hasil, "jaga_hidup", 0, 65535)
+    _bulat_antara(hasil, "maks_paket", 2, 268435455)
+    untuk k dalam ["batas_waktu", "jeda_awal", "jeda_maks"] {
+        jika tidak _adalah_angka(hasil[k]) atau hasil[k] <= 0 {
+            naikkan GalatNilai(f"mqtt.sambung(): {k} harus angka > 0")
+        }
+    }
+    jika hasil["sandi"] != "" dan hasil["pengguna"] == "" {
+        naikkan GalatNilai("mqtt.sambung(): sandi diisi tanpa pengguna")
+    }
+    variabel terlindung = hasil["tls"] atau _lokal(hasil["host"]) atau hasil["sandi_tanpa_tls"]
+    jika hasil["sandi"] != "" dan tidak terlindung {
+        naikkan GalatNilai("mqtt.sambung(): sandi tidak dikirim tanpa TLS ke host bukan lokal; " +
+                           "nyalakan tls, atau setel sandi_tanpa_tls: benar bila disengaja")
+    }
+    jika hasil["wasiat"] != kosong {
+        hasil["wasiat"] = _gabung(_WASIAT, hasil["wasiat"], "wasiat")
+        _periksa_qos(hasil["wasiat"]["qos"])
+        _periksa_logika(hasil["wasiat"]["simpan"], "simpan wasiat")
+    }
+    jika hasil["id_klien"] == "" {
+        jika tidak hasil["sesi_bersih"] {
+            naikkan GalatNilai("mqtt.sambung(): sesi_bersih: salah memerlukan id_klien yang tetap")
+        }
+        # Dibuat di sini, bukan oleh broker: sambung ulang dengan ID yang sama
+        # membuat broker menutup koneksi lama yang menggantung.
+        hasil["id_klien"] = "idk" + bita.ke_heksa(acak_bita(8))
+    }
+    kembalikan hasil
+}
+
+# Tenggat relatif. waktu() hanya beresolusi satu detik dan bisa melompat, jadi
+# yang dihitung adalah batas waktu baca yang sudah habis; waktu() menjadi pagar
+# untuk waktu yang lewat di luar itu. `detik` kosong berarti tanpa tenggat.
+kelas _Tenggat {
+    init(detik) {
+        diri.sisa = detik
+        diri._batas = kosong
+        jika detik != kosong { diri._batas = waktu() + detik + 1 }
+    }
+
+    lewat(detik) {
+        jika diri.sisa != kosong { diri.sisa = diri.sisa - detik }
+    }
+
+    habis() {
+        jika diri.sisa == kosong { kembalikan salah }
+        kembalikan diri.sisa <= 0 atau waktu() >= diri._batas
+    }
+}
+
+# --- klien -----------------------------------------------------------------
+
+kelas Klien {
+    init(konfigurasi) {
+        diri._konf = _konfigurasi(konfigurasi)
+        diri._salam = _enkode_sambung(diri._konf)
+        diri._soket = kosong
+        diri._sebab = "belum tersambung"
+        diri._koneksi = 0           # nomor koneksi; ID paket hanya sah di koneksinya
+        diri._id = 0
+        diri._langganan = kamus()   # pola -> qos yang diminta
+        diri._pasang_lagi = salah   # sebagian langganan belum dikenal broker
+        diri._masuk = daftar()      # Pesan yang belum diambil terima()
+        diri._bita_masuk = 0
+        diri._perlu_akui = kosong   # Pesan QoS 1 terakhir yang diserahkan
+        diri._tertunda = kosong     # [topik, isi, simpan, id] QoS 1 tanpa PUBACK
+        diri.sesi_ada = salah
+        diri._buka()
+    }
+
+    # --- siklus hidup ---
+
+    hidup() { kembalikan diri._soket != kosong }
+
+    # benar bila ada pesan QoS 1 yang belum diakui broker; sambung_ulang()
+    # akan mengirimnya lagi.
+    ada_tertunda() { kembalikan diri._tertunda != kosong }
+
+    _masuk_() { kembalikan diri }
+
+    _keluar_() { diri.tutup() }
+
+    _putus(sebab) {
+        jika diri._soket == kosong { kembalikan kosong }
+        variabel s = diri._soket
+        diri._soket = kosong
+        diri._sebab = sebab
+        soket_tutup(s)
+    }
+
+    _terputus(pesan) {
+        diri._putus("terputus")
+        naikkan GalatKoneksiMqtt(pesan)
+    }
+
+    # Pamit dengan DISCONNECT supaya broker tidak menerbitkan wasiat. Tidak
+    # mengakui pesan terakhir: tutup() juga jalan saat pengolahannya gagal.
+    tutup() {
+        jika diri._soket == kosong { kembalikan kosong }
+        coba {
+            diri._kirim([224, 0])
+            # Menutup soket yang masih punya data masuk membuat OS mengirim
+            # RST, dan DISCONNECT bisa hilang bersamanya. Tunggu broker
+            # menutup lebih dulu, paling lama satu detik.
+            _soket_akhiri_tulis(diri._soket)
+            variabel t = _Tenggat(1)
+            soket_batas_waktu(diri._soket, 1)
+            selagi tidak t.habis() {
+                jika panjang(soket_baca_bita(diri._soket)) == 0 { hentikan }
+            }
+        } kecuali Galat sebagai e {
+            # Koneksi memang sedang diakhiri; tidak ada yang bisa dilakukan.
+            lewati
+        }
+        diri._putus("sudah ditutup")
+        diri._sebab = "sudah ditutup"
+    }
+
+    _buka() {
+        variabel konf = diri._konf
+        coba {
+            diri._soket = soket_sambung(konf["host"], konf["port"])
+            soket_batas_waktu(diri._soket, konf["batas_waktu"])
+            jika konf["tls"] { tls_mulai(diri._soket, konf["host"]) }
+        } kecuali GalatIzin sebagai e {
+            naikkan e
+        } kecuali GalatOS sebagai e {
+            diri._terputus("gagal tersambung ke broker MQTT: " + e.pesan)
+        } kecuali Galat sebagai e {
+            diri._putus("gagal tersambung")
+            naikkan e
+        }
+        diri._koneksi = diri._koneksi + 1
+        diri._pengurai = Pengurai(konf["maks_paket"])
+        diri._ping = kosong         # _Tenggat menunggu PINGRESP
+        diri._diam = _Tenggat(konf["batas_waktu"])
+        diri._kirim(diri._salam)
+        variabel p = diri._ambil_paket(_Tenggat(konf["batas_waktu"]))
+        jika p == kosong { diri._terputus("broker MQTT tidak menjawab CONNECT dalam batas waktu") }
+        coba {
+            diri._sambut(p)
+        } kecuali GalatMqtt sebagai e {
+            diri._putus("gagal tersambung")
+            naikkan e
+        }
+    }
+
+    _sambut(p) {
+        jika p[0] != _CONNACK { _rusak("jawaban pertama bukan CONNACK") }
+        variabel ada = p[2][0]
+        variabel kode = p[2][1]
+        jika ada > 1 atau kode > 5 { _rusak("CONNACK tidak sah") }
+        jika kode != 0 {
+            naikkan GalatDitolakMqtt("broker MQTT menolak koneksi: " + _ALASAN[kode], kode)
+        }
+        jika ada == 1 dan diri._konf["sesi_bersih"] { _rusak("broker mengaku menyimpan sesi bersih") }
+        diri.sesi_ada = ada == 1
+    }
+
+    # Sambung lagi dengan jeda yang berlipat dan diacak, supaya ribuan klien
+    # tidak menyerbu broker yang baru pulih bersamaan. Langganan dipasang
+    # kembali bila broker tidak menyimpannya, lalu pesan QoS 1 yang belum
+    # diakui dikirim ulang. Penolakan (kredensial, izin) tidak dicoba lagi;
+    # langganan yang kini ditolak dilepas dan dilaporkan sesudah sisanya pulih.
+    sambung_ulang(percobaan=10) {
+        jika tidak _adalah_bulat(percobaan) atau percobaan < 1 {
+            naikkan GalatNilai("mqtt: percobaan harus bulat >= 1")
+        }
+        diri.tutup()
+        variabel jeda = diri._konf["jeda_awal"]
+        variabel ke = 1
+        selagi benar {
+            variabel gagal = kosong
+            coba {
+                diri._buka()
+                diri._pulihkan()
+                kembalikan ke
+            } kecuali GalatKoneksiMqtt sebagai e {
+                gagal = e
+            } kecuali GalatDitolakMqtt sebagai e {
+                # Langganan yang ditolak dilaporkan, koneksinya tetap dipakai.
+                jika e.kode != 3 { naikkan e }
+                gagal = e
+            }
+            jika ke >= percobaan { naikkan gagal }
+            jeda = min(jeda, diri._konf["jeda_maks"])
+            henti(jeda * (0.5 + acak() / 2))
+            jeda = jeda * 2
+            ke = ke + 1
+        }
+    }
+
+    _pulihkan() {
+        # Ditandai sampai SEMUA terpasang: bila koneksi putus di tengah, broker
+        # menjawab percobaan berikutnya dengan "sesi ada" untuk sesi yang baru
+        # terisi sebagian.
+        jika tidak diri.sesi_ada { diri._pasang_lagi = benar }
+        variabel ditolak = kosong
+        jika diri._pasang_lagi {
+            untuk pola dalam daftar(diri._langganan) {
+                coba {
+                    diri._minta_langganan(pola, diri._langganan[pola])
+                } kecuali GalatDitolakMqtt sebagai e {
+                    # Dilupakan, supaya sambung_ulang() tidak gagal selamanya.
+                    hapus_kunci(diri._langganan, pola)
+                    ditolak = e
+                }
+            }
+            diri._pasang_lagi = salah
+        }
+        jika diri._tertunda != kosong { diri._kirim_tertunda(diri.sesi_ada) }
+        jika ditolak != kosong { naikkan ditolak }
+    }
+
+    # --- transport ---
+
+    _perlu_hidup() {
+        jika diri._soket == kosong {
+            naikkan GalatKoneksiMqtt("koneksi MQTT tidak tersedia (" + diri._sebab +
+                                     "); panggil sambung_ulang()")
+        }
+    }
+
+    _kirim(data) {
+        diri._perlu_hidup()
+        coba {
+            soket_batas_waktu(diri._soket, diri._konf["batas_waktu"])
+            soket_tulis(diri._soket, data)
+        } kecuali Galat sebagai e {
+            diri._terputus("koneksi MQTT terputus: " + e.pesan)
+        }
+        diri._kirim_terakhir = waktu()
+    }
+
+    # Satu kali baca paling lama `detik`. `kosong` berarti batas waktu habis.
+    _baca(detik) {
+        variabel data = kosong
+        coba {
+            soket_batas_waktu(diri._soket, detik)
+            data = soket_baca_bita(diri._soket)
+        } kecuali GalatOS sebagai e {
+            diri._terputus("koneksi MQTT terputus: " + e.pesan)
+        } kecuali Galat sebagai e {
+            # Batas waktu satu-satunya galat baca yang bukan GalatOS.
+            jika "melewati batas waktu" dalam e.pesan { kembalikan kosong }
+            diri._terputus("koneksi MQTT terputus: " + e.pesan)
+        }
+        jika panjang(data) == 0 { diri._terputus("koneksi MQTT ditutup broker") }
+        kembalikan data
+    }
+
+    # Mengirim PINGREQ bila sudah setengah selang keep-alive tanpa kiriman, dan
+    # mengembalikan detik sampai pemeriksaan berikutnya. Setengah, karena
+    # waktu() bisa meleset hampir satu detik. Jam yang mundur dianggap lewat.
+    _jaga() {
+        variabel selang = diri._konf["jaga_hidup"] / 2
+        jika selang == 0 { kembalikan diri._konf["batas_waktu"] }
+        variabel lewat = waktu() - diri._kirim_terakhir
+        jika lewat >= selang atau lewat < 0 {
+            diri._kirim([192, 0])
+            lewat = 0
+            # PINGREQ berikutnya tetap dikirim selagi yang lama belum dijawab
+            # (jawabannya mungkin antre di belakang pesan), tetapi tenggat yang
+            # lama tidak diperpanjang.
+            jika diri._ping == kosong { diri._ping = _Tenggat(diri._konf["batas_waktu"]) }
+        }
+        jika diri._ping != kosong { kembalikan diri._konf["batas_waktu"] }
+        kembalikan selang - lewat
+    }
+
+    # Paket berikutnya, atau `kosong` bila tenggat lewat. Paket yang baru
+    # sebagian diterima tetap tersimpan untuk panggilan berikutnya.
+    _ambil_paket(t) {
+        variabel sudah_baca = salah
+        selagi benar {
+            variabel p = kosong
+            coba {
+                p = diri._pengurai.ambil()
+            } kecuali GalatProtokolMqtt sebagai e {
+                diri._putus("terputus")
+                naikkan e
+            }
+            jika p != kosong { kembalikan p }
+            jika sudah_baca dan t.habis() { kembalikan kosong }
+            sudah_baca = benar
+            variabel lama = min(diri._jaga(), diri._konf["batas_waktu"])
+            jika t.sisa != kosong { lama = min(lama, t.sisa) }
+            lama = max(lama, 0.01)
+            variabel data = diri._baca(lama)
+            jika data != kosong {
+                diri._pengurai.isi(data)
+                diri._diam = _Tenggat(diri._konf["batas_waktu"])
+                lanjut
+            }
+            t.lewat(lama)
+            # Diperiksa hanya sesudah baca yang kosong: program yang lama tidak
+            # memanggil klien mungkin punya jawabannya di penyangga soket.
+            diri._diam.lewat(lama)
+            jika diri._pengurai.tersisa() > 0 dan diri._diam.habis() {
+                diri._terputus("koneksi MQTT macet di tengah paket")
+            }
+            jika diri._ping != kosong {
+                diri._ping.lewat(lama)
+                jika diri._ping.habis() { diri._terputus("broker MQTT tidak menjawab PINGREQ") }
+            }
+        }
+    }
+
+    # Paket yang tidak sedang ditunggu.
+    _tangani(p) {
+        coba {
+            jika p[0] == _PINGRESP {
+                diri._ping = kosong
+            } jika_lain p[0] == _PUBLISH {
+                diri._antrekan(_urai_terbit(p[1], p[2]))
+            } jika_lain p[0] != _PUBACK {
+                _rusak("jawaban yang tidak diminta")
+            }
+        } kecuali GalatProtokolMqtt sebagai e {
+            diri._putus("terputus")
+            naikkan e
+        }
+    }
+
+    _antrekan(pesan) {
+        variabel n = panjang(pesan.isi)
+        variabel sesak = diri._bita_masuk + n > diri._konf["maks_paket"] * 4
+        jika sesak atau panjang(diri._masuk) >= _MAKS_ANTREAN {
+            naikkan GalatProtokolMqtt("antrean pesan MQTT masuk penuh; panggil terima() lebih sering")
+        }
+        pesan._koneksi = diri._koneksi
+        tambah(diri._masuk, pesan)
+        diri._bita_masuk = diri._bita_masuk + n
+    }
+
+    # Menunggu jawaban `tipe` untuk paket `id`; pesan yang datang selama itu
+    # masuk antrean. Tanpa jawaban, koneksi ditutup: jawaban yang terlambat
+    # tidak boleh terbaca sebagai jawaban permintaan lain.
+    _tunggu(tipe, id, nama) {
+        variabel t = _Tenggat(diri._konf["batas_waktu"])
+        selagi benar {
+            variabel p = diri._ambil_paket(t)
+            jika p != kosong dan p[0] == tipe dan (tipe == _PINGRESP atau p[2][0] * 256 + p[2][1] == id) {
+                jika tipe == _PINGRESP { diri._ping = kosong }
+                kembalikan p[2]
+            }
+            # habis() juga diperiksa saat paket lain terus mengalir.
+            jika p == kosong atau t.habis() {
+                diri._terputus(f"broker MQTT tidak menjawab {nama} dalam batas waktu")
+            }
+            diri._tangani(p)
+        }
+    }
+
+    _id_baru() {
+        diri._id = diri._id % 65535 + 1
+        kembalikan diri._id
+    }
+
+    # --- terbit ---
+
+    # QoS 0: dikirim sekali, tanpa kepastian. QoS 1: kembali sesudah broker
+    # mengakui. Bila galat koneksi muncul pada QoS 1, pesan disimpan dan
+    # dikirim ulang oleh sambung_ulang(); jangan memanggil terbit() lagi untuk
+    # pesan yang sama.
+    terbit(topik, isi, qos=0, simpan=salah) {
+        _periksa_qos(qos)
+        _periksa_logika(simpan, "simpan")
+        variabel data = _isi_bita(isi)
+        variabel id = 0
+        jika qos == 1 { id = diri._id_baru() }
+        variabel paket = _enkode_terbit(topik, data, qos, simpan, id, salah)
+        diri._perlu_hidup()
+        jika qos == 0 {
+            diri._kirim(paket)
+            kembalikan kosong
+        }
+        diri._tertunda = [topik, data, simpan, id]
+        diri._kirim(paket)
+        diri._tunggu(_PUBACK, id, "PUBLISH")
+        diri._tertunda = kosong
+    }
+
+    _kirim_tertunda(ganda) {
+        variabel x = diri._tertunda
+        diri._kirim(_enkode_terbit(x[0], x[1], 1, x[2], x[3], ganda))
+        diri._tunggu(_PUBACK, x[3], "PUBLISH")
+        diri._tertunda = kosong
+    }
+
+    # --- langganan ---
+
+    # langgan("gudang/+/suhu", qos=1) -> QoS yang diberikan broker, yang boleh
+    # lebih rendah dari yang diminta.
+    langgan(pola, qos=0) {
+        _periksa_qos(qos)
+        variabel diberi = diri._minta_langganan(pola, qos)
+        diri._langganan[pola] = qos
+        kembalikan diberi
+    }
+
+    _minta_langganan(pola, qos) {
+        variabel id = diri._id_baru()
+        diri._kirim(_paket(130, _dua_bita(id) + _pola(pola) + [qos]))
+        variabel kode = diri._tunggu(_SUBACK, id, "SUBSCRIBE")[2]
+        jika kode == 128 {
+            naikkan GalatDitolakMqtt("broker MQTT menolak langganan: " + pola, kode)
+        }
+        jika kode > qos {
+            diri._putus("terputus")
+            _rusak("SUBACK tidak sah")
+        }
+        kembalikan kode
+    }
+
+    berhenti_langgan(pola) {
+        variabel id = diri._id_baru()
+        diri._kirim(_paket(162, _dua_bita(id) + _pola(pola)))
+        diri._tunggu(_UNSUBACK, id, "UNSUBSCRIBE")
+        jika pola dalam diri._langganan { hapus_kunci(diri._langganan, pola) }
+    }
+
+    # --- terima ---
+
+    # terima(10) -> Pesan, atau `kosong` bila 10 detik berlalu. Tanpa tenggat
+    # menunggu terus (keep-alive tetap jalan). Pesan QoS 1 yang diserahkan
+    # sebelumnya diakui di sini: meminta pesan baru berarti yang lama selesai.
+    terima(tenggat=kosong) {
+        jika tenggat != kosong dan (tidak _adalah_angka(tenggat) atau tenggat < 0) {
+            naikkan GalatNilai("mqtt: tenggat harus angka >= 0 atau kosong")
+        }
+        diri.akui()
+        # Juga saat pesannya sudah tertampung: tanpa ini, program yang mengolah
+        # banyak pesan pelan-pelan tidak pernah mengirim apa pun ke broker.
+        jika diri._soket != kosong { diri._jaga() }
+        variabel t = _Tenggat(tenggat)
+        selagi panjang(diri._masuk) == 0 {
+            diri._perlu_hidup()
+            variabel p = diri._ambil_paket(t)
+            jika p == kosong { kembalikan kosong }
+            diri._tangani(p)
+        }
+        variabel pesan = diri._masuk[0]
+        diri._masuk = diri._masuk[1:]
+        diri._bita_masuk = diri._bita_masuk - panjang(pesan.isi)
+        jika pesan.qos == 1 { diri._perlu_akui = pesan }
+        kembalikan pesan
+    }
+
+    # Mengakui pesan QoS 1 terakhir sekarang juga, mis. sebelum tutup().
+    # salah bila tidak ada, atau koneksinya sudah berganti: broker akan
+    # mengirim pesan itu lagi bila sesinya menetap.
+    akui() {
+        variabel pesan = diri._perlu_akui
+        diri._perlu_akui = kosong
+        jika pesan == kosong atau diri._soket == kosong atau pesan._koneksi != diri._koneksi {
+            kembalikan salah
+        }
+        diri._kirim(_paket(64, _dua_bita(pesan._id)))
+        kembalikan benar
+    }
+
+    # Memastikan broker masih menjawab. Panggil sesekali selama pekerjaan yang
+    # lebih lama dari jaga_hidup.
+    ping() {
+        diri._kirim([192, 0])
+        diri._tunggu(_PINGRESP, 0, "PINGREQ")
+        kembalikan benar
+    }
+}
+
+# sambung(konfigurasi) -> Klien yang sudah diterima broker.
+fungsi sambung(konfigurasi=kosong) {
+    kembalikan Klien(konfigurasi)
+}

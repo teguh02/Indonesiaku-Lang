@@ -26,3 +26,9 @@ tests/data/templat/**/*.html text eol=lf
 # miniz yang di-vendor: byte harus persis sama dengan arsip rilis resmi supaya
 # SHA-256 di src/vendor/miniz/PROVENANCE.md bisa dicek ulang (LICENSE-nya CRLF).
 src/vendor/miniz/* -text
+
+# Vendor lain (upstream-nya LF): jangan jadikan CRLF di Windows, supaya hash di
+# PROVENANCE.md/SHA256SUMS bisa dicek dengan alat biasa.
+src/sqlite3.c text eol=lf
+src/sqlite3.h text eol=lf
+src/vendor/mbedtls/** text eol=lf

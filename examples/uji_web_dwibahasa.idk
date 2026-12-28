@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Uji aplikasi dua bahasa (examples/web_dwibahasa.idk) tanpa membuka port.
+#
+# Jalankan:  indk uji examples/uji_web_dwibahasa.idk
+
+impor web_dwibahasa
+impor uji_http
+
+NBSP = chr(160)
+
+fungsi _buka(jalur) {
+    kembalikan uji_http.klien(web_dwibahasa.app).ambil(jalur)
+}
+
+fungsi uji_akar_dialihkan() {
+    _buka("/").pastikan_status(303).pastikan_kepala("Location", "/id")
+}
+
+fungsi uji_halaman_indonesia() {
+    variabel r = _buka("/id?nama=Budi&barang=1200").pastikan_status(200)
+    r.pastikan_badan_berisi("<html lang=\"id\">").pastikan_badan_berisi("<p>Halo, Budi!</p>")
+    r.pastikan_badan_berisi("<p>1.200 barang di keranjang</p>")
+    r.pastikan_badan_berisi("<p>Total: Rp" + NBSP + "222.000.000</p>")
+    r.pastikan_badan_berisi("<p>Hemat 12,5% sampai 31 Desember 2026</p>")
+}
+
+fungsi uji_halaman_inggris() {
+    variabel r = _buka("/en?barang=1200").pastikan_status(200)
+    r.pastikan_badan_berisi("<html lang=\"en\">").pastikan_badan_berisi("<p>Hello, Guest!</p>")
+    r.pastikan_badan_berisi("<p>1,200 items in your cart</p>")
+    r.pastikan_badan_berisi("<p>Total: $15,000.00</p>")
+    r.pastikan_badan_berisi("<p>Save 12.5% until December 31, 2026</p>")
+}
+
+fungsi uji_bentuk_jamak() {
+    _buka("/en?barang=0").pastikan_badan_berisi("<p>0 items in your cart</p>")
+    _buka("/en?barang=1").pastikan_badan_berisi("<p>1 item in your cart</p>")
+    _buka("/en?barang=2").pastikan_badan_berisi("<p>2 items in your cart</p>")
+    _buka("/id?barang=1").pastikan_badan_berisi("<p>1 barang di keranjang</p>")
+}
+
+fungsi uji_nama_di_escape_dan_tidak_diurai() {
+    variabel r = _buka("/id?nama=%3Cscript%3E%7Bnama%7D%26caf%C3%A9").pastikan_status(200)
+    r.pastikan_badan_berisi("<p>Halo, &lt;script&gt;{nama}&amp;café!</p>")
+}
+
+fungsi uji_bahasa_tidak_dikenal() {
+    _buka("/fr").pastikan_status(404)
+    _buka("/id-ID").pastikan_status(404)
+}
+
+fungsi uji_terjemahan_lengkap() {
+    pastikan web_dwibahasa.PESAN.periksa() == [], web_dwibahasa.PESAN.periksa()
+}

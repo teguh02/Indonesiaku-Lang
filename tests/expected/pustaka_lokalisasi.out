@@ -1,0 +1,89 @@
+== angka ==
+0 | 0
+-7 | -7
+999 | 999
+1.000 | 1,000
+-1.234.567 | -1,234,567
+1.234,568 | 1,234.568
+0,3 | 0.3
+1.000.000.000.000.000.000.000 | 1,000,000,000,000,000,000,000
+0 | 0
+9.223.372.036.854.775.807 | 9,223,372,036,854,775,807
+-9.223.372.036.854.775.808 | -9,223,372,036,854,775,808
+0 | 0
+7,5 | 7.5
+1.234.567.890.123.456.789.012.345.678.901.234.567.890,5 | 1,234,567,890,123,456,789,012,345,678,901,234,567,890.5
+2,00 | 2.00
+1.500 1,500
+== pembulatan ==
+0.5 0 1 0
+1.5 0 2 2
+2.5 0 3 2
+-2.5 0 -3 -2
+2.500001 0 3 3
+1.005 2 1.01 1.00
+999.995 2 1,000.00 1,000.00
+-0.004 2 0.00 0.00
+1.5
+tolak -> nilai punya lebih dari 2 angka di belakang koma dan pembulatan = "tolak"
+== persen ==
+26% | 26%
+-1.234,57% | -1,234.57%
+100% | 100%
+== uang ==
+Rp·1.234.567 | IDR·1,234,567
+-Rp·1.235 | -IDR·1,235
+Rp·0 | IDR·0
+US$12.345,67 | $12,345.67
+-US$1.234,50 | -$1,234.50
+US$0,00 | $0.00
+JP¥1.234.567 | ¥1,234,567
+-JP¥1.235 | -¥1,235
+JP¥0 | ¥0
+$0.05 -$0.05
+Rp·15.000,75
+$92,233,720,368,547,758.07
+== waktu ==
+Selasa, 05 Maret 2024 | Tuesday, March 5, 2024
+Selasa, 05 Maret 2024 pukul 00.07 | Tuesday, March 5, 2024 at 12:07 AM
+5 Maret 2024 | March 5, 2024
+5 Maret 2024 pukul 00.07 | March 5, 2024 at 12:07 AM
+5 Mar 2024 | Mar 5, 2024
+5 Mar 2024, 00.07 | Mar 5, 2024, 12:07 AM
+05/03/24 | 3/5/24
+05/03/24, 00.07 | 3/5/24, 12:07 AM
+00.07.09 | 12:07:09 AM
+12.07 | 12:07 PM
+Sel, 5 Mar jam 0 o'clock – 12 | Tue, 5 Mar jam 0 o'clock – 12
+== jamak ==
+0 lain | 0 lain
+1 lain | 1 satu
+2 lain | 2 lain
+-1 lain | -1 satu
+1.0 lain | 1.0 satu
+"1.0" lain | "1.0" satu
+1.5 lain | 1.5 lain
+"1.0001" lain | "1.0001" satu
+"10000000000000000000000001" lain | "10000000000000000000000001" lain
+== galat ==
+locale -> locale tidak dikenal: "en-GB"; yang tersedia: en-US, id-ID
+tag -> tag bahasa tidak sah: "../etc"
+tag panjang -> tag bahasa lebih dari 35 karakter
+tag angka -> tag bahasa harus teks seperti "id-ID", bukan angka
+nan -> nan dan takhingga tidak bisa diformat
+koma -> bukan teks desimal seperti "-1234.50": "1.234,5"
+eksponen -> bukan teks desimal seperti "-1234.50": "1e9999999"
+titik -> bukan teks desimal seperti "-1234.50": "5."
+kosong -> bukan teks desimal seperti "-1234.50": ""
+logika -> nilai harus angka atau teks desimal, bukan logika
+1333
+raksasa -> bilangan lebih dari 1000 digit
+desimal -> desimal harus bulat 0 sampai 20
+cara -> pembulatan harus salah satu dari: menjauhi_nol, genap, tolak
+uang desimal -> jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti "19.99", bukan desimal
+uang 15000.0 -> jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti "19.99", bukan desimal
+mata uang -> mata uang tidak dikenal: "XYZ"; tambahkan dengan daftarkan_mata_uang()
+gaya -> gaya tidak dikenal: "full"; pilih: lengkap, panjang, sedang, pendek
+waktu -> waktu harus TanggalWaktu dari modul tanggal_waktu, bukan teks
+pola -> bagian pola tidak dikenal: "QQ"; tulis teks biasa di antara tanda '
+petik -> tanda ' di pola tidak ditutup: "d 'x"

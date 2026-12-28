@@ -1,0 +1,7 @@
+mqtt.sambung(): sandi tidak dikirim tanpa TLS ke host bukan lokal; nyalakan tls, atau setel sandi_tanpa_tls: benar bila disengaja
+[baris 372, kolom 92] dalam _konfigurasi()
+    …l sandi_tanpa_tls: benar bila disengaja")
+                                             ^
+[baris 414, kolom 46] dalam init()
+[baris 833, kolom 33] dalam sambung()
+[baris 3, kolom 86] dalam skrip

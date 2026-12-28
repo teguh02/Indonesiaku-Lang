@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul lokalisasi: katalog pesan, cadangan bahasa, dan locale tambahan.
+impor lokalisasi
+impor tanggal_waktu
+dari lokalisasi impor Katalog, GalatLokalisasi
+
+fungsi galat(nama, f) {
+    coba {
+        cetak(nama, "->", f())
+    } kecuali GalatLokalisasi sebagai e {
+        cetak(nama, "->", e.pesan)
+    }
+}
+
+variabel k = Katalog({
+    "id": {
+        "salam": "Halo, {nama}!",
+        "barang": "{n} barang untuk {nama}",
+        "hanya_id": {"lain": "{n} berkas"},
+        "kurung": "{{{nama}}} dan {{n}}",
+        "menu": "Menu ☕ harian"
+    },
+    "en": {
+        "salam": "Hello, {nama}!",
+        "barang": {"satu": "one item for {nama}", "lain": "{n} items for {nama}"}
+    },
+    "en-GB": {"salam": "Good day, {nama}!"}
+}, "id-ID")
+
+fungsi bagian_pesan() {
+    cetak("== pesan ==")
+    untuk l dalam ["id-ID", "id", "en-US", "en-GB", "fr-FR"] {
+        cetak(l, k.pesan("salam", l, {"nama": "Siti"}))
+    }
+    cetak(k.pesan("menu", "en-US"))
+    cetak(k.pesan("kurung", "id", {"nama": "x"}))
+    # Parameter hanya disalin: tidak diurai ulang, tidak dievaluasi, tidak di-escape.
+    cetak(k.pesan("salam", "id", {"nama": "{nama} <b>日本</b> {{"}))
+    cetak(k.pesan("salam", "id", {"nama": 2024, "tak_dipakai": kosong}))
+}
+
+fungsi bagian_jamak() {
+    cetak("== jamak ==")
+    untuk n dalam [0, 1, 2, 1234, 1.5] {
+        cetak(k.jamak("barang", n, "en-US", {"nama": "Ayu"}), "|", k.jamak("barang", n, "id", {"nama": "Ayu"}))
+    }
+    # Pesan cadangan memakai tata bahasa dan format bahasa cadangan itu.
+    cetak(k.jamak("hanya_id", 1234, "en-US"), "|", k.jamak("barang", 1234, "en-GB", {"nama": "Ayu"}))
+}
+
+# Pesan khusus wilayah tanpa data locale memakai aturan bahasanya (en-US).
+fungsi bagian_wilayah() {
+    cetak("== wilayah ==")
+    variabel w = Katalog({
+        "id": {"b": "{n} barang", "c": "C"},
+        "id-ID": {"b": "{n} buah"},
+        "en": {"b": "{n} x", "c": "C"},
+        "en-GB": {"b": {"satu": "{n} parcel", "lain": "{n} parcels"}},
+        "su": {"b": "{n} hiji", "c": "C"}
+    }, "id-ID")
+    cetak(w.jamak("b", 1, "en-GB"), "|", w.jamak("b", 1200, "en-GB"), "|", w.jamak("b", 2, "id"), "|", w.jamak("b", 2, "id-ID"))
+    cetak(w.periksa())
+    galat("tanpa aturan", fungsi() { kembalikan w.jamak("b", 1, "su-ID") })
+}
+
+fungsi bagian_galat() {
+    cetak("== galat ==")
+    galat("kurang", fungsi() { kembalikan k.pesan("salam", "en-US") })
+    galat("jenis parameter", fungsi() { kembalikan k.pesan("salam", "id", {"nama": 1.5}) })
+    galat("bukan kamus", fungsi() { kembalikan k.pesan("salam", "id", ["x"]) })
+    galat("kunci hilang", fungsi() { kembalikan k.pesan("tak_ada", "en-US") })
+    galat("bentuk jamak", fungsi() { kembalikan k.pesan("barang", "en-US") })
+    galat("n diisi", fungsi() { kembalikan k.jamak("barang", 1, "en", {"n": 2, "nama": "x"}) })
+    galat("bawaan", fungsi() { kembalikan Katalog({"en": {}}, "id") })
+    galat("ganda", fungsi() { kembalikan Katalog({"id-ID": {}, "id_id": {}}, "id") })
+    galat("tanpa lain", fungsi() { kembalikan Katalog({"id": {"a": {"satu": "x"}}}, "id") })
+    galat("bentuk", fungsi() { kembalikan Katalog({"id": {"a": {"one": "x"}}}, "id") })
+    galat("kurung buka", fungsi() { kembalikan Katalog({"id": {"a": "halo {nama"}}, "id") })
+    galat("kurung tutup", fungsi() { kembalikan Katalog({"id": {"a": "halo }"}}, "id") })
+    galat("ekspresi", fungsi() { kembalikan Katalog({"id": {"a": "{keluar(1)}"}}, "id") })
+    variabel longgar = Katalog({"id": {}}, "id", kunci_hilang = "kunci")
+    cetak(longgar.pesan("tak_ada", "id"), longgar.jamak("tak_ada", 2, "id"))
+}
+
+fungsi bagian_periksa() {
+    cetak("== periksa ==")
+    untuk x dalam k.periksa() {
+        cetak(x)
+    }
+    cetak(Katalog({"id": {"a": "{x}"}, "en": {"a": "{y}", "b": ""}}, "id").periksa())
+    cetak(Katalog({"id": {"a": "{x}"}, "en": {"a": "{x}!"}}, "id").periksa())
+}
+
+fungsi _jamak_ru(bulat, pecahan) {
+    jika pecahan != "" { kembalikan "lain" }
+    jika bulat % 10 == 1 dan bulat % 100 != 11 { kembalikan "satu" }
+    jika bulat % 10 dalam [2, 3, 4] dan tidak (bulat % 100 dalam [12, 13, 14]) { kembalikan "sedikit" }
+    kembalikan "banyak"
+}
+
+fungsi bagian_daftarkan() {
+    cetak("== locale sendiri ==")
+    lokalisasi.daftarkan("en-GB", {
+        "tanggal": {"lengkap": "EEEE, d MMMM y", "panjang": "d MMMM y", "sedang": "d MMM y", "pendek": "dd/MM/y"},
+        "jam": {"sedang": "HH:mm:ss", "pendek": "HH:mm"},
+        "simbol_uang": {"USD": "US$", "GBP": "£"}
+    }, dasar = "en-US")
+    lokalisasi.daftarkan("ru-RU", {"ribuan": chr(160), "desimal": ",", "pola_uang": "{angka}" + chr(160) + "{simbol}",
+                                   "jamak": _jamak_ru}, dasar = "en-US")
+    lokalisasi.daftarkan_mata_uang("GBP", 2)
+    lokalisasi.daftarkan_mata_uang("KWD", 3, "KD")
+    cetak(lokalisasi.daftar_lokal())
+    variabel w = tanggal_waktu.buat(2024, 3, 5, 13, 7)
+    cetak(lokalisasi.format_tanggal_jam(w, "en-GB", "pendek"), lokalisasi.format_tanggal_jam(w, "en-US", "pendek"))
+    cetak(lokalisasi.format_uang(1234567, "GBP", "en-GB"), lokalisasi.format_uang(12345, "KWD", "en-GB"))
+    cetak(ganti(lokalisasi.format_uang("-1234.5", "GBP", "ru"), chr(160), "·"))
+    cetak([lokalisasi.bentuk_jamak(n, "ru") untuk n dalam [1, 2, 5, 11, 21, 112, 1.5]])
+    # Data yang terdaftar tidak ikut berubah bila objek asalnya diubah.
+    variabel hari = ["A", "B", "C", "D", "E", "F", "G"]
+    lokalisasi.daftarkan("jv-ID", {"hari": hari}, dasar = "id-ID")
+    hari[1] = 99
+    cetak(lokalisasi.format_pola(w, "EEEE", "jv"))
+    galat("gaya asing", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"jam": {"sedang": "HH", "pendek": "HH", "mini": "H"}}, dasar = "id-ID") })
+    galat("jamak bukan fungsi", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"jamak": 1}, dasar = "id-ID") })
+    galat("bahasa saja", fungsi() { kembalikan lokalisasi.daftarkan("id", {}, dasar = "id-ID") })
+    galat("terdaftar", fungsi() { kembalikan lokalisasi.daftarkan("id-ID", {}) })
+    galat("belum lengkap", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"desimal": "."}) })
+    galat("kunci asing", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"koma": "."}, dasar = "id-ID") })
+    galat("pemisah sama", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"desimal": "."}, dasar = "id-ID") })
+    galat("bulan kurang", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"bulan": ["Januari"]}, dasar = "id-ID") })
+    galat("pola rusak", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"jam": {"sedang": "jj", "pendek": "HH"}}, dasar = "id-ID") })
+    galat("jamak rusak", fungsi() { kembalikan lokalisasi.daftarkan("ms-MY", {"jamak": fungsi(b, p) { kembalikan "other" }}, dasar = "id-ID") })
+    cetak("ms-MY" dalam lokalisasi.daftar_lokal())
+    galat("mata uang ganda", fungsi() { kembalikan lokalisasi.daftarkan_mata_uang("IDR", 2) })
+    galat("kode", fungsi() { kembalikan lokalisasi.daftarkan_mata_uang("eur", 2) })
+}
+
+bagian_pesan()
+bagian_jamak()
+bagian_wilayah()
+bagian_galat()
+bagian_periksa()
+bagian_daftarkan()

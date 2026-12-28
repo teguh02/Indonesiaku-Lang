@@ -1,0 +1,73 @@
+--- zsh ---
+# autocomplete zsh untuk toko-uji (dibuat oleh pustaka cli Indonesiaku)
+# source sesudah compinit
+_toko_uji_lengkapi() {
+    emulate -L zsh
+    local jalur='' k
+    local -a kata
+    for k in "${(@)words[2,CURRENT-1]}"; do
+        case "$jalur $k" in
+            ' barang'|' barang tambah'|' barang tampil'|' Barang') jalur="$jalur $k" ;;
+        esac
+    done
+    case "$jalur" in
+        '') kata=('-h' '--bantuan' '--versi' '-r' '--rinci' 'barang' 'Barang') ;;
+        ' barang') kata=('-h' '--bantuan' 'tambah' 'tampil') ;;
+        ' barang tambah') kata=('-h' '--bantuan' '--harga') ;;
+        ' barang tampil') kata=('-h' '--bantuan') ;;
+        ' Barang') kata=('-h' '--bantuan' '--semua') ;;
+    esac
+    compadd -- "${kata[@]}"
+}
+compdef _toko_uji_lengkapi toko-uji
+--- fish ---
+# autocomplete fish untuk toko-uji (dibuat oleh pustaka cli Indonesiaku)
+function __toko_uji_lengkapi
+    set -l jalur ''
+    set -l token (commandline -opc)
+    set -e token[1]
+    for k in $token
+        switch "$jalur $k"
+            case ' barang' ' barang tambah' ' barang tampil' ' Barang'
+                set jalur "$jalur $k"
+        end
+    end
+    switch "$jalur"
+        case ''
+            printf '%s\n' '-h' '--bantuan' '--versi' '-r' '--rinci' 'barang' 'Barang'
+        case ' barang'
+            printf '%s\n' '-h' '--bantuan' 'tambah' 'tampil'
+        case ' barang tambah'
+            printf '%s\n' '-h' '--bantuan' '--harga'
+        case ' barang tampil'
+            printf '%s\n' '-h' '--bantuan'
+        case ' Barang'
+            printf '%s\n' '-h' '--bantuan' '--semua'
+    end
+end
+complete -c toko-uji -f -a '(__toko_uji_lengkapi)'
+--- powershell ---
+# autocomplete PowerShell untuk toko-uji (dibuat oleh pustaka cli Indonesiaku)
+Register-ArgumentCompleter -Native -CommandName 'toko-uji' -ScriptBlock {
+    param($kata, $ast, $posisi)
+    $tingkat = New-Object 'System.Collections.Generic.Dictionary[string,string[]]' ([StringComparer]::Ordinal)
+    $tingkat[''] = @('-h', '--bantuan', '--versi', '-r', '--rinci', 'barang', 'Barang')
+    $tingkat[' barang'] = @('-h', '--bantuan', 'tambah', 'tampil')
+    $tingkat[' barang tambah'] = @('-h', '--bantuan', '--harga')
+    $tingkat[' barang tampil'] = @('-h', '--bantuan')
+    $tingkat[' Barang'] = @('-h', '--bantuan', '--semua')
+    $jalur = ''
+    foreach ($e in ($ast.CommandElements | Select-Object -Skip 1)) {
+        if ($e.Extent.EndOffset -ge $posisi) { break }
+        $calon = $jalur + ' ' + $e.Extent.Text
+        if ($tingkat.ContainsKey($calon)) { $jalur = $calon }
+    }
+    $tingkat[$jalur] | Where-Object { $_.StartsWith($kata, [StringComparison]::Ordinal) } | ForEach-Object {
+        New-Object System.Management.Automation.CompletionResult $_, $_, 'ParameterValue', $_
+    }
+}
+bash: 9 dari 9 nama berbahaya ditolak
+nama "alat; touch bocor" tidak bisa masuk skrip autocomplete: hanya huruf ASCII, angka, '-', '_' dan '.'
+zsh: 9 dari 9 nama berbahaya ditolak
+fish: 9 dari 9 nama berbahaya ditolak
+powershell: 9 dari 9 nama berbahaya ditolak

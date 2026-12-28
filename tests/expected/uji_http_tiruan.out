@@ -1,0 +1,30 @@
+2026-08-17T03:00:00Z 2026-08-17T10:00:00+07:00
+2026-08-17T11:00:00+07:00 1786939200
+1970-01-01T00:00:00Z
+2026-08-17T11:00:00+07:00
+GalatUji: peniru ini sedang dipakai; buat yang baru untuk blok bersarang
+terlambat: 0
+terlambat: 1
+jam asli kembali: benar
+GalatUji: tiru_waktu(): bukan tanggal ISO 8601 yang sah: "kemarin" (tahun harus 4 digit)
+GalatUji: tiru_waktu() memerlukan detik Unix atau teks ISO 8601
+["a@contoh.id"]
+toko@contoh.id ["a@contoh.id"] Pesanan é Terima kasih smtp.tidak-ada.invalid
+{"b@contoh.id": (550, "ditolak (tiruan)")}
+GalatSmtp 451 ["b@contoh.id", "c@contoh.id"]
+koneksi ke smtp.tidak-ada.invalid terputus (tiruan)
+ditolak: kepada tidak boleh memuat CR, LF, atau karakter kontrol
+3 surel
+(siapkan)
+[{"nama": "kopi"}]
+(siapkan)
+[]
+berkas dibuat: salah
+blok baru mulai kosong
+jenis basis data tidak dikenal: 'orakel'; yang didukung: sqlite, mysql, postgres
+skema gagal
+skema gagal
+tes gagal
+jam asli: benar
+surel asli
+db asli: benar

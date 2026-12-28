@@ -2032,6 +2032,57 @@ galat> alat: galat: perintah tidak dikenal: "lompat" (pilih dari sapa, gagal)
 
 Pesan galat dialihkan ke stdout lewat `galat=` supaya bisa dibandingkan; tanpa itu keduanya ditulis ke stderr. `jalankan()` mengembalikan kode, tidak memanggil `keluar()`.
 
+#### CLM-01 — Modul `cli`: nilai dari lingkungan dan berkas, opsi rahasia, nama berbahaya (belum dirilis)
+
+Berkas `CLM-01.idk`:
+
+```indonesiaku
+# Prioritas argumen > lingkungan > berkas > bawaan; rahasia disamarkan
+impor cli
+tulis_semua("cli15.toml", "[server]\nport = 8080\n")
+app = cli.Perintah("alat", galat = fungsi(t) { cetak("galat> " + t) })
+app.konfigurasi("cli15.toml")
+app.argumen("--port", bawaan = 80, jenis_nilai = "bulat", lingkungan = "ALAT_PORT", kunci = "server.port")
+app.argumen("--sandi", lingkungan = "ALAT_SANDI", rahasia = benar)
+app.tangani(fungsi(a) { cetak(a) })
+cetak(app.jalankan([], isi_lingkungan = {}))
+cetak(app.jalankan([], isi_lingkungan = {"ALAT_PORT": "9000", "ALAT_SANDI": "RAHASIA"}))
+cetak(app.jalankan(["--port", "1"], isi_lingkungan = {"ALAT_PORT": "x"}))
+cetak(app.jalankan(["--sandii=RAHASIA"], isi_lingkungan = {}))
+hapus_berkas("cli15.toml")
+app.argumen("--x$(id)", aksi = "benar")
+untuk buat dalam [app.skrip_lengkapi_bash, app.skrip_lengkapi_zsh, app.skrip_lengkapi_fish, app.skrip_lengkapi_powershell] {
+    coba {
+        buat()
+        cetak("TIDAK DITOLAK")
+    } kecuali e {
+        cetak("ditolak")
+    }
+}
+```
+
+Jalankan `indk CLM-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+Hasil(port=8080, sandi=***, perintah="")
+0
+Hasil(port=9000, sandi=***, perintah="")
+0
+Hasil(port=1, sandi=***, perintah="")
+0
+galat> pemakaian: alat [-h] [--port PORT] [--sandi SANDI]
+galat> alat: galat: argumen tidak dikenal: --sandii
+2
+ditolak
+ditolak
+ditolak
+ditolak
+```
+
+Teks `RAHASIA` tidak boleh muncul di keluaran mana pun.
+
 #### UJH-01 — Modul `uji_http`: uji aplikasi web tanpa port, JSON, kuki, asersi gagal
 
 Berkas `UJH-01.idk`:
@@ -2067,6 +2118,82 @@ status diharapkan 200, didapat 201 [POST /gema -> 201; badan: "{\"byte\":14}"]
 ```
 
 `Content-Length` dihitung dalam byte: `{"kopi":"☕"}` adalah 14 byte. Tidak ada port yang dibuka, jadi kasus ini tidak bergantung firewall.
+
+#### UJH-02 — Modul `uji_http`: masuk ber-CSRF, unggah biner, snapshot, peniru (belum dirilis)
+
+Berkas `UJH-02.idk`:
+
+```indonesiaku
+# Formulir CSRF, multipart biner, snapshot eksplisit, peniru yang dipulihkan
+impor web
+impor uji_http
+impor tanggal_waktu
+impor surel
+impor db
+app = web.Aplikasi()
+toko = web.TokoSesi(600)
+app.rute("GET", "/masuk", fungsi(req) {
+    variabel sid = toko.buat({})
+    variabel isi = "<input name='_csrf' value='" + web.token_csrf(toko, sid) + "'>"
+    kembalikan web.set_kuki(web.html(200, isi), "sesi", sid)
+})
+app.rute("POST", "/masuk", fungsi(req) {
+    kembalikan web.teks(200 jika web.periksa_csrf(toko, req) selain 403, "halo")
+})
+app.rute("POST", "/unggah", fungsi(req) { kembalikan web.teks(200, req["berkas"]["f"]["isi"]) })
+k = uji_http.klien(app)
+cetak(k.masuk("/masuk", {"nama": "Ayu"}).status, k.masuk("/masuk", {"_csrf": "palsu"}).status)
+biner = [137, 80, 0, 255, 13, 10, 13, 10]
+cetak(k.kirim("/unggah", berkas = {"f": {"nama_berkas": "a.png", "isi": biner}}).bita() == biner)
+r = k.ambil("/masuk")
+coba {
+    r.pastikan_snapshot("ujh02.txt", samar = {r.csrf(): "<csrf>"}, perbarui = salah)
+} kecuali GalatPenegasan sebagai e {
+    cetak(e.pesan[:29])
+}
+r.pastikan_snapshot("ujh02.txt", samar = {r.csrf(): "<csrf>"}, perbarui = benar)
+cetak(baca_semua("ujh02.txt"))
+hapus_berkas("ujh02.txt")
+coba {
+    dengan uji_http.tiru_waktu("2026-08-17T10:00:00+07:00") sebagai jam {
+        dengan uji_http.tiru_surel() sebagai kotak {
+            dengan uji_http.tiru_basis_data() {
+                jam.maju(60)
+                cetak(tanggal_waktu.sekarang_lokal().iso())
+                surel.Klien("smtp.invalid").kirim(surel.Pesan("a@b.id", "c@d.id", "Halo", teks = "x"))
+                cetak(kotak.terkirim[0]["penerima"])
+                db.sambung({"jenis": "sqlite", "berkas": "ujh02.db"}).eksekusi("CREATE TABLE t (n)")
+                naikkan "tes gagal"
+            }
+        }
+    }
+} kecuali e {
+    cetak(e)
+}
+cetak(tanggal_waktu.sekarang().tahun >= 2026, ada_berkas("ujh02.db"))
+```
+
+Jalankan `indk UJH-02.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+200 403
+benar
+snapshot ujh02.txt belum ada;
+GET /masuk
+200 OK
+Content-Type: text/html; charset=utf-8
+
+<input name='_csrf' value='<csrf>'>
+
+2026-08-17T10:01:00+07:00
+["c@d.id"]
+tes gagal
+benar salah
+```
+
+Tidak ada koneksi yang dibuka. Baris terakhir membuktikan jam asli kembali walau blok `dengan` gagal, dan basis datanya tidak pernah menyentuh disk.
 
 #### VAL-01 — Modul `validasi`: galat per field, URL berbahaya, teks multibahasa
 
@@ -3082,6 +3209,149 @@ ani kosong
 
 Di versi lama nilai kedua baris pertama `salah`.
 
+### MQT — Klien MQTT (Fase 25)
+
+#### MQT-01 — Modul `mqtt`: paket per bita, batas ukuran, aturan sandi (tanpa broker)
+
+Berkas `MQT-01.idk`:
+
+```indonesiaku
+# Modul mqtt tanpa broker: paket per bita, batas ukuran, dan aturan sandi
+impor mqtt
+dari mqtt impor GalatMqtt
+paket = mqtt._enkode_terbit("rumah/☕", [0, 128, 255], 1, salah, 7, salah)
+cetak(paket)
+p = mqtt.Pengurai(100)
+untuk b dalam paket {
+    p.isi([b])
+    hasil = p.ambil()
+    jika hasil != kosong {
+        pesan = mqtt._urai_terbit(hasil[1], hasil[2])
+        cetak(pesan.topik, pesan.isi, pesan.qos)
+    }
+}
+p.isi([48, 255, 255, 255, 127])
+coba {
+    p.ambil()
+} kecuali GalatMqtt sebagai e {
+    cetak("ditolak:", e.pesan)
+}
+untuk konf dalam [{"password": "x"},
+                  {"host": "192.0.2.1", "tls": salah, "pengguna": "u", "sandi": "RAHASIA"},
+                  {"wasiat": {"topik": "w", "qos": 2}}] {
+    coba {
+        mqtt.sambung(konf)
+    } kecuali GalatNilai sebagai e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk MQT-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+[50, 16, 0, 9, 114, 117, 109, 97, 104, 47, 226, 152, 149, 0, 7, 0, 128, 255]
+rumah/☕ [0, 128, 255] 1
+ditolak: paket MQTT melebihi batas 100 bita
+mqtt.sambung(): konfigurasi tidak dikenal: password
+mqtt.sambung(): sandi tidak dikirim tanpa TLS ke host bukan lokal; nyalakan tls, atau setel sandi_tanpa_tls: benar bila disengaja
+mqtt: QoS 2 tidak didukung; pakai 0 atau 1
+```
+
+Yang diperiksa: topik non-ASCII dan isi berisi NUL serta bita di atas 0x7F utuh, paket raksasa ditolak dari kepalanya, salah ketik konfigurasi ditolak, sandi tidak dikirim tanpa TLS ke host bukan lokal (tidak ada koneksi yang dibuka), dan QoS 2 ditolak. Perilaku terhadap broker diuji `tests/mqtt_broker.sh` (OTO-33).
+
+### LOK — Lokalisasi (Fase 24)
+
+#### LOK-01 — Modul `lokalisasi`: angka, uang, dan tanggal `id-ID`/`en-US`
+
+Berkas `LOK-01.idk`:
+
+```indonesiaku
+# Modul lokalisasi: hasil tidak bergantung pada locale OS
+impor lokalisasi
+impor tanggal_waktu
+w = tanggal_waktu.dari_iso("2024-03-05T00:07:09+07:00")
+untuk l dalam ["id-ID", "en-US"] {
+    cetak(lokalisasi.format_angka(-1234567.891, l), lokalisasi.format_persen("0.125", l, desimal = 1))
+    cetak(repr(lokalisasi.format_uang(15000, "IDR", l)), lokalisasi.format_uang("-1234.5", "USD", l), lokalisasi.format_uang(1500, "JPY", l))
+    cetak(lokalisasi.format_tanggal_jam(w, l, "lengkap"))
+    cetak(lokalisasi.format_tanggal(w, l, "pendek"), lokalisasi.format_jam(w, l, "sedang"))
+}
+cetak(lokalisasi.format_uang("2.345", "USD", "en-US"), lokalisasi.format_uang("2.345", "USD", "en-US", pembulatan = "genap"))
+untuk f dalam [fungsi() { lokalisasi.format_angka(1, "en-GB") }, fungsi() { lokalisasi.format_uang(19.99, "USD", "en-US") }] {
+    coba {
+        f()
+    } kecuali e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk LOK-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+-1.234.567,891 12,5%
+"Rp 15.000" -US$1.234,50 JP¥1.500
+Selasa, 05 Maret 2024 pukul 00.07
+05/03/24 00.07.09
+-1,234,567.891 12.5%
+"IDR 15,000" -$1,234.50 ¥1,500
+Tuesday, March 5, 2024 at 12:07 AM
+3/5/24 12:07:09 AM
+$2.35 $2.34
+locale tidak dikenal: "en-GB"; yang tersedia: en-US, id-ID
+jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti "19.99", bukan desimal
+```
+
+Yang diperiksa: hasil sama walau bahasa sistem operasi bukan Indonesia atau Inggris, dua aturan pembulatan, dan uang bertipe desimal ditolak. `Rp`/`IDR` dan angkanya dipisah spasi tak-putus U+00A0, bukan spasi biasa.
+
+#### LOK-02 — Katalog pesan: cadangan, jamak 0/1/banyak, parameter
+
+Berkas `LOK-02.idk`:
+
+```indonesiaku
+# Katalog pesan: cadangan bahasa, bentuk jamak, parameter adalah data
+impor lokalisasi
+k = lokalisasi.Katalog({
+    "id": {"salam": "Halo, {nama}!", "barang": "{n} barang", "menu": "Menu ☕"},
+    "en": {"salam": "Hello, {nama}!", "barang": {"satu": "{n} item", "lain": "{n} items"}}
+}, "id")
+untuk l dalam ["id-ID", "en-US", "fr-FR"] {
+    cetak(k.pesan("salam", l, {"nama": "{nama} <b>"}), k.pesan("menu", l))
+    cetak(k.jamak("barang", 0, l), "|", k.jamak("barang", 1, l), "|", k.jamak("barang", 1200, l))
+}
+untuk f dalam [fungsi() { k.pesan("salam", "en") }, fungsi() { k.pesan("tak_ada", "en") }] {
+    coba {
+        f()
+    } kecuali e {
+        cetak(e.pesan)
+    }
+}
+cetak(k.periksa())
+```
+
+Jalankan `indk LOK-02.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+Halo, {nama} <b>! Menu ☕
+0 barang | 1 barang | 1.200 barang
+Hello, {nama} <b>! Menu ☕
+0 items | 1 item | 1,200 items
+Halo, {nama} <b>! Menu ☕
+0 barang | 1 barang | 1.200 barang
+en.salam: parameter "nama" tidak diberikan
+pesan "tak_ada" tidak ada untuk "en" maupun bahasa bawaan "id"
+["en.menu: belum diterjemahkan"]
+```
+
+Yang diperiksa: `fr-FR` jatuh ke bahasa bawaan dengan tata bahasanya, isi parameter tidak diurai ulang, dan parameter atau kunci yang hilang adalah galat.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -3126,6 +3396,15 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-18 | `api_perpustakaan.sh` | `api_perpustakaan.sh: SEMUA LULUS` — REST API lengkap: token, peran, CRUD, halaman, konflik, dua server atas satu basis data, serta uji negatif keamanannya. Baris `beban` hanya laporan |
 | OTO-19 | `test_buat.sh` | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
 | OTO-20 | `web_jalankan_server.sh` | `gelung server: 16 lulus, 0 gagal` — batas waktu, tenggat baca, galat per koneksi, dan berhenti anggun |
+| OTO-36 | `python3 tests/rantai_pasok.py` (Windows: `python`) | kode keluar 0, baris terakhir `OK` — kode vendor, pin action, atau paket rilis yang dirusak semuanya ditolak; tidak butuh `indk` |
+| OTO-37 | Unduh semua berkas rilis ke satu folder, lalu jalankan pemeriksaan checksum untuk OS ini dari `02_INSTALASI.md` §Memeriksa keaslian unduhan; ulangi sesudah menambah satu byte ke salah satu paket | semua `OK` (Windows: `True`) dan kode keluar 0; sesudah diubah `FAILED` (Windows: `False`) |
+| OTO-38 | Rilis sesudah 1.8.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |
+| OTO-33 | `mqtt_broker.sh` (butuh `python3` dan `openssl`) | `ok   mqtt terhadap broker tiruan lokal` — terbit/langgan QoS 0 dan 1, paket rusak, broker diam, sambung ulang, pesan ganda, TLS, `--sandbox` |
+| OTO-40 | `lokalisasi_cldr.sh` | `LOKALISASI: 6146 kasus sama dengan CLDR 47.0, ICU ...` — format `id-ID`/`en-US` melawan `Intl` di Node. Tanpa Node: `LEWAT` |
+| OTO-41 | `indk uji examples/uji_web_dwibahasa.idk` | `7/7 uji lulus` — aplikasi web dua bahasa lewat `uji_http`, termasuk escaping nama |
+| OTO-43 | `lengkapi_shell.sh` (belum dirilis) | `lengkapi_shell.sh: SEMUA LULUS` — skrip autocomplete `cli` dijalankan di Bash, zsh, fish, dan PowerShell yang terpasang. Shell yang tidak ada ditulis `LEWAT`: catat sebagai belum terbukti, bukan lulus |
+| OTO-44 | `indk uji examples/administrasi_mahasiswa/uji_aplikasi.idk` (belum dirilis) | `4/4 uji lulus` — masuk ber-CSRF, unggah dan unduh PNG identik, snapshot halaman, dan peran, tanpa port dan tanpa berkas basis data |
+| OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (belum dirilis) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
 
 ## 6. Uji khusus Linux
 

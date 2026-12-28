@@ -160,7 +160,7 @@ incomplete, however good the C code is.
 | `examples/` + `tests/expected/` | one golden example exercising the feature (stdout only, stderr empty) |
 | `tests/galat/` | `.idk` + `.err` pair for anything that must fail |
 | `website/panduan/` | `03_PANDUAN_SINTAKS.md` for syntax, `07_PUSTAKA_STANDAR.md` for new builtins — these ARE the live site |
-| `website/referensi/katalog.json` | an entry for every new public builtin, error class, or function/class in a covered module (signature copied from the code, `id` + `en` text, runnable example, `"sejak": null` until a release tag has it); a new `pustaka/` module goes in `belum_tercakup` until it is documented. `tests/referensi_api.sh` fails otherwise and says what to add |
+| `website/referensi/katalog.json` | an entry for every new public builtin, error class, or function/class in a covered module (signature copied from the code, `id` + `en` text, runnable example, `"sejak": null` until a release tag has it); a new `pustaka/` module goes in `belum_tercakup` until it is documented. `tests/referensi_api.sh` fails otherwise and says what to add. Steps and field rules: `docs/MENAMBAH_REFERENSI_API.md` |
 | `editors/vscode-indonesiaku/` | new keywords/builtins → `language-data.js` + `syntaxes/indonesiaku.tmLanguage.json`; new syntax worth a snippet → `snippets/indonesiaku.code-snippets`; keep LSP providers working |
 | `CHANGELOG.md` | entry, marked ⚠️ when it breaks compatibility |
 | `docs/ROADMAP.md`, `docs/ANALISIS/02_PETA_FITUR_PYTHON.md` | flip status to ✅ |
@@ -346,6 +346,14 @@ agents alike:
   Keep the poll interval random: a fixed 5 ms fell in step with a steady writer
   and still starved on Alpine CI. Keep `_JEDA_GILIRAN` in `antrean.idk` longer
   than `DB_POLL_MAX_MS`: no polling helps if the writer never leaves a gap.
+- **`pustaka/lokalisasi.idk` never reads the OS locale and never rounds through a
+  double.** Rounding works on the digit text (`_bulatkan`); `format_uang`
+  rejects `desimal` on purpose, and IDR has 0 digits, not ISO 4217's 2. After
+  changing the data or the digit code run `tests/lokalisasi_cldr.sh`: it
+  compares thousands of cases with Node's `Intl` and is strict only for the CLDR
+  version the data was checked against. The three intended differences are in
+  `docs/RENCANA_FITUR/selesai/lokalisasi.md` §7. Catalog output is plain text,
+  not safe HTML; a parameter must never be parsed again.
 - **A module name is an identifier, so language keywords cannot be path
   components:** `impor paket.dalam` fails because `dalam` is the `in` operator.
   Name module files accordingly.
@@ -701,6 +709,19 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   credentials); elsewhere it goes through `_bersih`. A missing STARTTLS must stay
   an error, and leftover plaintext after the 220 must abort. `tests/galat/surel_*`
   contain line numbers from both files.
+- **`uji_http` fakes go through hooks inside the library** (`tanggal_waktu._ganti_jam`,
+  `surel._ganti_kotak`, `db._ganti_penyambung`): the VM refuses to replace a
+  module attribute from outside. Each hook returns the previous value so
+  `_keluar_` can restore it; new code in those modules that reads the clock,
+  opens SMTP, or connects must go through the same variable. The builtin
+  `waktu()` is not faked. Arbitrary bytes become teks only through SQLite
+  (`_teks_biner`: `CAST(? AS TEXT)`); `_dekode_persen` replaces invalid UTF-8.
+- **Every word in a `cli.skrip_lengkapi_*()` script passes `_wajib_aman_shell`**
+  (ASCII letters, digits, `-_.`). Do not swap the allowlist for escaping: the
+  four shells quote differently and `compgen -W` expands its words again.
+  `tests/lengkapi_shell.sh` runs the scripts in every shell it finds.
+  Error text about an unknown token must go through `opsi._sebut_lebih`, or a
+  mistyped `--sandii x` prints the secret.
 - **SIGPIPE is ignored on POSIX once a program uses a socket**
   (`sistemAbaikanSigpipe` via `indkEnsureWinsock`), otherwise writing to a closed peer
   kills the process (exit 141) before `kecuali` runs. Any new code that creates a
@@ -710,6 +731,15 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   (non-UTF-8 text, `-ERR` replies) must be RETURNED as objects from
   `Pembaca.baca()` and raised only after the whole reply is consumed. Commands
   that change the reply stream (`SUBSCRIBE`, `HELLO`, ...) stay in `_DILARANG`.
+- **`pustaka/mqtt.idk` reads with a timeout and keeps using the socket.** Only
+  `_ambil_paket` reads; a timeout is the one read error that is NOT a `GalatOS`,
+  and it must leave the partial packet in `Pengurai`. Judge "no PINGRESP" and
+  "stalled mid-packet" only right after a read that timed out, or a program that
+  was busy elsewhere drops a healthy connection. Any protocol error or missing
+  reply closes the socket. Never PUBACK an incoming message before the caller is
+  done with it (`terima()`/`akui()`, never `tutup()`), nor one that arrived on an
+  earlier connection: packet ids are per connection. `waktu()` has 1 s
+  resolution, hence `_Tenggat`. `tests/galat/mqtt_*.err` contain line numbers.
 - **Request bodies are BYTES; never cut them with `potong`/`teks[i]`.** Those count
   characters and cost O(n) on non-ASCII text, so an upload both lost its 0x80-0xBF
   bytes (every PNG starts with 0x89) and took quadratic time. Split with
@@ -728,7 +758,8 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - `.github/workflows/test.yml` jobs: `test-linux`/`test-macos`/`test-windows` (build + golden tests, gating), **`todo-crud`** (CLI CRUD integration via `tests/test_todo_cli.sh`), **`todo-http`** (REST server integration via `tests/test_todo_server.sh`, driven by `curl`), **`editor-lsp`** (Node LSP + formatter integration tests on Linux/Windows; macOS runs them inside `test-macos`), **`sanitizers`** (ASan+UBSan with `-DDEBUG_STRESS_GC`), **`valgrind`**, **`coverage`** (lcov artifact), **`fuzz`** (short libFuzzer run on `tests/fuzz_compile.c` — compiles the front end only, does NOT execute, so infinite-loop programs can't cause timeouts). `continue-on-error` was removed from build/test steps — CI red now means a real failure.
 - **One macOS job per PR.** GitHub's macOS runners are often full and cancel jobs that queue too long ("not acquired by Runner"), so `test-macos` also runs the VS Code LSP/formatter/debugger tests. Do not add a second macOS job; add a step. A CANCELLED macOS job with zero steps is capacity, not a failure: re-run it.
 - Non-Linux `sanitizers`/`valgrind`/`fuzz` jobs build via raw gcc/clang (no `-lws2_32`; on Linux sockets are in libc). The gating Windows job builds via `make` and DOES link `-lws2_32`.
-- `.github/workflows/release.yml`: on `v*.*.*` tags; runs the test suite before publishing artifacts.
+- `.github/workflows/release.yml`: on `v*.*.*` tags; runs the test suite before publishing artifacts. Jobs are split by permission: `kumpulkan` (SBOM, checksums, attestation; `id-token: write`) and `create-release` (`contents: write`, which must never check out or run repo code). A manual run (`workflow_dispatch`) builds everything without publishing; use it before tagging.
+- **Supply chain (`tools/rantai_pasok.py`, job `rantai-pasok`).** Every `uses:` is `owner/action@<40-hex SHA> # vX.Y.Z`; top-level `permissions: {}` with per-job grants. Vendored C code must hash to its `PROVENANCE.md` (mbedTLS: `SHA256SUMS`), and an extra file in a vendor tree is an error because the Makefile compiles `library/*.c` by wildcard. Those labelled lines are parsed, also for the SBOM: keep their form, and never edit a hash just to turn CI green. Third-party files are recognised through `REUSE.toml`. A new release package must be added to `paket_wajib`. Procedures: `docs/MEMPERBARUI_DEPENDENSI.md`.
 
 ## Layout gotchas
 
@@ -750,9 +781,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - **`/referensi/` renders `website/referensi/katalog.json` directly** (no build
   step; `assets/referensi.js`). Catalog text goes in through `textContent`,
   never `innerHTML`. Slugs are permanent links: builtins and prefixed libraries
-  use the bare name, namespace modules (`berkas`, `web`, `db`) use
+  use the bare name, namespace modules (`impor nama`) use
   `modul.nama`. Example output is compared byte for byte, so an example must
-  print nothing that varies by OS, time, or port. When tagging a release, fill
+  print nothing that varies by OS, time, or port. An example that needs an
+  external server carries `contoh.tidak_dijalankan` (`id` + `en` reason) instead
+  of output and is only compiled; never invent its output. When tagging a release, fill
   the `sejak` of entries that the checker prints under `CATAT`.
 - **Aset statis diberi versi: `assets/site.css?v=1.0.0`.** Cloudflare men-cache
   `assets/*` sampai 4 jam, jadi tanpa query ini HTML baru bisa berpasangan

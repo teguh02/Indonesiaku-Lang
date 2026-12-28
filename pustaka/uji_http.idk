@@ -26,12 +26,22 @@
 # Asersi yang gagal menaikkan GalatUjiHttp (turunan GalatPenegasan); `indk
 # uji` mencetak pesannya di baris "GAGAL uji_x: ...". Kesalahan pemakaian
 # klien (jalur tanpa "/", header berisi baris baru) adalah GalatUji.
+#
+# Peniru tiru_waktu(), tiru_surel() dan tiru_basis_data() adalah manajer
+# konteks: `dengan` memulihkan yang asli juga saat tesnya gagal. Modul yang
+# ditiru baru diimpor saat dipakai, supaya klien HTTP tetap ringan.
 
+impor base64
+impor bita
+dari bita impor GalatBita
+impor jalur
+impor pola
 impor "pustaka/teks.idk"
 impor "pustaka/json.idk"
 
 HOST_UJI = "uji.lokal"
 _POTONG_BADAN = 120
+_LINGKUNGAN_SNAPSHOT = "INDK_PERBARUI_SNAPSHOT"
 
 kelas GalatUjiHttp < GalatPenegasan {
     init(pesan) {
@@ -95,11 +105,79 @@ fungsi _kode_form(form) {
     kembalikan teks_gabung(bagian, "&")
 }
 
-# permintaan_mentah(metode, jalur, json, form, badan, kepala) -> teks request
-# HTTP/1.1 lengkap, siap diberikan ke app.tangani(). Content-Length dihitung
-# dalam byte. json= (nilai apa pun yang bisa di-json_teks) mengisi badan dan
-# Content-Type application/json; form= (kamus) mengisi badan urlencoded.
-fungsi permintaan_mentah(metode, jalur, json = kosong, form = kosong, badan = "", kepala = kosong) {
+# _teks_biner(data) -> teks dengan byte persis `data` (daftar bulat 0..255).
+# Teks .idk tidak bisa dirangkai dari byte yang bukan UTF-8 sah; CAST SQLite
+# menyalinnya apa adanya, di memori, juga di --sandbox.
+fungsi _teks_biner(data) {
+    untuk b dalam data {
+        jika jenis(b) != "angka" atau ke_bulat(b) bukan adalah b atau b < 0 atau b > 255 {
+            naikkan GalatUji(f"isi berkas harus daftar bulat 0..255, bukan {repr(b)}")
+        }
+    }
+    variabel d = db_buka(":memory:")
+    coba {
+        kembalikan db_ambil_satu(d, "SELECT CAST(? AS TEXT) AS t", [data])["t"]
+    } akhirnya {
+        db_tutup(d)
+    }
+}
+
+# _nama_bagian(n) -> nama untuk Content-Disposition, seperti peramban: kutip
+# dan baris baru menjadi %22, %0D, %0A.
+fungsi _nama_bagian(n) {
+    kembalikan ganti(ganti(ganti(ke_teks(n), "\"", "%22"), "\r", "%0D"), "\n", "%0A")
+}
+
+# _kode_multipart(form, berkas) -> [badan, pembatas]. Pembatas deterministik
+# dan tidak pernah muncul di dalam isi.
+fungsi _kode_multipart(form, berkas) {
+    jika jenis(berkas) != "kamus" {
+        naikkan GalatUji("berkas= harus kamus nama -> {\"nama_berkas\", \"isi\"}")
+    }
+    variabel bagian = []             # [kepala, isi]
+    jika form bukan adalah kosong {
+        untuk nama dalam form {
+            bagian.tambah([f"name=\"{_nama_bagian(nama)}\"", ke_teks(form[nama])])
+        }
+    }
+    untuk nama dalam berkas {
+        variabel b = berkas[nama]
+        jika jenis(b) != "kamus" atau tidak ("nama_berkas" dalam b) atau tidak ("isi" dalam b) {
+            naikkan GalatUji(f"berkas {repr(nama)} harus kamus dengan \"nama_berkas\" dan \"isi\"")
+        }
+        variabel isi = b["isi"]
+        jika jenis(isi) == "daftar" {
+            isi = _teks_biner(isi)
+        } jika_lain jenis(isi) != "teks" {
+            naikkan GalatUji(f"isi berkas {repr(nama)} harus teks atau daftar bita")
+        }
+        variabel tipe = _aman(ke_teks(ambil(b, "tipe", "application/octet-stream")), "tipe berkas")
+        bagian.tambah([f"name=\"{_nama_bagian(nama)}\"; filename=\"{_nama_bagian(b["nama_berkas"])}\"\r\nContent-Type: {tipe}", isi])
+    }
+    variabel nomor = 0
+    variabel pembatas = "indk-uji-0"
+    selagi panjang([b untuk b dalam bagian jika teks_cari(b[1], pembatas) != 0 - 1]) > 0 {
+        nomor += 1
+        pembatas = f"indk-uji-{nomor}"
+    }
+    variabel potongan = []
+    untuk b dalam bagian {
+        potongan.tambah(f"--{pembatas}\r\nContent-Disposition: form-data; {b[0]}\r\n\r\n")
+        potongan.tambah(b[1])
+        potongan.tambah("\r\n")
+    }
+    potongan.tambah(f"--{pembatas}--\r\n")
+    kembalikan [teks_gabung(potongan, ""), pembatas]
+}
+
+# permintaan_mentah(metode, jalur, json, form, badan, kepala, berkas) -> teks
+# request HTTP/1.1 lengkap, siap diberikan ke app.tangani(). Content-Length
+# dihitung dalam byte. json= (nilai apa pun yang bisa di-json_teks) mengisi
+# badan dan Content-Type application/json; form= (kamus) mengisi badan
+# urlencoded. berkas= (kamus nama -> {"nama_berkas", "isi", "tipe"}) mengirim
+# form= dan berkasnya sebagai multipart/form-data; isi boleh teks atau daftar
+# bita, termasuk yang bukan UTF-8.
+fungsi permintaan_mentah(metode, jalur, json = kosong, form = kosong, badan = "", kepala = kosong, berkas = kosong) {
     jika jenis(metode) != "teks" atau metode == "" atau " " dalam metode {
         naikkan GalatUji(f"metode tidak sah: {repr(metode)}")
     }
@@ -111,14 +189,20 @@ fungsi permintaan_mentah(metode, jalur, json = kosong, form = kosong, badan = ""
     jika json bukan adalah kosong dan form bukan adalah kosong {
         naikkan GalatUji("json= dan form= tidak boleh dipakai bersamaan")
     }
+    jika json bukan adalah kosong dan berkas bukan adalah kosong {
+        naikkan GalatUji("json= dan berkas= tidak boleh dipakai bersamaan")
+    }
     variabel tipe = kosong
     jika json bukan adalah kosong {
         badan = json_teks(json)
         tipe = "application/json"
+    } jika_lain form bukan adalah kosong dan jenis(form) != "kamus" {
+        naikkan GalatUji("form= harus kamus")
+    } jika_lain berkas bukan adalah kosong {
+        variabel m = _kode_multipart(form, berkas)
+        badan = m[0]
+        tipe = "multipart/form-data; boundary=" + m[1]
     } jika_lain form bukan adalah kosong {
-        jika jenis(form) != "kamus" {
-            naikkan GalatUji("form= harus kamus")
-        }
         badan = _kode_form(form)
         tipe = "application/x-www-form-urlencoded"
     }
@@ -171,16 +255,81 @@ fungsi _urai_set_kuki(baris) {
     kembalikan [nama, nilai, dihapus]
 }
 
+# _entitas(t) -> t dengan entitas HTML dasar dikembalikan ("&amp;" terakhir,
+# supaya "&amp;lt;" menjadi "&lt;", bukan "<").
+fungsi _entitas(t) {
+    untuk e dalam [["&lt;", "<"], ["&gt;", ">"], ["&quot;", "\""], ["&#34;", "\""], ["&#39;", "'"], ["&#x27;", "'"], ["&amp;", "&"]] {
+        t = ganti(t, e[0], e[1])
+    }
+    kembalikan t
+}
+
+_POLA_KOMENTAR = pola.kompilasi("<!--.*?-->", pola.TITIK_SEMUA)
+_POLA_INPUT = pola.kompilasi("<input\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", pola.ABAIKAN_KAPITAL)
+_POLA_ATRIBUT = pola.kompilasi("([^\\s=\"'/>]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))")
+
+# _nilai_input(html, nama) -> value dari <input name="nama"> pertama, atau
+# kosong. Input di dalam komentar HTML dilewati.
+fungsi _nilai_input(html, nama) {
+    untuk tag dalam _POLA_INPUT.iter_cari(_POLA_KOMENTAR.ganti("", html)) {
+        variabel atribut = kamus()
+        untuk a dalam _POLA_ATRIBUT.iter_cari(tag.grup(1)) {
+            variabel isi = [a.grup(i) untuk i dalam [2, 3, 4] jika a.grup(i) bukan adalah kosong]
+            atribut[huruf_kecil(a.grup(1))] = _entitas(isi[0])
+        }
+        jika ambil(atribut, "name", kosong) == nama {
+            kembalikan ambil(atribut, "value", "")
+        }
+    }
+    kembalikan kosong
+}
+
+# _perbarui_snapshot() -> benar bila INDK_PERBARUI_SNAPSHOT=1. Mode --sandbox
+# menolak membaca lingkungan; di sana snapshot hanya dibandingkan.
+fungsi _perbarui_snapshot() {
+    coba {
+        kembalikan ambil_lingkungan(_LINGKUNGAN_SNAPSHOT) == "1"
+    } kecuali GalatIzin sebagai e {
+        kembalikan salah
+    }
+}
+
+fungsi _siapkan_direktori(d) {
+    jika d == "" atau jalur.ada(d) {
+        kembalikan kosong
+    }
+    _siapkan_direktori(jalur.nama_direktori(d))
+    buat_direktori(d)
+}
+
+fungsi _ringkas_baris(t) {
+    kembalikan repr(t jika panjang(t) <= _POTONG_BADAN selain t[:_POTONG_BADAN] + "...")
+}
+
+# _beda_pertama(harap, dapat) -> uraian baris pertama yang berbeda.
+fungsi _beda_pertama(harap, dapat) {
+    variabel a = teks_pisah(harap, "\n")
+    variabel b = teks_pisah(dapat, "\n")
+    variabel i = 0
+    selagi i < panjang(a) dan i < panjang(b) dan a[i] == b[i] {
+        i += 1
+    }
+    variabel x = _ringkas_baris(a[i]) jika i < panjang(a) selain "akhir berkas"
+    variabel y = _ringkas_baris(b[i]) jika i < panjang(b) selain "akhir respons"
+    kembalikan f"baris {i + 1}: diharapkan {x}, didapat {y}"
+}
+
 kelas ResponsUji {
     init(metode, jalur, mentah) {
         diri.metode = metode
         diri.jalur = jalur
         diri.mentah = mentah
-        variabel pisah = teks_cari(mentah, "\r\n\r\n")
-        jika pisah == 0 - 1 {
+        # Dipisah per BYTE: potongan per karakter merusak badan biner.
+        variabel dua = _teks_pisah(mentah, "\r\n\r\n", 1)
+        jika panjang(dua) != 2 {
             naikkan GalatUjiHttp(f"{metode} {jalur}: respons tanpa pemisah header: {repr(mentah[:_POTONG_BADAN])}")
         }
-        variabel baris = teks_pisah(mentah[:pisah], "\r\n")
+        variabel baris = teks_pisah(dua[0], "\r\n")
         variabel status = teks_pisah(baris[0], " ")
         jika panjang(status) < 2 atau tidak teks_mulai_dengan(status[0], "HTTP/") {
             naikkan GalatUjiHttp(f"{metode} {jalur}: baris status tidak sah: {repr(baris[0])}")
@@ -207,7 +356,7 @@ kelas ResponsUji {
                 }
             }
         }
-        diri.badan = mentah[pisah + 4:]
+        diri.badan = dua[1]
         diri._json_siap = salah
         diri._json = kosong
     }
@@ -223,6 +372,20 @@ kelas ResponsUji {
             diri._json_siap = benar
         }
         kembalikan diri._json
+    }
+
+    # bita() -> badan sebagai daftar bita, untuk membandingkan unduhan biner.
+    bita() {
+        kembalikan bita.ke_bita(diri.badan)
+    }
+
+    # csrf(nama) -> token dari <input name="_csrf" value="..."> di halaman ini.
+    csrf(nama = "_csrf") {
+        variabel token = _nilai_input(diri.badan, nama)
+        jika token adalah kosong {
+            diri._gagal(f"halaman tidak punya <input name={repr(nama)}>")
+        }
+        kembalikan token
     }
 
     _ringkas() {
@@ -317,9 +480,81 @@ kelas ResponsUji {
         kembalikan diri
     }
 
+    # _teks_snapshot(kepala, samar) -> isi berkas snapshot untuk respons ini.
+    # Badan yang bukan UTF-8 (atau memuat NUL) diwakili hash-nya.
+    _teks_snapshot(kepala, samar) {
+        variabel badan = diri.badan
+        variabel teks_sah = tidak (chr(0) dalam badan)
+        coba {
+            bita.ke_teks(diri.bita())
+        } kecuali GalatBita sebagai e {
+            teks_sah = salah
+        }
+        jika tidak teks_sah {
+            badan = f"<{panjang_byte(badan)} bita, sha256 {sha256(badan)}>"
+        }
+        variabel baris = [f"{diri.metode} {diri.jalur}", f"{diri.status} {diri.alasan}"]
+        untuk nama dalam kepala {
+            untuk k dalam diri.kepala_semua {
+                jika huruf_kecil(k[0]) == huruf_kecil(nama) {
+                    baris.tambah(f"{nama}: {k[1]}")
+                }
+            }
+        }
+        variabel hasil = ganti(teks_gabung(baris + ["", badan], "\n"), "\r\n", "\n") + "\n"
+        jika samar bukan adalah kosong {
+            untuk asli dalam samar {
+                jika jenis(asli) != "teks" atau asli == "" {
+                    naikkan GalatUji("samar= harus kamus teks tidak kosong -> pengganti")
+                }
+                hasil = ganti(hasil, asli, samar[asli])
+            }
+        }
+        kembalikan hasil
+    }
+
+    # pastikan_snapshot(berkas, kepala, samar, perbarui) -> diri. Metode,
+    # jalur, status, header `kepala`, dan badan sama dengan isi `berkas`.
+    # samar: kamus nilai yang berubah-ubah -> pengganti tetap, mis.
+    # {token: "<csrf>"}. Berkas HANYA ditulis bila perbarui = benar atau
+    # lingkungan INDK_PERBARUI_SNAPSHOT=1; berkas yang belum ada adalah
+    # kegagalan, supaya CI tidak lulus tanpa pembanding.
+    pastikan_snapshot(berkas, kepala = ["Content-Type"], samar = kosong, perbarui = kosong) {
+        variabel dapat = diri._teks_snapshot(kepala, samar)
+        variabel ada = jalur.adalah_berkas(berkas)
+        variabel harap = ganti(baca_semua(berkas), "\r\n", "\n") jika ada selain kosong
+        jika harap == dapat {
+            kembalikan diri
+        }
+        jika _perbarui_snapshot() jika perbarui adalah kosong selain perbarui {
+            _siapkan_direktori(jalur.nama_direktori(jalur.dari_windows(berkas)))
+            tulis_semua(berkas, dapat)
+            kembalikan diri
+        }
+        variabel cara = f"jalankan dengan {_LINGKUNGAN_SNAPSHOT}=1 untuk"
+        jika tidak ada {
+            diri._gagal(f"snapshot {berkas} belum ada; {cara} membuatnya")
+        }
+        diri._gagal(f"snapshot {berkas} berbeda di {_beda_pertama(harap, dapat)}; {cara} memperbaruinya")
+    }
+
     _teks_() {
         kembalikan f"<ResponsUji {diri.status} {diri.alasan}>"
     }
+}
+
+# _rahasia_sah(t, apa) -> t bila teks tidak kosong tanpa karakter kendali.
+# Pesan galatnya tidak memuat nilainya.
+fungsi _rahasia_sah(t, apa) {
+    jika jenis(t) != "teks" atau t == "" {
+        naikkan GalatUji(f"{apa} harus teks tidak kosong")
+    }
+    untuk c dalam daftar(t) {
+        jika ord(c) < 32 atau ord(c) == 127 {
+            naikkan GalatUji(f"{apa} tidak boleh berisi karakter kendali")
+        }
+    }
+    kembalikan t
 }
 
 kelas KlienUji {
@@ -333,8 +568,46 @@ kelas KlienUji {
         diri.kepala = kamus()      # header bawaan setiap permintaan
     }
 
-    # minta(metode, jalur, json, form, badan, kepala, kuki) -> ResponsUji.
-    minta(metode, jalur, json = kosong, form = kosong, badan = "", kepala = kosong, kuki = kosong) {
+    # pakai_bearer(token) -> diri. Header Authorization untuk setiap
+    # permintaan berikutnya, sampai tanpa_auth().
+    pakai_bearer(token) {
+        diri.kepala["Authorization"] = "Bearer " + _rahasia_sah(token, "token")
+        kembalikan diri
+    }
+
+    # pakai_basic(nama, sandi) -> diri. Dikodekan UTF-8 (RFC 7617).
+    pakai_basic(nama, sandi) {
+        jika ":" dalam _rahasia_sah(nama, "nama") {
+            naikkan GalatUji("nama pengguna Basic tidak boleh berisi ':'")
+        }
+        diri.kepala["Authorization"] = "Basic " + base64.enkode(nama + ":" + _rahasia_sah(sandi, "sandi"))
+        kembalikan diri
+    }
+
+    tanpa_auth() {
+        jika "Authorization" dalam diri.kepala {
+            hapus_kunci(diri.kepala, "Authorization")
+        }
+        kembalikan diri
+    }
+
+    # masuk(jalur, isian, tujuan, kolom_csrf) -> ResponsUji dari pengiriman
+    # formulir. Mengambil halaman `jalur`, membaca token CSRF-nya, lalu
+    # mengirim isian + token ke `tujuan` (bawaan: jalur yang sama). Kuki
+    # sesinya tersimpan di toples. Tidak memeriksa berhasil atau tidak:
+    # pastikan_status() milik tesnya. Token di `isian` menang, untuk menguji
+    # token palsu.
+    masuk(jalur, isian, tujuan = kosong, kolom_csrf = "_csrf") {
+        variabel form = kamus()
+        form[kolom_csrf] = diri.ambil(jalur).csrf(kolom_csrf)
+        untuk nama dalam isian {
+            form[nama] = isian[nama]
+        }
+        kembalikan diri.kirim(jalur jika tujuan adalah kosong selain tujuan, form = form)
+    }
+
+    # minta(metode, jalur, json, form, badan, kepala, kuki, berkas) -> ResponsUji.
+    minta(metode, jalur, json = kosong, form = kosong, badan = "", kepala = kosong, kuki = kosong, berkas = kosong) {
         variabel h = kamus()
         untuk n dalam diri.kepala {
             h[n] = diri.kepala[n]
@@ -356,7 +629,7 @@ kelas KlienUji {
         jika panjang(toples) > 0 {
             h["Cookie"] = teks_gabung([n + "=" + toples[n] untuk n dalam toples], "; ")
         }
-        variabel mentah = permintaan_mentah(metode, jalur, json, form, badan, h)
+        variabel mentah = permintaan_mentah(metode, jalur, json, form, badan, h, berkas)
         variabel balasan = diri.app.tangani(mentah, diri.peer)
         variabel r = ResponsUji(metode, jalur, balasan)
         untuk k dalam r._kuki_baris {
@@ -373,16 +646,16 @@ kelas KlienUji {
         kembalikan diri.minta("GET", jalur, kepala = kepala)
     }
 
-    kirim(jalur, json = kosong, form = kosong, badan = "", kepala = kosong) {
-        kembalikan diri.minta("POST", jalur, json, form, badan, kepala)
+    kirim(jalur, json = kosong, form = kosong, badan = "", kepala = kosong, berkas = kosong) {
+        kembalikan diri.minta("POST", jalur, json, form, badan, kepala, berkas = berkas)
     }
 
-    perbarui(jalur, json = kosong, form = kosong, badan = "", kepala = kosong) {
-        kembalikan diri.minta("PUT", jalur, json, form, badan, kepala)
+    perbarui(jalur, json = kosong, form = kosong, badan = "", kepala = kosong, berkas = kosong) {
+        kembalikan diri.minta("PUT", jalur, json, form, badan, kepala, berkas = berkas)
     }
 
-    tambal(jalur, json = kosong, form = kosong, badan = "", kepala = kosong) {
-        kembalikan diri.minta("PATCH", jalur, json, form, badan, kepala)
+    tambal(jalur, json = kosong, form = kosong, badan = "", kepala = kosong, berkas = kosong) {
+        kembalikan diri.minta("PATCH", jalur, json, form, badan, kepala, berkas = berkas)
     }
 
     hapus(jalur, kepala = kosong) {
@@ -395,4 +668,236 @@ kelas KlienUji {
 # mis. "10.0.0.5", untuk menguji proxy_tepercaya().
 fungsi klien(app, peer = kosong) {
     kembalikan KlienUji(app, peer)
+}
+
+# ----------------------------------------------------------------- peniru
+
+# _Peniru: pasang di `dengan`, pulihkan di akhir blok (juga saat ada galat).
+# Turunannya mengisi _pasang() -> yang lama, dan _pulihkan(yang lama).
+kelas _Peniru {
+    init() {
+        diri._aktif = salah
+        diri._lama = kosong
+    }
+
+    _masuk_() {
+        jika diri._aktif {
+            naikkan GalatUji("peniru ini sedang dipakai; buat yang baru untuk blok bersarang")
+        }
+        diri._lama = diri._pasang()
+        diri._aktif = benar
+        kembalikan diri
+    }
+
+    _keluar_() {
+        diri._pulihkan(diri._lama)
+        diri._aktif = salah
+    }
+}
+
+kelas JamTiruan < _Peniru {
+    init(detik, offset) {
+        super.init()
+        diri._detik = detik
+        diri._offset = offset
+    }
+
+    # kini() -> detik Unix. jam.kini (tanpa kurung) bisa diberikan ke
+    # parameter jam= milik antrean dan penjadwal.
+    kini() {
+        kembalikan diri._detik
+    }
+
+    # maju(detik) -> diri. Jam hanya bergerak lewat sini; negatif = mundur.
+    maju(detik) {
+        diri._detik = diri._detik + detik
+        kembalikan diri
+    }
+
+    _pasang() {
+        dari tanggal_waktu impor _ganti_jam
+        kembalikan _ganti_jam([diri.kini, diri._offset])
+    }
+
+    _pulihkan(lama) {
+        dari tanggal_waktu impor _ganti_jam
+        _ganti_jam(lama)
+    }
+}
+
+# tiru_waktu(mulai) -> JamTiruan. mulai: detik Unix, atau teks ISO 8601 ber-
+# offset ("2026-08-17T10:00:00+07:00") yang offset-nya juga menjadi zona
+# lokal. Berlaku untuk tanggal_waktu.sekarang(), sekarang_lokal() dan
+# offset_lokal(), jadi juga untuk header Date surel. Builtin waktu() dan
+# tanggal() TIDAK tertiru.
+fungsi tiru_waktu(mulai) {
+    jika jenis(mulai) == "angka" {
+        kembalikan JamTiruan(mulai, 0)
+    }
+    dari tanggal_waktu impor dari_iso, GalatTanggal
+    jika jenis(mulai) != "teks" {
+        naikkan GalatUji("tiru_waktu() memerlukan detik Unix atau teks ISO 8601")
+    }
+    coba {
+        variabel w = dari_iso(mulai)
+        kembalikan JamTiruan(w.unix(), w.offset)
+    } kecuali GalatTanggal sebagai e {
+        naikkan GalatUji("tiru_waktu(): " + e.pesan)
+    }
+}
+
+kelas KotakSurel < _Peniru {
+    init() {
+        super.init()
+        # Satu kamus per pesan: pengirim, penerima, subjek, teks, html, mime,
+        # host, id.
+        diri.terkirim = []
+        diri._ditolak = kamus()
+        diri._putus = 0
+    }
+
+    # tolak(alamat, kode = 550) -> diri. Server tiruan menolak penerima ini;
+    # kode 4xx berarti penolakan sementara.
+    tolak(alamat, kode = 550) {
+        diri._ditolak[alamat] = kode
+        kembalikan diri
+    }
+
+    # putuskan(jumlah = 1) -> diri. `jumlah` pengiriman berikutnya gagal
+    # dengan GalatSambunganSurel, seperti server yang mati.
+    putuskan(jumlah = 1) {
+        diri._putus = jumlah
+        kembalikan diri
+    }
+
+    _terima(klien, pesan, data) {
+        dari surel impor GalatSambunganSurel
+        jika diri._putus > 0 {
+            diri._putus = diri._putus - 1
+            naikkan GalatSambunganSurel(f"koneksi ke {klien.host} terputus (tiruan)")
+        }
+        variabel diterima = []
+        variabel ditolak = kamus()
+        variabel kode = 599              # seperti klien aslinya, 4xx diutamakan
+        untuk a dalam pesan.penerima() {
+            jika a dalam diri._ditolak {
+                ditolak[a] = (diri._ditolak[a], "ditolak (tiruan)")
+                kode = min([kode, diri._ditolak[a]])
+            } selain {
+                diterima.tambah(a)
+            }
+        }
+        jika diterima == [] {
+            klien._tolak("semua penerima", [kode, ["ditolak (tiruan)"]], ditolak)
+        }
+        diri.terkirim.tambah({
+            "pengirim": pesan.alamat_pengirim(), "penerima": diterima, "subjek": pesan._subjek,
+            "teks": pesan._teks, "html": pesan._html, "mime": data, "host": klien.host, "id": pesan.id_pesan
+        })
+        kembalikan {"id": pesan.id_pesan, "diterima": diterima, "ditolak": ditolak}
+    }
+
+    _pasang() {
+        dari surel impor _ganti_kotak
+        kembalikan _ganti_kotak(diri._terima)
+    }
+
+    _pulihkan(lama) {
+        dari surel impor _ganti_kotak
+        _ganti_kotak(lama)
+    }
+}
+
+# tiru_surel() -> KotakSurel. Selama blok `dengan`, surel.Klien tidak membuka
+# koneksi: pesan yang dikirim masuk ke kotak.terkirim. Pemeriksaan klien dan
+# pesan (alamat, header, ukuran) tetap yang asli.
+fungsi tiru_surel() {
+    kembalikan KotakSurel()
+}
+
+kelas BasisDataTiruan < _Peniru {
+    init(siapkan) {
+        super.init()
+        diri._siapkan = siapkan
+        diri._pegangan = kamus()         # identitas basis data -> SQLite :memory:
+    }
+
+    # sambung(konfigurasi) -> koneksi seperti db.sambung(). Konfigurasi yang
+    # menunjuk basis data yang sama berbagi satu isi, jadi data tetap ada
+    # sesudah koneksinya ditutup.
+    sambung(konfigurasi) {
+        jika tidak diri._aktif {
+            naikkan GalatUji("sambung() hanya di dalam blok `dengan`")
+        }
+        dari db impor KoneksiSqlite
+        # Didefinisikan di sini supaya driver MySQL dan PostgreSQL yang dibawa
+        # `db` hanya dimuat oleh tes yang memakainya.
+        kelas KoneksiTiruan < KoneksiSqlite {
+            init(pegangan) {
+                diri.d = pegangan
+                diri._transaksi = salah
+            }
+            mulai() {
+                super.mulai()
+                diri._transaksi = benar
+            }
+            komit() {
+                super.komit()
+                diri._transaksi = salah
+            }
+            batal() {
+                super.batal()
+                diri._transaksi = salah
+            }
+            # Basis datanya milik peniru. Transaksi yang belum di-komit
+            # dibatalkan, seperti menutup koneksi sungguhan.
+            tutup() {
+                jika diri.d != kosong dan diri._transaksi {
+                    diri.batal()
+                }
+                diri.d = kosong
+            }
+        }
+        variabel id = repr([ambil(konfigurasi, k, kosong) untuk k dalam ["jenis", "berkas", "host", "port", "basisdata"]])
+        jika tidak (id dalam diri._pegangan) {
+            variabel baru = db_buka(":memory:")
+            jika diri._siapkan bukan adalah kosong {
+                coba {
+                    diri._siapkan(KoneksiTiruan(baru))
+                } kecuali e {
+                    db_tutup(baru)       # jangan tinggalkan skema setengah jadi
+                    naikkan e
+                }
+            }
+            diri._pegangan[id] = baru
+        }
+        kembalikan KoneksiTiruan(diri._pegangan[id])
+    }
+
+    _pasang() {
+        dari db impor _ganti_penyambung
+        kembalikan _ganti_penyambung(diri.sambung)
+    }
+
+    _pulihkan(lama) {
+        dari db impor _ganti_penyambung
+        _ganti_penyambung(lama)
+        untuk id dalam diri._pegangan {
+            db_tutup(diri._pegangan[id])
+        }
+        diri._pegangan = kamus()
+    }
+}
+
+# tiru_basis_data(siapkan = kosong) -> BasisDataTiruan. Selama blok `dengan`,
+# db.sambung() membuka SQLite di memori, apa pun jenis dan alamat yang
+# diminta. siapkan(k) dipanggil sekali untuk setiap basis data baru (skema,
+# data awal). SQL-nya tetap dijalankan SQLite: dialek khusus PostgreSQL atau
+# MySQL tidak ditiru. db_buka(), my.sambung() dan pg.sambung() langsung tidak
+# terpengaruh.
+fungsi tiru_basis_data(siapkan = kosong) {
+    jika siapkan bukan adalah kosong dan tidak bisa_dipanggil(siapkan) {
+        naikkan GalatUji("siapkan harus fungsi")
+    }
+    kembalikan BasisDataTiruan(siapkan)
 }

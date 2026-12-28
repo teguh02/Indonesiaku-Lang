@@ -1,0 +1,70 @@
+GET /mahasiswa/1
+200 OK
+Content-Type: text/html; charset=utf-8
+
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budi &lt;b&gt; · Administrasi Mahasiswa</title>
+<link rel="stylesheet" href="/aset/gaya.css">
+</head>
+<body>
+<header class="kepala">
+<a class="merek" href="/mahasiswa">Administrasi Mahasiswa</a>
+<form method="post" action="/keluar">
+<input type="hidden" name="_csrf" value="<csrf>">
+<span>admin <small>admin</small></span>
+<button class="polos">Keluar</button>
+</form>
+</header>
+<main>
+
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+<div class="judul">
+<h1>Budi &lt;b&gt;</h1>
+<a class="tombol" href="/mahasiswa/1/ubah">Ubah</a>
+</div>
+<dl>
+<dt>NIM</dt><dd class="angka">20260001</dd>
+<dt>Surel</dt><dd>budi@contoh.id</dd>
+<dt>Program studi</dt><dd>Informatika</dd>
+<dt>Angkatan</dt><dd class="angka">2026</dd>
+<dt>Status</dt><dd><span class="status">aktif</span></dd>
+</dl>
+<h2>Dokumen</h2>
+<ul class="dokumen">
+<li><a href="/dokumen/1">ijazah.png</a> <small>15 bita</small>
+<form method="post" action="/dokumen/1/hapus"><input type="hidden" name="_csrf" value="<csrf>"><button class="polos">Hapus</button></form></li>
+</ul>
+
+<form class="kolom" method="post" action="/mahasiswa/1/dokumen" enctype="multipart/form-data">
+<input type="hidden" name="_csrf" value="<csrf>">
+<label>Unggah PDF, PNG, atau JPEG (maksimal 512 KB) <input type="file" name="dokumen" accept=".pdf,.png,.jpg,.jpeg" required></label>
+<button>Unggah</button>
+</form>
+<form class="bahaya" method="post" action="/mahasiswa/1/hapus">
+<input type="hidden" name="_csrf" value="<csrf>">
+<p>Menghapus mahasiswa ikut menghapus semua dokumennya.</p>
+<button>Hapus mahasiswa</button>
+</form>
+
+</main>
+</body>
+</html>
+

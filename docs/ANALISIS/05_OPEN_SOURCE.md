@@ -23,15 +23,15 @@ Rust, Lua, Wren) dan mendaftar yang perlu ditambahkan.
 | Proses rencana fitur (setara RFC/PEP) | `docs/RENCANA_FITUR/TEMPLATE.md` | Dasar yang baik |
 | Changelog | `CHANGELOG.md` | |
 | Situs + panduan + playground | `website/` | |
+| Kebijakan keamanan | `SECURITY.md` | Pelaporan privat, versi yang didukung |
+| Rantai pasok | `tools/rantai_pasok.py`, `docs/MEMPERBARUI_DEPENDENSI.md` | Action dipatok ke SHA, izin minimal per job, hash kode vendor diperiksa CI, SBOM dan attestation rilis |
 | Distribusi | installer Windows, Docker Hub | Belum ada paket Linux/macOS |
 
 ## 2. Yang perlu ditambahkan
 
 | Prioritas | Berkas/aksi | Kenapa |
 |---|---|---|
-| Tinggi | `SECURITY.md` | Riwayat commit menunjukkan insiden workflow berbahaya (GhostAction, `f34d6d9`). Proyek butuh jalur pelaporan kerentanan privat + kebijakan workflow |
-| Tinggi | Proteksi cabang `main` + review wajib + `CODEOWNERS` untuk `.github/` | Mencegah workflow berbahaya masuk lagi |
-| Tinggi | Pin action GitHub ke SHA, `permissions:` minimal per job | Pengerasan rantai pasok CI |
+| Tinggi | Proteksi cabang `main` + review wajib + `CODEOWNERS` untuk `.github/` | Mencegah workflow berbahaya masuk lagi (insiden GhostAction, `f34d6d9`) |
 | Tinggi | `CODE_OF_CONDUCT.md` (Contributor Covenant, terjemahan Indonesia) | Syarat dasar komunitas terbuka |
 | Sedang | `.github/ISSUE_TEMPLATE/` (laporan bug, usulan fitur, pertanyaan) + `PULL_REQUEST_TEMPLATE.md` | Laporan bug yang bisa direproduksi |
 | Sedang | Label "good first issue" / "bantuan dibutuhkan" + daftar tugas pemula | Pintu masuk kontributor; katalog 06/07 berisi ratusan fungsi kecil yang cocok untuk pemula |

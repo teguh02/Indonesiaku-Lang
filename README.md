@@ -87,8 +87,9 @@ Ambil paket untuk sistem operasi Anda di
 | macOS | `indk-macos.tar.gz` |
 
 Setiap paket sudah berisi `indk`, pustaka standar, dan contoh program — cukup
-diekstrak lalu dijalankan. Langkah rincinya ada di
-[02_INSTALASI](website/panduan/02_INSTALASI.md).
+diekstrak lalu dijalankan. Langkah rincinya, termasuk
+[memeriksa keaslian unduhan](website/panduan/02_INSTALASI.md#memeriksa-keaslian-unduhan),
+ada di [02_INSTALASI](website/panduan/02_INSTALASI.md).
 
 ### Docker
 
@@ -209,7 +210,8 @@ merusak kompatibilitas sampai 2.0.
   (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML/YAML,
   lingkungan, skema), `toml` (baca dan tulis TOML 1.0), `yaml` (subset aman YAML 1.2) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
   `antrean` (tugas latar belakang di atas SQLite), `aliran` (baca/tulis
-  berkas biner bertahap)
+  berkas biner bertahap), `mqtt` (klien MQTT 3.1.1), `lokalisasi` (format
+  angka/uang/tanggal dan pesan dua bahasa)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`
 - **Perkakas** — `indk buat` (generator proyek), `indk paket` (manajer paket),
@@ -292,6 +294,9 @@ git checkout -b fitur/nama-fitur
 ```
 
 Panduan lengkapnya di **[04_KONTRIBUSI](website/panduan/04_KONTRIBUSI.md)**.
+
+Menemukan kerentanan? Laporkan secara privat menurut **[SECURITY.md](SECURITY.md)**,
+bukan lewat issue publik.
 
 ---
 

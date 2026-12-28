@@ -1,0 +1,6 @@
+snapshot tidak_ada/x.txt belum ada; jalankan dengan INDK_PERBARUI_SNAPSHOT=1 untuk membuatnya [GET / -> 200; badan: "ok"]
+[baris 400, kolom 66] dalam _gagal()
+    …ttp(pesan + " [" + diri._ringkas() + "]")
+                                             ^
+[baris 536, kolom 74] dalam pastikan_snapshot()
+[baris 7, kolom 85] dalam skrip

@@ -76,6 +76,19 @@ kelas KoneksiSqlite {
 }
 
 
+# Penyambung pengganti f(konfigurasi) yang dipasang
+# uji_http.tiru_basis_data(); kosong = basis data sungguhan.
+_penyambung_tiruan = kosong
+
+# _ganti_penyambung(f) -> penyambung tiruan sebelumnya, untuk dipasang kembali.
+fungsi _ganti_penyambung(f) {
+    global _penyambung_tiruan
+    variabel lama = _penyambung_tiruan
+    _penyambung_tiruan = f
+    kembalikan lama
+}
+
+
 fungsi _wajib(konfigurasi, kunci, jenis) {
     jika (kunci dalam konfigurasi) == salah {
         naikkan GalatDb("konfigurasi '" + jenis + "' wajib memuat '" + kunci + "'")
@@ -99,6 +112,9 @@ fungsi sambung(konfigurasi) {
                         JENIS_SQLITE + ", " + JENIS_MYSQL + ", atau " + JENIS_POSTGRES)
     }
     variabel jenis = konfigurasi["jenis"]
+    jika _penyambung_tiruan != kosong dan jenis dalam [JENIS_SQLITE, JENIS_MYSQL, JENIS_POSTGRES] {
+        kembalikan _penyambung_tiruan(konfigurasi)
+    }
 
     jika jenis == JENIS_SQLITE {
         kembalikan KoneksiSqlite(db_buka(_wajib(konfigurasi, "berkas", JENIS_SQLITE)))

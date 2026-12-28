@@ -1,0 +1,95 @@
+== dasar
+sesi: salah langgan: 1 0
+non-ASCII: rumah/dapur ☕/suhu [50, 55, 44, 53, 32, 194, 176, 67] qos 1 disimpan salah ganda salah
+27,5 °C
+0..255 utuh: benar
+biner: mentah/x [0, 128, 255] qos 0 disimpan salah ganda salah
+teks(): lain - isi pesan MQTT bukan UTF-8 yang sah; pakai pesan.isi
+kosong: mentah/x [] qos 0 disimpan salah ganda salah
+besar: 60000
+langsung: mentah/simpan [116, 101, 114, 97, 107, 104, 105, 114] qos 0 disimpan salah ganda salah
+tersimpan: mentah/simpan [116, 101, 114, 97, 107, 104, 105, 114] qos 0 disimpan benar ganda salah
+tenggat: tidak ada pesan
+masih hidup: benar benar
+sesudah berhenti: sampai benar salah
+langganan ditolak: ditolak 128 - broker MQTT menolak langganan: terlarang
+masih hidup: benar
+ditutup: koneksi - koneksi MQTT tidak tersedia (sudah ditutup); panggil sambung_ulang()
+terbelah per bita: é世
+sebelum SUBACK: dahulu [49] qos 0 disimpan salah ganda salah
+== penolakan
+sandi salah: ditolak 4 - broker MQTT menolak koneksi: nama pengguna atau sandi salah
+ID ditolak: ditolak 2 - broker MQTT menolak koneksi: ID klien ditolak
+bukan_connack: protokol - paket MQTT rusak: jawaban pertama bukan CONNACK
+sesi_palsu: protokol - paket MQTT rusak: broker mengaku menyimpan sesi bersih
+connack_flag: protokol - paket MQTT rusak: CONNACK tidak sah
+bukan_mqtt: protokol - paket MQTT rusak: flag kepala tidak sah
+kode_aneh: protokol - paket MQTT rusak: CONNACK tidak sah
+== rusak
+terpotong: koneksi - koneksi MQTT ditutup broker
+raksasa: protokol - paket MQTT melebihi batas 1048576 bita
+panjang_rusak: protokol - paket MQTT rusak: panjang paket tidak sah
+tipe_nol: protokol - paket MQTT rusak: tipe paket 0 tidak diharapkan
+dari_klien: protokol - paket MQTT rusak: tipe paket 8 tidak diharapkan
+flag_rusak: protokol - paket MQTT rusak: flag kepala tidak sah
+pong_berisi: protokol - paket MQTT rusak: panjang paket tidak cocok dengan tipenya
+qos2: protokol - broker mengirim pesan QoS 2 yang tidak didukung
+qos3: protokol - paket MQTT rusak: flag PUBLISH tidak sah
+dup_qos0: protokol - paket MQTT rusak: flag PUBLISH tidak sah
+id_nol: protokol - paket MQTT rusak: ID paket nol
+tanpa_id: protokol - paket MQTT rusak: PUBLISH terlalu pendek
+topik_panjang: protokol - paket MQTT rusak: PUBLISH terlalu pendek
+topik_kosong: protokol - paket MQTT rusak: topik tidak sah
+topik_rusak: protokol - paket MQTT rusak: topik tidak sah
+topik_nol: protokol - paket MQTT rusak: topik tidak sah
+topik_pola: protokol - paket MQTT rusak: topik tidak sah
+suback_liar: protokol - paket MQTT rusak: jawaban yang tidak diminta
+suback_id: protokol - paket MQTT rusak: jawaban yang tidak diminta
+suback_lebih: protokol - paket MQTT rusak: panjang paket tidak cocok dengan tipenya
+suback_qos: protokol - paket MQTT rusak: SUBACK tidak sah
+suback_tiga: protokol - paket MQTT rusak: SUBACK tidak sah
+banjir: protokol - antrean pesan MQTT masuk penuh; panggil terima() lebih sering
+== diam
+bisu: koneksi - broker MQTT tidak menjawab CONNECT dalam batas waktu
+macet_sambung: koneksi - koneksi MQTT macet di tengah paket
+macet, tenggat: tidak ada pesan
+macet: koneksi - koneksi MQTT macet di tengah paket
+tanpa_suback: koneksi - broker MQTT tidak menjawab SUBSCRIBE dalam batas waktu
+tanpa_puback: koneksi - broker MQTT tidak menjawab PUBLISH dalam batas waktu
+  tertunda: benar
+== jaga
+tanpa_pong: koneksi - broker MQTT tidak menjawab PINGREQ
+jaga_hidup: tidak ada pesan
+  hidup: benar
+beruntun: benar
+== pulih
+putus_dulu: koneksi - koneksi MQTT ditutup broker
+  tertunda: benar percobaan: 1 sesi: benar tertunda: salah
+  saksi: s/dulu [49] qos 1 disimpan salah ganda salah
+  saksi: tidak ada pesan
+putus_puback: koneksi - koneksi MQTT ditutup broker
+  saksi: s/ganda [50] qos 1 disimpan salah ganda salah
+  saksi: s/ganda [50] qos 1 disimpan salah ganda salah
+putus_bersih: koneksi - koneksi MQTT ditutup broker
+  saksi: s/ganda [50] qos 1 disimpan salah ganda salah
+  saksi: s/ganda [50] qos 1 disimpan salah ganda salah
+belum diakui: m [115, 97, 116, 117] qos 1 disimpan salah ganda salah
+  sesi: benar
+  lagi: m [115, 97, 116, 117] qos 1 disimpan salah ganda benar
+  lagi: m [100, 117, 97] qos 1 disimpan salah ganda salah
+  diakui: benar
+  sesudah diakui: tidak ada pesan
+akui pesan koneksi lama: salah
+langganan pulih: baru
+sesi hilang, percobaan: 2 sesi: benar
+  langganan pulih: hilang [115, 97, 109, 112, 97, 105] qos 1 disimpan salah ganda salah
+putus: koneksi - koneksi MQTT ditutup broker
+izin dicabut: ditolak 128 - broker MQTT menolak langganan: izin/a
+  hidup: benar tertunda: salah
+  langganan lain: izin/b [116, 101, 114, 116, 117, 110, 100, 97] qos 1 disimpan salah ganda salah
+  sambung lagi: 1
+broker sibuk: ditolak 3 - broker MQTT menolak koneksi: layanan broker tidak tersedia
+percobaan sampai pulih: 3
+sandi salah tidak diulang: ditolak 4 - broker MQTT menolak koneksi: nama pengguna atau sandi salah
+wasiat sesudah pamit: tidak ada pesan
+wasiat sesudah hilang: s/wasiat [0, 255] qos 1 disimpan salah ganda salah

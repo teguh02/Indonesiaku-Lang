@@ -1,0 +1,171 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Peniru uji_http: waktu, surel, dan basis data tanpa jam, SMTP, atau server.
+# `dengan` memulihkan yang asli, juga bila isinya gagal.
+
+impor uji_http
+dari uji_http impor GalatUji
+impor tanggal_waktu
+impor surel
+dari surel impor GalatSambunganSurel, GalatSmtp, GalatPesanSurel
+impor db
+dari db impor GalatDb
+impor antrean
+impor jalur
+
+fungsi ditolak(f) {
+    coba {
+        f()
+        cetak("TIDAK DITOLAK")
+    } kecuali GalatUji sebagai e {
+        cetak("GalatUji:", e.pesan)
+    }
+}
+
+fungsi tes_waktu() {
+    dengan uji_http.tiru_waktu("2026-08-17T10:00:00+07:00") sebagai jam {
+        cetak(tanggal_waktu.sekarang().iso(), tanggal_waktu.sekarang_lokal().iso())
+        jam.maju(3600)
+        cetak(tanggal_waktu.sekarang_lokal().iso(), jam.kini())
+        # Bersarang: yang dalam menang, lalu yang luar kembali.
+        dengan uji_http.tiru_waktu(0) sebagai dalam_ {
+            cetak(tanggal_waktu.sekarang_lokal().iso())
+        }
+        cetak(tanggal_waktu.sekarang_lokal().iso())
+        ditolak(fungsi() {
+            dengan jam { cetak("tidak sampai") }
+        })
+    }
+    # Modul yang menerima jam= memakai jam yang sama.
+    variabel jam = uji_http.tiru_waktu(1000)
+    variabel q = antrean.Antrean(":memory:", jam = jam.kini)
+    q.masukkan("kirim", {"n": 1}, tunda = 60)
+    cetak("terlambat:", q.statistik()["kirim"]["telat"])
+    jam.maju(61)
+    cetak("terlambat:", q.statistik()["kirim"]["telat"])
+    q.tutup()
+    cetak("jam asli kembali:", tanggal_waktu.sekarang().unix() > 1700000000)
+    ditolak(fungsi() { uji_http.tiru_waktu("kemarin") })
+    ditolak(fungsi() { uji_http.tiru_waktu(kosong) })
+}
+
+fungsi pesan(kepada) {
+    kembalikan surel.Pesan("toko@contoh.id", kepada, "Pesanan é", teks = "Terima kasih")
+}
+
+fungsi tes_surel() {
+    dengan uji_http.tiru_surel() sebagai kotak {
+        variabel k = surel.Klien("smtp.tidak-ada.invalid", pengguna = "u", sandi = "s")
+        cetak(k.kirim(pesan("a@contoh.id"))["diterima"])
+        variabel p = kotak.terkirim[0]
+        cetak(p["pengirim"], p["penerima"], p["subjek"], p["teks"], p["host"])
+        kotak.tolak("b@contoh.id").tolak("c@contoh.id", 451)
+        cetak(k.kirim(pesan(["a@contoh.id", "b@contoh.id"]))["ditolak"])
+        coba {
+            k.kirim(pesan(["b@contoh.id", "c@contoh.id"]))
+        } kecuali GalatSmtp sebagai e {
+            cetak("GalatSmtp", e.kode, kunci(e.ditolak))
+        }
+        kotak.putuskan(1)
+        coba {
+            k.kirim(pesan("a@contoh.id"))
+        } kecuali GalatSambunganSurel sebagai e {
+            cetak(e.pesan)
+        }
+        k.kirim(pesan("a@contoh.id"))
+        # Pemeriksaan pesan tetap yang asli.
+        coba {
+            pesan("a@contoh.id\r\nBcc: x@y.id")
+        } kecuali GalatPesanSurel sebagai e {
+            cetak("ditolak:", e.pesan)
+        }
+        cetak(panjang(kotak.terkirim), "surel")
+    }
+}
+
+PG = {"jenis": "postgres", "host": "db.tidak-ada.invalid", "pengguna": "u", "sandi": "s", "basisdata": "toko"}
+
+fungsi siapkan(k) {
+    cetak("(siapkan)")
+    k.eksekusi("CREATE TABLE barang (nama TEXT)")
+}
+
+fungsi tes_basis_data() {
+    dengan uji_http.tiru_basis_data(siapkan) {
+        variabel k = db.sambung(PG)
+        k.eksekusi("INSERT INTO barang VALUES (?)", ["kopi"])
+        k.mulai()
+        k.eksekusi("INSERT INTO barang VALUES (?)", ["teh"])
+        k.tutup()                      # transaksi terbuka dibatalkan
+        variabel k2 = db.sambung(PG)
+        cetak(k2.ambil_semua("SELECT nama FROM barang"))
+        # Basis data lain terpisah isinya.
+        cetak(db.sambung({"jenis": "sqlite", "berkas": "indk_tidak_dibuat.db"}).ambil_semua("SELECT nama FROM barang"))
+    }
+    cetak("berkas dibuat:", jalur.ada("indk_tidak_dibuat.db"))
+    dengan uji_http.tiru_basis_data() {
+        coba {
+            db.sambung(PG).ambil_semua("SELECT nama FROM barang")
+        } kecuali e {
+            cetak("blok baru mulai kosong")
+        }
+        coba {
+            db.sambung({"jenis": "orakel"})
+        } kecuali GalatDb sebagai e {
+            cetak(e.pesan)
+        }
+    }
+}
+
+# siapkan yang gagal tidak meninggalkan basis data setengah jadi.
+fungsi tes_siapkan_gagal() {
+    dengan uji_http.tiru_basis_data(fungsi(k) {
+        k.eksekusi("CREATE TABLE barang (nama TEXT)")
+        naikkan "skema gagal"
+    }) {
+        untuk i dalam rentang(2) {
+            coba {
+                db.sambung(PG)
+                cetak("TIDAK GAGAL")
+            } kecuali e {
+                cetak(e)
+            }
+        }
+    }
+}
+
+# Pemulihan terjadi walau isinya gagal.
+fungsi tes_pulih() {
+    coba {
+        dengan uji_http.tiru_waktu(0) {
+            dengan uji_http.tiru_surel() {
+                dengan uji_http.tiru_basis_data() {
+                    naikkan GalatUji("tes gagal")
+                }
+            }
+        }
+    } kecuali GalatUji sebagai e {
+        cetak(e.pesan)
+    }
+    cetak("jam asli:", tanggal_waktu.sekarang().unix() > 1700000000)
+    coba {
+        surel.Klien("127.0.0.1", port = 1, keamanan = "tanpa").kirim(pesan("a@contoh.id"))
+        cetak("SUREL MASIH TIRUAN")
+    } kecuali GalatSambunganSurel sebagai e {
+        cetak("surel asli")
+    }
+    variabel k = db.sambung({"jenis": "sqlite", "berkas": "indk_uji_tiruan.db"})
+    k.tutup()
+    cetak("db asli:", jalur.ada("indk_uji_tiruan.db"))
+    hapus_berkas("indk_uji_tiruan.db")
+}
+
+tes_waktu()
+tes_surel()
+tes_basis_data()
+tes_siapkan_gagal()
+tes_pulih()

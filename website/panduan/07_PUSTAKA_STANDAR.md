@@ -3131,8 +3131,8 @@ berkas bukan satu operasi atomik di semua OS.
 setiap tingkat perintah memakai satu `opsi.PenguraiArgumen`, jadi parameter
 `argumen()` sama persis dengan `tambah_argumen()` (jenis nilai, pilihan,
 wajib, bawaan, bendera). Yang ditambahkan: sub-perintah bertingkat, bantuan
-otomatis per tingkat, `--versi`, validasi khusus, kode keluar yang tetap, dan
-skrip autocomplete Bash. `opsi` tetap bisa dipakai langsung tanpa kerangka.
+otomatis per tingkat, `--versi`, validasi khusus, kode keluar yang tetap,
+nilai dari lingkungan dan berkas konfigurasi, dan skrip autocomplete. `opsi` tetap bisa dipakai langsung tanpa kerangka.
 
 ```indonesiaku
 impor cli
@@ -3180,19 +3180,94 @@ keduanya (fungsi menerima satu baris tanpa `"\n"`).
 | Nama | Deskripsi |
 |------|-----------|
 | `Perintah(nama, deskripsi="", versi=kosong, penangan=kosong, keluaran=kosong, galat=kosong)` | Perintah akar; `versi` menambah opsi `--versi` |
-| `.argumen(nama, ..., validasi=kosong)` | Parameter `opsi.tambah_argumen()` ditambah `validasi(nilai)`; mengembalikan perintahnya (bisa dirantai pada satu baris). Nama `perintah` dicadangkan |
+| `.argumen(nama, ..., validasi=kosong, lingkungan=kosong, kunci=kosong, rahasia=salah)` | Parameter `opsi.tambah_argumen()` ditambah `validasi(nilai)` dan sumber nilai (di bawah); mengembalikan perintahnya (bisa dirantai pada satu baris). Nama `perintah` dicadangkan |
+| `.konfigurasi(berkas, opsional=salah)` | Berkas untuk opsi ber-`kunci=`; hanya pada perintah akar |
 | `.sub(nama, deskripsi="", penangan=kosong)` | Sub-perintah baru (boleh bertingkat: `siswa ekspor csv`) |
 | `.tangani(f)` | Penangan `f(a)`; `a` adalah `opsi.Hasil` |
-| `.jalankan(daftar=argumen)` / `.utama(daftar=argumen)` | Kembalikan kode keluar / keluar dengan kode itu |
+| `.jalankan(daftar=argumen, isi_lingkungan=kosong)` / `.utama(daftar=argumen)` | Kembalikan kode keluar / keluar dengan kode itu. `isi_lingkungan` (kamus) menggantikan lingkungan proses, untuk tes |
 | `.bantuan()` / `.pemakaian()` | Teks bantuan / baris pemakaian |
-| `.skrip_lengkapi_bash()` | Skrip autocomplete Bash: simpan, lalu `source` dari `~/.bashrc` |
+| `.skrip_lengkapi_bash()` / `_zsh()` / `_fish()` / `_powershell()` | Skrip autocomplete untuk shell itu (di bawah) |
 | `GalatCli(pesan, kode=1)` | Kegagalan wajar dari penangan; juga dinaikkan untuk pendaftaran yang salah |
 
 Opsi milik perintah induk ditulis **sebelum** nama sub-perintah
 (`siswa -r tambah ...`, seperti `git -C dir status`). `-h`/`--versi` dilayani
 walau argumen wajib belum diisi. Galat lain dari penangan (bug) tidak
-ditelan. Belum tersedia: autocomplete zsh/fish/PowerShell dan konfigurasi dari
-berkas/lingkungan.
+ditelan.
+
+#### Nilai dari lingkungan dan berkas konfigurasi
+
+Opsi yang tidak ditulis di baris perintah bisa diisi dari luar. Urutannya
+tetap, yang lebih atas menang:
+
+1. argumen baris perintah
+2. variabel lingkungan `lingkungan=`
+3. berkas konfigurasi, kunci `kunci=`
+4. `bawaan=`
+
+```indonesiaku
+impor cli
+
+variabel app = cli.Perintah("server", "Server contoh.")
+app.konfigurasi("server.toml", opsional = benar)      # [server] port = 8080
+app.argumen("--port", bawaan = 80, jenis_nilai = "bulat",
+            lingkungan = "SERVER_PORT", kunci = "server.port")
+app.argumen("--sandi", lingkungan = "SERVER_SANDI", rahasia = benar)
+app.tangani(fungsi(a) { cetak(a.port, a) })
+
+app.jalankan([])                                                   # port 80
+app.jalankan([], isi_lingkungan = {"SERVER_PORT": "9000", "SERVER_SANDI": "s3"})  # port 9000, sandi=***
+app.jalankan(["--port", "1"], isi_lingkungan = {"SERVER_PORT": "9000"})           # port 1
+```
+
+- Hanya opsi yang menyebut `lingkungan=` atau `kunci=` yang bisa diisi dari
+  luar; bantuannya menampilkan keduanya. Argumen posisi tidak bisa.
+- Nilainya lewat aturan yang sama dengan baris perintah (jenis, pilihan,
+  validasi). Yang salah menghasilkan kode keluar 2 dan menyebut sumbernya.
+- Sumber yang kalah tidak diperiksa. Variabel lingkungan yang isinya kosong
+  dianggap tidak diisi. `indk --sandbox` melarang membaca lingkungan, jadi di
+  sana opsi ber-`lingkungan=` menaikkan `GalatIzin` bila tidak ditulis.
+- Bendera (`aksi = "benar"`) menerima `ya`/`tidak`, `benar`/`salah`, `1`/`0`,
+  dan sejenisnya; `aksi = "tambahkan"` menerima larik, atau teks dipisah koma.
+- Berkas dibaca oleh modul `konfigurasi` (TOML, YAML, INI, `.env`), dan hanya
+  bila ada opsi yang membutuhkannya. Tanpa `opsional = benar`, berkas yang
+  tidak ada adalah kesalahan.
+- `rahasia = benar` menyamarkan nilainya sebagai `***` di pesan galat dan saat
+  hasil penguraian dicetak. Sandi yang diketik di baris perintah tetap terlihat
+  di riwayat shell dan daftar proses, jadi berikan lewat lingkungan.
+
+#### Autocomplete shell
+
+Sediakan opsi atau sub-perintah yang mencetak skripnya, lalu muat di shell:
+
+| Shell | Memasang |
+|---|---|
+| Bash | `alat lengkapi bash > ~/.alat.bash`, lalu `source ~/.alat.bash` di `~/.bashrc` |
+| zsh | `alat lengkapi zsh > ~/.alat.zsh`, lalu `source ~/.alat.zsh` di `~/.zshrc` **sesudah** `compinit` |
+| fish | `alat lengkapi fish > ~/.config/fish/completions/alat.fish` |
+| PowerShell | `alat lengkapi powershell > alat.ps1`, lalu `. .\alat.ps1` di `$PROFILE` |
+
+```indonesiaku
+impor cli
+
+variabel app = cli.Perintah("alat")
+variabel lengkapi = app.sub("lengkapi", "cetak skrip autocomplete")
+lengkapi.argumen("shell", pilihan = ["bash", "zsh", "fish", "powershell"])
+lengkapi.tangani(fungsi(a) {
+    cocokkan a.shell {
+        kasus "bash" { cetak(app.skrip_lengkapi_bash()) }
+        kasus "zsh" { cetak(app.skrip_lengkapi_zsh()) }
+        kasus "fish" { cetak(app.skrip_lengkapi_fish()) }
+        kasus _ { cetak(app.skrip_lengkapi_powershell()) }
+    }
+})
+app.jalankan(["lengkapi", "zsh"])
+```
+
+Yang dilengkapi adalah nama sub-perintah dan opsi. Nama program, sub-perintah,
+dan opsi hanya boleh berisi huruf ASCII, angka, `-`, `_`, dan `.`; nama lain
+menaikkan `GalatCli` saat skrip dibuat, karena di dalam skrip shell nama
+seperti `--x$(perintah)` akan dijalankan. Windows PowerShell 5.1 tidak
+memanggil pelengkap sesudah `-` diketik, jadi di sana tekan Tab sebelum `-`.
 
 ### 2.29 `pustaka/uji_http.idk` — klien uji untuk aplikasi `web`
 
@@ -3246,22 +3321,111 @@ dalam `jika __nama__ == "__utama__" { ... }`.
 | Nama | Deskripsi |
 |------|-----------|
 | `klien(app, peer=kosong)` | `KlienUji`; `peer` = alamat klien palsu (untuk `proxy_tepercaya()`) |
-| `k.minta(metode, jalur, json=, form=, badan="", kepala=, kuki=)` | Permintaan apa pun; `json=` mengisi badan + `Content-Type: application/json`, `form=` (kamus) badan urlencoded |
+| `k.minta(metode, jalur, json=, form=, badan="", kepala=, kuki=, berkas=)` | Permintaan apa pun; `json=` mengisi badan + `Content-Type: application/json`, `form=` (kamus) badan urlencoded, `berkas=` unggahan multipart |
 | `k.ambil` / `k.kirim` / `k.perbarui` / `k.tambal` / `k.hapus` | GET / POST / PUT / PATCH / DELETE |
 | `k.kuki` / `k.kepala` | Toples kuki (dikirim balik otomatis; `Max-Age=0` menghapus) / header bawaan setiap permintaan |
+| `k.pakai_bearer(token)` / `k.pakai_basic(nama, sandi)` / `k.tanpa_auth()` | Pasang atau lepas header `Authorization` untuk permintaan berikutnya |
+| `k.masuk(jalur, isian, tujuan=jalur, kolom_csrf="_csrf")` | Ambil halaman, baca token CSRF-nya, kirim formulirnya |
 | `r.status`, `r.alasan`, `r.kepala`, `r.kepala_semua`, `r.badan`, `r.kuki` | Respons terurai; nama di `r.kepala` huruf kecil, `kepala_semua` memuat header ganda |
-| `r.json()` | Badan sebagai JSON |
+| `r.json()` / `r.bita()` / `r.csrf(nama="_csrf")` | Badan sebagai JSON / daftar bita / token dari `<input>` di halaman |
 | `r.pastikan_status(kode)` | Asersi status |
 | `r.pastikan_kepala(nama, nilai=kosong)` / `r.pastikan_kepala_berisi(nama, potongan)` / `r.pastikan_tanpa_kepala(nama)` | Asersi header |
 | `r.pastikan_json(harapan)` / `r.pastikan_json_berisi(sebagian)` | Seluruh JSON sama / objek memuat kunci-kunci ini |
 | `r.pastikan_kuki(nama, nilai=kosong)` / `r.pastikan_badan_berisi(potongan)` | Asersi `Set-Cookie` / isi badan |
-| `permintaan_mentah(metode, jalur, json=, form=, badan="", kepala=)` | Teks request HTTP/1.1 untuk `app.tangani()` langsung |
+| `r.pastikan_snapshot(berkas, kepala=["Content-Type"], samar=, perbarui=)` | Asersi seluruh respons terhadap berkas snapshot |
+| `tiru_waktu(mulai)` / `tiru_surel()` / `tiru_basis_data(siapkan=kosong)` | Peniru untuk `dengan` (di bawah) |
+| `permintaan_mentah(metode, jalur, json=, form=, badan="", kepala=, berkas=)` | Teks request HTTP/1.1 untuk `app.tangani()` langsung |
 | `GalatUjiHttp` / `GalatUji` | Asersi gagal / pemakaian klien salah (jalur tanpa `/`, header berisi baris baru) |
 
 Semua asersi mengembalikan responsnya, jadi bisa dirantai pada satu baris.
-Toples kuki satu-domain: atribut `Path`/`Domain`/`Expires` diabaikan. Belum
-tersedia: helper autentikasi, unggah multipart, snapshot respons, dan
-mock/fake untuk database, SMTP, waktu, atau filesystem.
+Toples kuki satu-domain: atribut `Path`/`Domain`/`Expires` diabaikan.
+
+#### Masuk, unggah, dan snapshot
+
+```indonesiaku
+impor web
+impor uji_http
+
+variabel app = web.Aplikasi()
+variabel toko = web.TokoSesi(600)
+app.rute("GET", "/masuk", fungsi(req) {
+    variabel sid = toko.buat({})
+    variabel isi = f"<form method=post><input name=\"_csrf\" value=\"{web.token_csrf(toko, sid)}\"></form>"
+    kembalikan web.set_kuki(web.html(200, isi), "sesi", sid)
+})
+app.rute("POST", "/masuk", fungsi(req) {
+    kembalikan web.teks(200 jika web.periksa_csrf(toko, req) selain 403, "halo " + req["form"]["nama"])
+})
+app.rute("POST", "/foto", fungsi(req) {
+    kembalikan web.teks(200, f"{panjang_byte(req["berkas"]["foto"]["isi"])} bita")
+})
+
+variabel k = uji_http.klien(app)
+k.masuk("/masuk", {"nama": "Ayu"}).pastikan_status(200)
+k.masuk("/masuk", {"nama": "Ayu", "_csrf": "palsu"}).pastikan_status(403)
+cetak(k.kirim("/foto", form = {"judul": "Wisuda"},
+              berkas = {"foto": {"nama_berkas": "a.png", "isi": [137, 80, 78, 71, 0, 255]}}).badan)   # 6 bita
+```
+
+`isi` berkas unggahan boleh teks (juga hasil `baca_semua()`) atau daftar bita
+berisi byte apa pun; `tipe` mengisi `Content-Type` bagiannya. `masuk()` tidak
+memeriksa hasilnya, jadi rantai dengan `pastikan_status()`.
+
+`r.pastikan_snapshot("snapshot/masuk.txt", samar = {r.csrf(): "<csrf>"})`
+membandingkan metode, jalur, status, header pilihan, dan badan dengan sebuah
+berkas. Berkas itu **tidak pernah ditulis diam-diam**: yang belum ada adalah
+kegagalan. Buat atau perbarui dengan sengaja, lalu tinjau diff-nya di git:
+
+```bash
+INDK_PERBARUI_SNAPSHOT=1 indk uji uji_app.idk
+```
+
+`samar` mengganti nilai yang selalu berubah (token, ID) dengan teks tetap.
+Akhir baris CRLF dan LF dianggap sama, dan badan yang bukan UTF-8 diwakili
+ukuran dan SHA-256-nya. Jangan menyimpan rahasia di snapshot.
+
+#### Meniru waktu, email, dan basis data
+
+```indonesiaku
+impor uji_http
+impor tanggal_waktu
+impor surel
+impor db
+
+dengan uji_http.tiru_waktu("2026-08-17T10:00:00+07:00") sebagai jam {
+    jam.maju(3600)
+    cetak(tanggal_waktu.sekarang_lokal().iso())       # 2026-08-17T11:00:00+07:00
+}
+dengan uji_http.tiru_surel() sebagai kotak {
+    surel.Klien("smtp.contoh.id").kirim(surel.Pesan("a@contoh.id", "b@contoh.id", "Halo", teks = "Hai"))
+    cetak(kotak.terkirim[0]["subjek"])                # Halo; tidak ada koneksi
+}
+dengan uji_http.tiru_basis_data() {
+    variabel k = db.sambung({"jenis": "sqlite", "berkas": "toko.db"})
+    k.eksekusi("CREATE TABLE barang (nama TEXT)")     # di memori; toko.db tidak dibuat
+}
+```
+
+`dengan` mengembalikan yang asli di akhir blok, juga bila tesnya gagal di
+tengah, jadi tes berikutnya di `indk uji` tidak terpengaruh. Peniru boleh
+bersarang.
+
+- **Waktu:** jam hanya bergerak lewat `jam.maju(detik)`. Berlaku untuk
+  `tanggal_waktu.sekarang()`, `sekarang_lokal()`, dan `offset_lokal()`. Builtin
+  `waktu()` dan `tanggal()` **tidak** tertiru, termasuk umur sesi
+  `web.TokoSesi`. Untuk `antrean.Antrean` dan `penjadwal.Penjadwal`, berikan
+  `jam = jam.kini`.
+- **Email:** setiap isi `kotak.terkirim` adalah kamus `pengirim`, `penerima`,
+  `subjek`, `teks`, `html`, `mime`, `host`, `id`. `kotak.tolak(alamat, 451)`
+  meniru penolakan, `kotak.putuskan()` meniru server yang mati. Pemeriksaan
+  alamat dan header tetap yang asli.
+- **Basis data:** `db.sambung()` membuka SQLite di memori apa pun jenisnya, dan
+  konfigurasi yang sama berbagi isi. `siapkan(k)` dipanggil untuk setiap basis
+  data baru. SQL khusus PostgreSQL atau MySQL tidak ditiru, dan `pg.sambung()`,
+  `my.sambung()`, `db_buka()` yang dipanggil langsung tidak terpengaruh.
+- **Berkas:** tidak ada peniru; pakai `berkas.direktori_sementara()`.
+
+Contoh nyata: `examples/administrasi_mahasiswa/uji_aplikasi.idk`.
 
 ### 2.30 `pustaka/validasi.idk` — validasi input formulir
 
@@ -4487,6 +4651,284 @@ dilaporkan oleh `siram()`, `tutup()`, atau akhir blok `dengan`.
 > piringan (`fsync`). Bila isinya tidak perlu diolah, `berkas.salin_berkas()`,
 > `berkas.sha256()` (§2.33), dan `kompres.gzip_berkas()` jauh lebih cepat
 > karena seluruhnya berjalan di C.
+
+### 2.44 `pustaka/mqtt.idk` — klien MQTT
+
+MQTT adalah protokol pesan ringan yang banyak dipakai sensor dan perangkat IoT.
+Pengirim **menerbitkan** pesan ke sebuah topik di **broker** (mis. Mosquitto),
+dan broker meneruskannya ke semua yang **berlangganan**. Modul ini berbicara
+MQTT 3.1.1 dengan QoS 0 dan 1. Ditolak (`GalatIzin`) di `--sandbox`.
+
+```indonesiaku-takjalan
+impor mqtt
+
+k = mqtt.sambung({"host": "broker.contoh.id",           # TLS menyala sendiri
+                  "pengguna": "gudang", "sandi": ambil_lingkungan("MQTT_SANDI")})
+k.langgan("gudang/+/suhu", qos=1)
+k.terbit("gudang/a/suhu", "27.5", qos=1)
+
+pesan = k.terima(10)                 # paling lama 10 detik; kosong bila tidak ada
+jika pesan != kosong {
+    cetak(pesan.topik, pesan.teks()) # gudang/a/suhu 27.5
+}
+k.tutup()
+```
+
+`mqtt.sambung()` menerima kamus dengan kunci berikut; kunci lain ditolak.
+
+| Kunci | Bawaan | Arti |
+|---|---|---|
+| `host` | `"127.0.0.1"` | Alamat broker |
+| `tls` | menyala, kecuali host lokal | Sertifikat dan nama host **selalu** diverifikasi. CA sendiri lewat `INDK_CA_BUNDLE` |
+| `port` | `8883` dengan TLS, `1883` tanpa | |
+| `pengguna`, `sandi` | `""` | Kredensial |
+| `sandi_tanpa_tls` | `salah` | Izin eksplisit mengirim sandi sebagai teks polos ke host bukan lokal |
+| `id_klien` | acak | Harus unik di broker; wajib diisi bila `sesi_bersih: salah` |
+| `sesi_bersih` | `benar` | `salah`: broker menyimpan langganan dan pesan QoS 1 selagi klien pergi |
+| `jaga_hidup` | `60` | Detik keep-alive; `0` mematikannya |
+| `wasiat` | `kosong` | `{"topik", "isi", "qos", "simpan"}`: diterbitkan broker bila klien hilang tanpa `tutup()` |
+| `batas_waktu` | `10` | Detik menunggu satu jawaban broker |
+| `maks_paket` | `1048576` | Bita terbesar satu paket masuk |
+| `jeda_awal`, `jeda_maks` | `1`, `30` | Detik jeda `sambung_ulang()` |
+
+Host lokal adalah `localhost`, `127.x.x.x`, dan `::1`. Untuk broker di jaringan
+sendiri yang memang tanpa TLS, matikan TLS secara eksplisit. Sandi tetap ditolak
+sampai Anda juga menyetujuinya:
+
+```indonesiaku
+impor mqtt
+
+coba {
+    mqtt.sambung({"host": "192.168.1.5", "tls": salah,
+                  "pengguna": "gudang", "sandi": "rahasia"})
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+# mqtt.sambung(): sandi tidak dikirim tanpa TLS ke host bukan lokal; nyalakan tls, atau setel sandi_tanpa_tls: benar bila disengaja
+```
+
+| Metode | Hasil |
+|---|---|
+| `terbit(topik, isi, qos=0, simpan=salah)` | `isi` teks atau daftar bita. `simpan=benar`: broker menyimpannya untuk pelanggan berikutnya. QoS 1 kembali setelah broker mengakui |
+| `langgan(pola, qos=0)` | QoS yang diberikan broker. `+` satu tingkat, `#` semua tingkat sisanya |
+| `berhenti_langgan(pola)` | |
+| `terima(tenggat=kosong)` | `Pesan`, atau `kosong` bila tenggat (detik) lewat. Tanpa tenggat menunggu terus |
+| `akui()` | Mengakui pesan QoS 1 terakhir sekarang; `salah` bila tidak ada |
+| `ping()` | `benar` bila broker menjawab |
+| `sambung_ulang(percobaan=10)` | Nomor percobaan yang berhasil |
+| `hidup()`, `ada_tertunda()`, `sesi_ada` | Tersambung? / ada pesan QoS 1 belum diakui broker? / broker masih menyimpan sesi lama? |
+| `tutup()` | Pamit ke broker; wasiat tidak diterbitkan. `dengan mqtt.sambung(...) sebagai k { }` juga bisa |
+
+`Pesan` punya `topik`, `isi` (daftar bita `0..255`, apa adanya), `teks()`
+(menguraikan UTF-8), `qos`, `disimpan` (pesan tersimpan dari broker), dan `ganda`.
+
+#### Jaminan pengiriman
+
+- **QoS 0: paling banyak sekali.** `terbit()` tidak tahu apakah pesannya sampai.
+- **QoS 1: minimal sekali, dan bisa ganda.** Bila koneksi putus sebelum
+  pengakuan tiba, tidak ada yang tahu apakah pesannya sudah sampai, jadi ia
+  dikirim lagi. Buat pengolahan yang aman diulang, atau sertakan nomor unik di
+  isi pesan dan abaikan yang sudah pernah diolah. Jangan mengandalkan
+  `pesan.ganda`: pesan ganda bisa datang tanpa tanda itu.
+- **QoS 2 tidak didukung** dan ditolak dengan galat, bukan diturunkan diam-diam.
+
+Pesan QoS 1 yang diterima baru diakui saat `terima()` berikutnya atau `akui()`,
+yaitu setelah Anda selesai mengolahnya. `tutup()` tidak mengakui. Bila program
+mati di tengah pengolahan, broker mengirim pesan itu lagi, asalkan
+`sesi_bersih: salah`; dengan sesi bersih, pesan yang belum diolah hilang.
+
+#### Koneksi putus
+
+Klien tidak menyambung ulang sendiri. `sambung_ulang()` mencoba dengan jeda yang
+berlipat dan diacak, memasang lagi langganan bila broker melupakannya, lalu
+mengirim ulang pesan QoS 1 yang belum diakui:
+
+```indonesiaku-takjalan
+dari mqtt impor GalatKoneksiMqtt
+
+selagi benar {
+    coba {
+        pesan = k.terima(30)
+        jika pesan != kosong { olah(pesan) }
+    } kecuali GalatKoneksiMqtt {
+        k.sambung_ulang()
+    }
+}
+```
+
+Langganan yang kini ditolak broker dilepas; sisanya tetap dipulihkan, lalu
+`sambung_ulang()` menaikkan `GalatDitolakMqtt` dengan koneksi tetap terbuka.
+
+Bila `terbit(..., qos=1)` menaikkan `GalatKoneksiMqtt`, **jangan** memanggil
+`terbit()` lagi untuk pesan itu: `sambung_ulang()` yang mengirimnya. Pesan yang
+tertunda hanya ada di memori, jadi hilang bila programnya berhenti.
+
+> **Keep-alive hanya jalan di dalam metode klien.** Bila program sibuk lebih lama
+> dari `jaga_hidup` tanpa memanggil klien, broker memutus koneksi. Panggil
+> `ping()` sesekali, atau naikkan `jaga_hidup`.
+
+#### Galat
+
+| Kelas | Kapan | Koneksi |
+|---|---|---|
+| `GalatKoneksiMqtt` | Gagal tersambung, putus, broker tidak menjawab | ditutup |
+| `GalatProtokolMqtt` (turunannya) | Paket rusak atau melewati batas, antrean masuk penuh | ditutup |
+| `GalatDitolakMqtt` | Broker menolak; `.kode` `1`–`5` saat menyambung (`4`/`5` kredensial), `128` untuk langganan | tertutup saat menyambung, tetap dipakai untuk langganan |
+
+Semuanya turunan `GalatMqtt` → `GalatOS`, dan sandi tidak pernah muncul di
+pesannya. Argumen yang salah menaikkan `GalatNilai` atau `GalatTipe`. Selama
+menunggu jawaban, paling banyak 1000 pesan masuk (atau 4 × `maks_paket` bita)
+ditampung untuk `terima()`.
+
+> **Belum tersedia:** QoS 2, MQTT 5, MQTT lewat WebSocket, sertifikat klien, dan
+> batas waktu untuk *membuka* koneksi TCP. Versi ini diuji dengan broker tiruan,
+> belum dengan Mosquitto atau broker sungguhan lain.
+
+### 2.45 `pustaka/lokalisasi.idk` — angka, uang, tanggal, dan pesan dua bahasa
+
+Menulis angka, uang, dan tanggal menurut kebiasaan pembaca Indonesia (`id-ID`)
+atau Amerika (`en-US`), dan menyimpan pesan aplikasi dalam beberapa bahasa.
+Locale sistem operasi tidak pernah dibaca, jadi hasilnya sama di semua OS.
+
+```indonesiaku
+impor lokalisasi
+impor tanggal_waktu
+
+cetak(lokalisasi.format_angka(1234567.891, "id-ID"))      # 1.234.567,891
+cetak(lokalisasi.format_angka(1234567.891, "en-US"))      # 1,234,567.891
+cetak(lokalisasi.format_persen(0.256, "id-ID"))           # 26%
+cetak(lokalisasi.format_uang(15000, "IDR", "id-ID"))      # Rp 15.000
+cetak(lokalisasi.format_uang("1234.5", "USD", "en-US"))   # $1,234.50
+
+w = tanggal_waktu.buat(2024, 3, 5, 13, 7)
+cetak(lokalisasi.format_tanggal(w, "id-ID", "lengkap"))   # Selasa, 05 Maret 2024
+cetak(lokalisasi.format_tanggal_jam(w, "en-US"))          # March 5, 2024 at 1:07 PM
+```
+
+| Fungsi | Hasil |
+|---|---|
+| `format_angka(nilai, lokal, desimal, pembulatan)` | Tanpa `desimal`: paling banyak tiga angka pecahan, tanpa nol di ekor |
+| `format_persen(nilai, lokal, desimal = 0, pembulatan)` | `1` berarti `100%` |
+| `format_uang(jumlah, kode, lokal, desimal, pembulatan)` | `IDR`, `USD`, `JPY`, dan yang didaftarkan sendiri |
+| `format_tanggal(waktu, lokal, gaya = "panjang")` | Gaya `lengkap`, `panjang`, `sedang`, `pendek` |
+| `format_jam(waktu, lokal, gaya = "pendek")` | Gaya `sedang` (dengan detik) dan `pendek` |
+| `format_tanggal_jam(waktu, lokal, gaya, gaya_jam)` | Tanggal dan jam |
+| `format_pola(waktu, pola, lokal)` | Pola sendiri: `"EEEE, d MMMM 'pukul' HH.mm"` |
+| `bentuk_jamak(nilai, lokal)` | `nol`, `satu`, `dua`, `sedikit`, `banyak`, `lain` |
+
+`lokal` boleh ditulis `id-ID`, `id_id`, atau `id`. Locale yang tidak terdaftar
+adalah `GalatLokalisasi`, termasuk `en-GB`: menebak `en-US` akan menukar hari
+dan bulan. Waktu ditampilkan pada jam dindingnya sendiri; ubah offsetnya lebih
+dulu bila perlu (§2.31).
+
+Hasil `format_uang` untuk simbol yang berakhir huruf (`Rp`) memakai spasi
+tak-putus U+00A0, seperti CLDR, supaya simbol dan angkanya tidak terpisah
+baris. Saat membandingkan teks, pakai `"Rp" + chr(160) + "15.000"`.
+
+**Uang dan pembulatan.** `jumlah` hanya menerima:
+
+- **bulat**, dalam satuan terkecil: `1250` dengan `"USD"` adalah `$12.50`;
+- **teks desimal**, dalam satuan utama: `"12.50"`.
+
+Tipe desimal ditolak, karena `0.1 + 0.2` sudah bergeser sebelum diformat.
+Satuan terkecil `IDR` di modul ini adalah **1 rupiah**, bukan sen seperti di
+ISO 4217. Layanan pembayaran yang mengirim rupiah dalam sen harus dibagi 100
+dulu.
+
+Pembulatan dikerjakan pada digitnya, bukan lewat desimal biner. Parameter
+`pembulatan`:
+
+| Nilai | Aturan | `"2.5"` tanpa desimal |
+|---|---|---|
+| `"menjauhi_nol"` (bawaan) | Tepat setengah dibulatkan menjauhi nol | `3` |
+| `"genap"` | Tepat setengah ke digit genap | `2` |
+| `"tolak"` | Galat bila ada digit bukan nol yang akan hilang | galat |
+
+**Katalog pesan.**
+
+```indonesiaku
+impor lokalisasi
+
+pesan = lokalisasi.Katalog({
+    "id": {
+        "salam": "Halo, {nama}!",
+        "barang": "{n} barang di keranjang"
+    },
+    "en": {
+        "salam": "Hello, {nama}!",
+        "barang": {"satu": "{n} item in your cart", "lain": "{n} items in your cart"}
+    }
+}, "id")
+
+cetak(pesan.pesan("salam", "en-US", {"nama": "Budi"}))    # Hello, Budi!
+cetak(pesan.jamak("barang", 1, "en-US"))                  # 1 item in your cart
+cetak(pesan.jamak("barang", 1200, "id-ID"))               # 1.200 barang di keranjang
+cetak(pesan.pesan("salam", "fr-FR", {"nama": "Budi"}))    # Halo, Budi!
+cetak(pesan.periksa())                                    # []
+```
+
+- Pesan dicari di `en-US`, lalu `en`, lalu bahasa bawaan (argumen kedua). Beri
+  nama bahasanya `id` atau `en`; tambahkan `en-GB` hanya untuk pesan yang
+  berbeda.
+- `jamak()` memilih bentuk dan mengisi `{n}` dengan jumlah yang sudah diformat.
+  Bahasa selain Indonesia dan Inggris harus didaftarkan dulu dengan
+  `daftarkan()`. `lain` wajib ada. Bentuk yang tersedia mengikuti aturan bahasa, jadi `nol`
+  tidak pernah dipakai untuk bahasa Inggris atau Indonesia.
+- Parameter harus teks atau bulat. Bulat ditulis apa adanya (`2024`, bukan
+  `2.024`); nilai lain diformat dulu dengan `format_*`.
+- Parameter yang kurang adalah galat. Parameter berlebih diabaikan.
+- Kunci yang tidak ada di semua cadangan adalah galat. Dengan
+  `kunci_hilang = "kunci"`, nama kuncinya yang ditampilkan.
+- `periksa()` mendaftar terjemahan yang belum ada atau parameternya berbeda.
+  Panggil di `indk uji` supaya terjemahan yang tertinggal ketahuan.
+- Kurung kurawal biasa ditulis `{{` dan `}}`.
+
+> **Hasil katalog bukan HTML aman.** Parameter hanya disalin, tidak pernah
+> dijalankan sebagai kode, tetapi juga tidak di-escape. Tampilkan lewat
+> `{{ salam }}` di `templat` (§2.22), yang meng-escape sendiri. Jangan
+> membungkusnya dengan `aman()`, dan jangan merangkainya langsung ke HTML.
+
+**Locale dan mata uang sendiri.** Yang tidak ditulis diambil dari `dasar`.
+Datanya diperiksa saat didaftarkan dan berlaku untuk seluruh proses.
+
+```indonesiaku
+impor lokalisasi
+impor tanggal_waktu
+
+lokalisasi.daftarkan("en-GB", {
+    "tanggal": {"lengkap": "EEEE, d MMMM y", "panjang": "d MMMM y",
+                "sedang": "d MMM y", "pendek": "dd/MM/y"},
+    "jam": {"sedang": "HH:mm:ss", "pendek": "HH:mm"}
+}, dasar = "en-US")
+lokalisasi.daftarkan_mata_uang("GBP", 2, "£")
+
+cetak(lokalisasi.format_tanggal(tanggal_waktu.buat(2024, 3, 5), "en-GB", "pendek"))  # 05/03/2024
+cetak(lokalisasi.format_uang(1999, "GBP", "en-GB"))                                  # £19.99
+```
+
+| Kunci data | Isi |
+|---|---|
+| `desimal`, `ribuan` | Pemisah |
+| `pola_persen`, `pola_uang` | `"{angka}%"`, `"{simbol}{angka}"` |
+| `simbol_uang` | Kamus kode → simbol; yang tidak ada ditulis kodenya |
+| `hari`, `hari_singkat`, `bulan`, `bulan_singkat` | Daftar nama; hari mulai Senin |
+| `penanda_jam` | `["AM", "PM"]` |
+| `tanggal`, `jam`, `tanggal_jam` | Kamus gaya → pola |
+| `jamak` | `fungsi(bulat, pecahan)` yang mengembalikan nama bentuk; `pecahan` adalah digit di belakang koma sebagai teks |
+
+Aplikasi web dua bahasa lengkap ada di `examples/web_dwibahasa.idk`, dan ujinya
+di `examples/uji_web_dwibahasa.idk`:
+
+{{embed:examples/web_dwibahasa.idk}}
+
+Format `id-ID` dan `en-US` dicocokkan dengan CLDR 47. Tiga hal sengaja berbeda:
+rupiah tanpa sen, nol tidak pernah bertanda minus, dan spasi biasa sebelum
+`AM`/`PM`.
+
+> **Batas V1:** belum ada nama zona waktu, bentuk ringkas (`1,2 rb`), format
+> akuntansi, pemilihan bahasa dari `Accept-Language`, dan pembacaan angka
+> berformat lokal. Nama `format_tanggal` juga dipakai builtin lama; pakai
+> bentuk `lokalisasi.format_tanggal(...)` supaya tidak tertukar.
 
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 

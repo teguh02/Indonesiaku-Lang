@@ -1,0 +1,65 @@
+== pesan ==
+id-ID Halo, Siti!
+id Halo, Siti!
+en-US Hello, Siti!
+en-GB Good day, Siti!
+fr-FR Halo, Siti!
+Menu ☕ harian
+{x} dan {n}
+Halo, {nama} <b>日本</b> {{!
+Halo, 2024!
+== jamak ==
+0 items for Ayu | 0 barang untuk Ayu
+one item for Ayu | 1 barang untuk Ayu
+2 items for Ayu | 2 barang untuk Ayu
+1,234 items for Ayu | 1.234 barang untuk Ayu
+1.5 items for Ayu | 1,5 barang untuk Ayu
+1.234 berkas | 1,234 items for Ayu
+== wilayah ==
+1 parcel | 1,200 parcels | 2 barang | 2 buah
+[]
+tanpa aturan -> bahasa "su" belum punya aturan jamak; daftarkan locale-nya dengan daftarkan()
+== galat ==
+kurang -> en.salam: parameter "nama" tidak diberikan
+jenis parameter -> id.salam: parameter "nama" harus teks atau bulat; format dulu nilainya
+bukan kamus -> parameter pesan harus kamus, bukan daftar
+kunci hilang -> pesan "tak_ada" tidak ada untuk "en-US" maupun bahasa bawaan "id"
+bentuk jamak -> en.barang: pesan ini berbentuk jamak; pakai jamak()
+n diisi -> parameter "n" diisi otomatis oleh jamak()
+bawaan -> katalog tidak memuat bahasa bawaan "id"
+ganda -> bahasa "id-ID" ditulis dua kali di katalog
+tanpa lain -> id.a: bentuk jamak "lain" wajib ada
+bentuk -> id.a: bentuk jamak tidak dikenal: "one"
+kurung buka -> id.a: parameter harus berbentuk {nama}; tulis '{{' untuk kurung biasa
+kurung tutup -> id.a: '}' tanpa '{'; tulis '}}' untuk kurung biasa
+ekspresi -> id.a: parameter harus berbentuk {nama}; tulis '{{' untuk kurung biasa
+tak_ada tak_ada
+== periksa ==
+en.hanya_id: belum diterjemahkan
+en.kurung: belum diterjemahkan
+en.menu: belum diterjemahkan
+en-GB.hanya_id: belum diterjemahkan
+en-GB.kurung: belum diterjemahkan
+en-GB.menu: belum diterjemahkan
+["en.a: parameter berbeda dengan id", "en.b: tidak ada di id"]
+[]
+== locale sendiri ==
+["en-GB", "en-US", "id-ID", "ru-RU"]
+05/03/2024, 13:07 3/5/24, 1:07 PM
+£12,345.67 KD 12.345
+-1·234,50·GBP
+["satu", "sedikit", "banyak", "banyak", "satu", "banyak", "lain"]
+B
+gaya asing -> jam: gaya tidak dikenal: "mini"
+jamak bukan fungsi -> jamak harus fungsi(bulat, pecahan)
+bahasa saja -> locale "id" sudah terdaftar
+terdaftar -> locale "id-ID" sudah terdaftar
+belum lengkap -> data locale "ms-MY" belum memuat "ribuan" (atau isi dasar = "id-ID")
+kunci asing -> kunci data locale tidak dikenal: "koma"
+pemisah sama -> desimal tidak boleh kosong atau sama dengan ribuan
+bulan kurang -> bulan harus daftar berisi 12 teks
+pola rusak -> bagian pola tidak dikenal: "jj"; tulis teks biasa di antara tanda '
+jamak rusak -> aturan jamak harus mengembalikan salah satu dari: nol, satu, dua, sedikit, banyak, lain
+salah
+mata uang ganda -> mata uang IDR sudah terdaftar
+kode -> kode mata uang harus tiga huruf besar ISO 4217

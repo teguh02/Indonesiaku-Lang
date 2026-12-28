@@ -435,6 +435,20 @@ if [ -f tests/referensi_api.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Format id-ID/en-US di pustaka/lokalisasi.idk melawan CLDR (Intl di Node).
+if [ -f tests/lokalisasi_cldr.sh ]; then
+    if bash tests/lokalisasi_cldr.sh > /tmp/idk_lokalisasi.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} lokalisasi_cldr"
+        grep "LEWAT" /tmp/idk_lokalisasi.log
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} lokalisasi_cldr"
+        sed 's/^/      /' /tmp/idk_lokalisasi.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES lokalisasi_cldr"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Aset ikon pemasang Windows. Berkas .iss tidak pernah dikompilasi di CI
 # Linux/macOS, jadi ikon yang rusak atau terlepas dari .iss baru ketahuan
 # setelah rilis sampai ke pengguna.
@@ -805,6 +819,18 @@ if [ -f tests/surel_server.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul mqtt (Fase 25) terhadap broker tiruan lokal: QoS 1, paket rusak,
+# broker yang diam, sambung ulang, dan TLS.
+if [ -f tests/mqtt_broker.sh ]; then
+    echo ""
+    if bash tests/mqtt_broker.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES mqtt-broker"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul berkas: tautan simbolik tidak pernah diikuti dalam operasi pohon.
 if [ -f tests/berkas_tautan.sh ]; then
     echo ""
@@ -843,6 +869,16 @@ if [ -f tests/test_uji.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES uji"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+if [ -f tests/lengkapi_shell.sh ]; then
+    echo ""
+    if bash tests/lengkapi_shell.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES lengkapi_shell"
     fi
     TOTAL=$((TOTAL+1))
 fi

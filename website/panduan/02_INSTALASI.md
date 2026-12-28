@@ -46,6 +46,56 @@ perlu kompilasi atau mengatur PATH manual.
 
 Unduh di [halaman rilis](https://github.com/teguh02/Indonesiaku-Lang/releases/latest).
 
+### Memeriksa keaslian unduhan
+
+Setiap rilis menyertakan `SHA256SUMS.txt`, daftar SHA-256 semua berkasnya.
+Unduh berkas itu ke folder yang sama dengan paketnya, lalu jalankan:
+
+**Linux**
+
+```bash
+sha256sum --ignore-missing -c SHA256SUMS.txt
+```
+
+**macOS**
+
+```bash
+shasum -a 256 --ignore-missing -c SHA256SUMS.txt
+```
+
+Setiap paket yang ada di folder itu harus tertulis `OK`. Tulisan `FAILED`
+berarti berkasnya rusak atau bukan yang kami terbitkan: hapus, lalu unduh ulang.
+
+**Windows** (PowerShell; ganti nama berkasnya sesuai yang Anda unduh)
+
+```powershell
+$berkas = "indk-windows.zip"
+$harapan = (Select-String -Path SHA256SUMS.txt -Pattern ("  " + [regex]::Escape($berkas) + "$")).Line.Split(" ")[0]
+(Get-FileHash $berkas -Algorithm SHA256).Hash -eq $harapan
+```
+
+Hasilnya harus `True`.
+
+Checksum membuktikan unduhan Anda utuh, tetapi ia diunduh dari tempat yang sama
+dengan paketnya. **Mulai rilis sesudah 1.8.0** ada bukti yang lebih kuat:
+*attestation* yang ditandatangani GitHub, yang menyatakan paket itu dibangun oleh
+workflow rilis repo ini. Pemeriksaannya sama di ketiga OS dan membutuhkan
+[GitHub CLI](https://cli.github.com/) yang sudah masuk (`gh auth login`):
+
+```bash
+gh attestation verify indk-linux.tar.gz --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml
+```
+
+Rilis yang sama juga menyertakan `indonesiaku-<versi>.spdx.json`, daftar pustaka
+C pihak ketiga di dalam `indk` beserta versi dan lisensinya (SBOM, format SPDX).
+
+> Pemasang Windows dan biner macOS **belum ditandatangani** dengan sertifikat
+> penerbit, jadi sistem operasi bisa memperingatkan penerbit tidak dikenal.
+> Periksa checksum sebelum melanjutkan.
+
+Menemukan masalah keamanan? Jangan lewat issue publik; ikuti
+[SECURITY.md](https://github.com/teguh02/Indonesiaku-Lang/blob/main/SECURITY.md).
+
 ### Memperbarui tanpa menghapus versi lama
 
 **Tidak perlu meng-uninstall versi lama.** Paket baru menimpa yang lama:

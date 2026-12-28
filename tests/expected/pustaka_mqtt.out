@@ -1,0 +1,59 @@
+== paket keluar
+[51, 9, 0, 3, 97, 47, 98, 1, 2, 0, 255]
+[48, 5, 0, 3, 226, 152, 149]
+0 [0]
+127 [127]
+128 [128, 1]
+16383 [255, 127]
+16384 [128, 128, 1]
+[16, 25, 0, 4, 77, 81, 84, 84, 4, 238, 1, 44, 0, 1, 107, 0, 1, 119, 0, 1, 0, 0, 1, 117, 0, 1, 112]
+== paket masuk per bita
+kota/☕ é世 1 salah salah
+[13, 0, []] sisa 0
+[13, 0, []] [13, 0, []] kosong sisa 1
+== ditolak dari kepalanya
+[48, 101] paket MQTT melebihi batas 100 bita
+[48, 255, 255, 255, 127] paket MQTT melebihi batas 100 bita
+[48, 128, 128, 128, 128, 1] paket MQTT rusak: panjang paket tidak sah
+[72, 84] paket MQTT rusak: flag kepala tidak sah
+[64, 3] paket MQTT rusak: panjang paket tidak cocok dengan tipenya
+[0, 0] paket MQTT rusak: tipe paket 0 tidak diharapkan
+== topik dan pola
+mqtt: topik tidak boleh kosong
+mqtt: topik terbit tidak boleh memuat '+' atau '#'
+mqtt: topik terbit tidak boleh memuat '+' atau '#'
+mqtt: topik tidak boleh memuat NUL
+mqtt: topik melebihi 65535 bita
+# sah
++ sah
+a/+/b sah
+a/# sah
+/ sah
+a+ ditolak
+a/#/b ditolak
+a# ditolak
+mqtt: isi pesan harus teks atau daftar bita, bukan angka
+mqtt: isi pesan harus teks atau daftar bita, bukan kosong
+mqtt: isi pesan berupa daftar harus berisi bita (bulat 0..255)
+mqtt: isi pesan berupa daftar harus berisi bita (bulat 0..255)
+mqtt: isi pesan berupa daftar harus berisi bita (bulat 0..255)
+== TLS bawaan
+localhost salah 1883
+127.0.0.1 salah 1883
+127.9.9.9 salah 1883
+::1 salah 1883
+broker.contoh.id benar 8883
+127.contoh.id benar 8883
+127.0.0.1.contoh.id benar 8883
+127.0.0 benar 8883
+192.168.1.5 benar 8883
+1883
+mqtt.sambung(): sandi tidak dikirim tanpa TLS ke host bukan lokal; nyalakan tls, atau setel sandi_tanpa_tls: benar bila disengaja
+mqtt.sambung(): konfigurasi tidak dikenal: password
+mqtt.sambung(): sandi diisi tanpa pengguna
+mqtt.sambung(): sesi_bersih: salah memerlukan id_klien yang tetap
+mqtt: QoS 2 tidak didukung; pakai 0 atau 1
+mqtt.sambung(): wasiat tidak dikenal: topic
+mqtt.sambung(): jaga_hidup harus bulat 0..65535
+mqtt.sambung(): batas_waktu harus angka > 0
+mqtt.sambung(): port harus bulat 1..65535

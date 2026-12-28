@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Aplikasi web dua bahasa: katalog pesan, format angka/uang/tanggal, templat.
+#
+# Jalankan:
+#     indk examples/web_dwibahasa.idk
+#     buka http://127.0.0.1:8080/id?nama=Budi dan http://127.0.0.1:8080/en
+#
+# Bahasa ada di jalur (/id, /en), jadi setiap halaman punya alamat tetap yang
+# bisa dibagikan dan diindeks mesin pencari. Diuji examples/uji_web_dwibahasa.idk
+# lewat uji_http, tanpa membuka port.
+
+impor web
+impor templat
+impor lokalisasi
+impor tanggal_waktu
+
+# Bahasa di jalur -> locale. Jalur lain dijawab 404, bukan ditebak.
+LOKAL = {"id": "id-ID", "en": "en-US"}
+
+PESAN = lokalisasi.Katalog({
+    "id": {
+        "judul": "Keranjang belanja",
+        "salam": "Halo, {nama}!",
+        "tamu": "Tamu",
+        "isi": "{n} barang di keranjang",
+        "total": "Total: {uang}",
+        "diskon": "Hemat {persen} sampai {tanggal}",
+        "ganti_bahasa": "Read in English"
+    },
+    "en": {
+        "judul": "Shopping cart",
+        "salam": "Hello, {nama}!",
+        "tamu": "Guest",
+        "isi": {"satu": "{n} item in your cart", "lain": "{n} items in your cart"},
+        "total": "Total: {uang}",
+        "diskon": "Save {persen} until {tanggal}",
+        "ganti_bahasa": "Baca dalam bahasa Indonesia"
+    }
+}, "id")
+
+# Harga satuan dalam satuan terkecil: rupiah utuh dan sen dolar.
+HARGA = {"id": [185000, "IDR"], "en": [1250, "USD"]}
+AKHIR_DISKON = tanggal_waktu.buat(2026, 12, 31)
+
+HALAMAN = """<!DOCTYPE html>
+<html lang="{{ bahasa }}">
+<head><meta charset="utf-8"><title>{{ judul }}</title></head>
+<body>
+<h1>{{ judul }}</h1>
+<p>{{ salam }}</p>
+<p>{{ isi }}</p>
+<p>{{ total }}</p>
+<p>{{ diskon }}</p>
+<a href="/{{ lain }}" hreflang="{{ lain }}">{{ ganti_bahasa }}</a>
+</body>
+</html>
+"""
+
+# _jumlah(teks) -> jumlah barang dari query, atau 0 bila tidak sah.
+fungsi _jumlah(t) {
+    jika t == "" atau panjang(t) > 4 {
+        kembalikan 0
+    }
+    untuk c dalam t {
+        jika tidak (c dalam "0123456789") {
+            kembalikan 0
+        }
+    }
+    kembalikan ke_bulat(t)
+}
+
+fungsi _keranjang(req) {
+    variabel bahasa = req["params"]["bahasa"]
+    jika tidak (bahasa dalam LOKAL) {
+        kembalikan web.html(404, "<p>404</p>")
+    }
+    variabel lokal = LOKAL[bahasa]
+    variabel jumlah_barang = _jumlah(ambil(req["query"], "barang", ""))
+    variabel harga = HARGA[bahasa]
+    variabel nama = ambil(req["query"], "nama", "")
+    jika nama == "" {
+        nama = PESAN.pesan("tamu", lokal)
+    }
+    # Pesan adalah teks biasa: {{ }} di templat yang meng-escape `nama`.
+    kembalikan web.html(200, templat.render_teks(HALAMAN, {
+        "bahasa": bahasa,
+        "lain": "en" jika bahasa == "id" selain "id",
+        "judul": PESAN.pesan("judul", lokal),
+        "salam": PESAN.pesan("salam", lokal, {"nama": nama}),
+        "isi": PESAN.jamak("isi", jumlah_barang, lokal),
+        "total": PESAN.pesan("total", lokal, {
+            "uang": lokalisasi.format_uang(harga[0] * jumlah_barang, harga[1], lokal)}),
+        "diskon": PESAN.pesan("diskon", lokal, {
+            "persen": lokalisasi.format_persen("0.125", lokal, desimal = 1),
+            "tanggal": lokalisasi.format_tanggal(AKHIR_DISKON, lokal)}),
+        "ganti_bahasa": PESAN.pesan("ganti_bahasa", lokal)
+    }))
+}
+
+variabel app = web.Aplikasi()
+app.rute("GET", "/", fungsi(req) { kembalikan web.alihkan("/id") })
+app.rute("GET", "/:bahasa", _keranjang)
+
+jika __nama__ == "__utama__" {
+    cetak("Buka http://127.0.0.1:8080/id")
+    app.jalankan(8080)
+}

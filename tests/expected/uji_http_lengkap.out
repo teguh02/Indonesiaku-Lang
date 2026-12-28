@@ -1,0 +1,50 @@
+Bearer abc.def
+Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==
+Khusus x
+tanpa
+GalatUji: nama pengguna Basic tidak boleh berisi ':'
+GalatUji: sandi tidak boleh berisi karakter kendali
+GalatUji: token harus teks tidak kosong
+halo Budi & Siti
+403
+a&lt;"b
+""
+GalatUjiHttp: halaman tidak punya <input name="_csrf"> [GET /siapa -> 200; badan: "tanpa"]
+ij%22azah.png|Ijazah é|[137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 128, 13, 10, 13, 10, 45, 45]
+POST / HTTP/1.1
+Host: uji.lokal
+Content-Type: multipart/form-data; boundary=indk-uji-0
+Content-Length: 195
+
+--indk-uji-0
+Content-Disposition: form-data; name="a"
+
+1
+--indk-uji-0
+Content-Disposition: form-data; name="b%22%0D%0AX: 1"; filename="c.txt"
+Content-Type: text/plain
+
+d
+--indk-uji-0--
+
+a.txt|-|[13, 10, 45, 45, 105, 110, 100, 107, 45, 117, 106, 105, 45, 48, 45, 45, 13, 10]
+semua byte: benar
+unduh utuh: benar
+GalatUji: json= dan berkas= tidak boleh dipakai bersamaan
+GalatUji: berkas "dokumen" harus kamus dengan "nama_berkas" dan "isi"
+GalatUji: isi berkas harus daftar bulat 0..255, bukan 256
+GalatUji: tipe berkas tidak boleh berisi baris baru: "a\r\nX: 1"
+GET /masuk
+200 OK
+Content-Type: text/html; charset=utf-8
+
+<!-- <input name="_csrf" value="palsu"> --><form><INPUT type=hidden value='<csrf>'
+ name=_csrf></form>
+
+GET /biner
+200 OK
+
+<17 bita, sha256 0e34b094e02c0aefcb354a1012c86a9d9211722199fa867f0b36e555939809bd>
+
+snapshot BERKAS berbeda di baris 1: diharapkan "GET /biner", didapat "GET /siapa"; jalankan dengan INDK_PERBARUI_SNAPSHOT=1 untuk memperbaruinya [GET /siapa -> 200; badan: "tanpa"]
+GalatUji: samar= harus kamus teks tidak kosong -> pengganti

@@ -1,0 +1,6 @@
+jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti "19.99", bukan desimal
+[baris 45, kolom 34] dalam _gagal()
+        naikkan GalatLokalisasi(pesan)
+                                     ^
+[baris 527, kolom 80] dalam format_uang()
+[baris 3, kolom 55] dalam skrip

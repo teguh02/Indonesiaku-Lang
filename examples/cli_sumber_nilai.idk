@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Nilai opsi `cli` dari empat sumber: argumen > lingkungan > berkas > bawaan.
+# isi_lingkungan= menggantikan lingkungan proses supaya hasilnya tetap.
+
+impor cli
+dari cli impor GalatCli
+impor jalur
+
+BERKAS = "indk_contoh_cli_sumber.toml"
+
+fungsi ke_stdout(t) {
+    cetak("[galat] " + t)
+}
+
+fungsi buat() {
+    variabel app = cli.Perintah("alat", "Contoh sumber nilai.", galat = ke_stdout)
+    app.konfigurasi(BERKAS, opsional = benar)
+    app.argumen("--rinci", pendek = "-r", aksi = "hitung", lingkungan = "ALAT_RINCI")
+    variabel layani = app.sub("layani", "jalankan server")
+    layani.argumen("--port", pendek = "-p", bawaan = 80, jenis_nilai = "bulat", bantuan = "port server",
+                   lingkungan = "ALAT_PORT", kunci = "server.port",
+                   validasi = fungsi(n) { kembalikan "harus 1..65535" jika n < 1 atau n > 65535 selain kosong })
+    layani.argumen("--asal", aksi = "tambahkan", lingkungan = "ALAT_ASAL", kunci = "server.asal")
+    layani.argumen("--tanpa-warna", aksi = "benar", lingkungan = "ALAT_TANPA_WARNA", kunci = "tampilan.polos")
+    layani.argumen("--sandi", wajib = benar, bantuan = "sandi admin", lingkungan = "ALAT_SANDI",
+                   kunci = "admin.sandi", rahasia = benar,
+                   validasi = fungsi(s) { kembalikan panjang(s) >= 8 })
+    layani.tangani(fungsi(a) { cetak(a) })
+    kembalikan app
+}
+
+fungsi coba_jalankan(judul, token, lingkungan) {
+    cetak(f"## {judul}")
+    cetak("->", buat().jalankan(token, isi_lingkungan = lingkungan))
+}
+
+fungsi bersandi(lingkungan) {
+    lingkungan["ALAT_SANDI"] = "sangat-rahasia"
+    kembalikan lingkungan
+}
+
+fungsi prioritas() {
+    coba_jalankan("bawaan", ["layani"], bersandi({}))
+    tulis_semua(BERKAS, "[server]\nport = 8080\nasal = [\"a.id\", \"b.id\"]\n[tampilan]\npolos = true\n")
+    coba_jalankan("berkas", ["layani"], bersandi({}))
+    coba_jalankan("lingkungan menang atas berkas", ["-r", "layani"],
+                  bersandi({"ALAT_PORT": "9000", "ALAT_ASAL": "c.id, d.id", "ALAT_TANPA_WARNA": "tidak", "ALAT_RINCI": "3"}))
+    coba_jalankan("argumen menang atas semuanya", ["layani", "-p", "1", "--asal", "e.id"],
+                  bersandi({"ALAT_PORT": "bukan angka", "ALAT_ASAL": "c.id"}))
+    coba_jalankan("lingkungan kosong dianggap tidak diisi", ["layani"], bersandi({"ALAT_PORT": ""}))
+}
+
+fungsi kesalahan() {
+    coba_jalankan("jenis salah", ["layani"], bersandi({"ALAT_PORT": "abc"}))
+    coba_jalankan("validasi", ["layani"], bersandi({"ALAT_PORT": "0"}))
+    coba_jalankan("wajib tidak ada di sumber mana pun", ["layani"], {})
+    tulis_semua(BERKAS, "[server]\nport = [1, 2]\n")
+    coba_jalankan("bentuk salah di berkas", ["layani"], bersandi({}))
+    tulis_semua(BERKAS, "[server\n")
+    coba_jalankan("berkas rusak", ["layani"], bersandi({}))
+    coba_jalankan("bantuan tidak membaca berkas", ["layani", "-h"], bersandi({}))
+    hapus_berkas(BERKAS)
+}
+
+# Nilai rahasia tidak boleh muncul di galat mana pun, termasuk salah ketik.
+fungsi rahasia() {
+    coba_jalankan("rahasia tidak sah", ["layani"], {"ALAT_SANDI": "BOCOR"})
+    coba_jalankan("salah ketik nama opsi", ["layani", "--sandi", "BOCOR123", "--sandii=BOCOR", "-xBOCOR", "BOCOR"], {})
+    # Sandi berspasi tanpa kutip: sisanya jatuh ke sub-perintah atau posisi.
+    variabel app = cli.Perintah("alat", galat = ke_stdout).argumen("--token", rahasia = benar)
+    app.sub("hitung").argumen("jumlah", jenis_nilai = "bulat").tangani(fungsi(a) { cetak(a) })
+    cetak(app.jalankan(["--token", "kata", "BOCOR", "hitung"]))
+    cetak(app.jalankan(["hitung", "--tokn", "BOCOR", "5"]))
+    coba_jalankan("salah tempat", ["--sandi=BOCOR", "layani"], {})
+}
+
+fungsi ditolak(f) {
+    coba {
+        f()
+        cetak("TIDAK DITOLAK")
+    } kecuali GalatCli sebagai e {
+        cetak("ditolak:", e.pesan)
+    }
+}
+
+fungsi pendaftaran() {
+    variabel app = cli.Perintah("alat")
+    ditolak(fungsi() { app.argumen("nama", lingkungan = "NAMA") })
+    ditolak(fungsi() { app.argumen("--nama", lingkungan = "NAMA=1") })
+    ditolak(fungsi() { app.argumen("--nama", kunci = "") })
+    ditolak(fungsi() { app.argumen("--nama", rahasia = benar, pilihan = ["a"]) })
+    ditolak(fungsi() { app.sub("anak").konfigurasi("x.toml") })
+    # Pendaftaran yang ditolak tidak meninggalkan argumen setengah jadi.
+    app.argumen("--nama", kunci = "nama").tangani(fungsi(a) { cetak(a) })
+    ditolak(fungsi() { app.jalankan([]) })
+    cetak(app.konfigurasi("indk_tidak_ada.toml").jalankan(["--nama", "Budi"]))
+}
+
+prioritas()
+kesalahan()
+rahasia()
+pendaftaran()
+cetak(jalur.ada(BERKAS))
