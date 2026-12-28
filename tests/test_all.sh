@@ -365,6 +365,20 @@ if [ -f tests/embedding.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Kebijakan ABI (Fase 15): simbol dan tata letak publik libindk.a tidak berubah
+# tanpa disengaja, host lama dan host C++ tetap berjalan.
+if [ -f tests/abi.sh ]; then
+    if bash tests/abi.sh > /tmp/idk_abi.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} abi"
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} abi"
+        sed 's/^/      /' /tmp/idk_abi.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES abi"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Diagnosis templat (SSR-09): pesan galat menyebut berkas, batas tetap
 # berlaku, dan parsing linear terhadap jumlah tag. Portabel (bash + indk).
 if [ -f tests/templat_diagnosis.sh ]; then
@@ -445,6 +459,19 @@ if [ -f tests/lokalisasi_cldr.sh ]; then
         echo -e "  ${RED}x${NC} lokalisasi_cldr"
         sed 's/^/      /' /tmp/idk_lokalisasi.log
         FAILED=$((FAILED+1)); FAILURES="$FAILURES lokalisasi_cldr"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Setiap contoh di /tutorial/ dijalankan dan keluarannya harus sama persis.
+if [ -f tests/tutorial.sh ]; then
+    if bash tests/tutorial.sh > /tmp/idk_tutorial.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} tutorial"
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} tutorial"
+        sed 's/^/      /' /tmp/idk_tutorial.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES tutorial"
     fi
     TOTAL=$((TOTAL+1))
 fi
@@ -602,6 +629,18 @@ if [ -f tests/api_perpustakaan_pg.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES api-perpustakaan-pg"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Aplikasi otomasi server: cadangan terenkripsi, retensi, pemulihan, FTPS dan
+# HTTPS lokal, beserta kegagalannya (disk penuh, kill -9, wadah rusak).
+if [ -f tests/otomasi_server.sh ]; then
+    echo ""
+    if bash tests/otomasi_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES otomasi-server"
     fi
     TOTAL=$((TOTAL+1))
 fi

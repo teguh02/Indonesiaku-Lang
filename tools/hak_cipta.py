@@ -43,7 +43,7 @@ GARIS = {  # awalan komentar per baris
     **dict.fromkeys([".idk", ".py", ".sh", ".ps1", ".toml", ".yml", ".conf"], "# "),
     **dict.fromkeys(["Dockerfile", "Makefile", ".gitignore", ".gitattributes",
                      ".dockerignore", ".editorconfig"], "# "),
-    **dict.fromkeys([".c", ".h", ".js"], "// "),
+    **dict.fromkeys([".c", ".cpp", ".h", ".js"], "// "),
     ".iss": "; ",
 }
 BLOK = {  # (pembuka, penutup)

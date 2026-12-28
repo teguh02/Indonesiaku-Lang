@@ -71,6 +71,8 @@ tests/test_lint.sh
 tests/test_uji.sh
 tests/test_panduan.sh
 tests/sandbox.sh
+tests/embedding.sh
+tests/abi.sh
 tests/web_kuki_sesi.sh
 tests/web_csrf.sh
 tests/web_auth.sh

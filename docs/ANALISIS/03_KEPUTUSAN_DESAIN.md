@@ -479,6 +479,9 @@ harus memakai dua proses. Bila kebutuhan itu muncul nyata, pilihan 1 tetap
 terbuka dan tidak terhalang oleh API ini — fungsi-fungsi di `indk.h` bisa
 dipetakan ke versi ber-handle tanpa mengubah namanya.
 
+**Jaminan stabilitas** (penomoran versi API, kepemilikan memori, utas) ada di
+[`KEBIJAKAN_ABI.md`](../KEBIJAKAN_ABI.md).
+
 **Keputusan turunan:** `indk_ambil_global_teks()` membaca
 `vm.mainModule->globals` (tempat global skrip hidup sejak Fase 3), **bukan**
 `vm.globals` yang hanya berisi builtin dan kelas galat. Pembacaannya memanggil

@@ -562,6 +562,65 @@ q.bersihkan(7 * 86400)
 untuk t dalam q.tugas_mati() { cetak(t["id"], t["nama"], t["galat"]) }
 ```
 
+## 8.13 Cadangan server
+
+`examples/otomasi_server/` mencadangkan direktori dan basis data SQLite yang
+sedang dipakai ke berkas terenkripsi, menghapus yang lama menurut aturan
+retensi, lalu mengirimnya ke server FTPS. Salin direktori itu ke server dan
+isi `otomasi.toml` dari `otomasi.contoh.toml`:
+
+```bash
+indk utama.idk -k /etc/otomasi/otomasi.toml siapkan      # gudang dan kunci, sekali saja
+indk utama.idk -k /etc/otomasi/otomasi.toml cadangkan
+indk utama.idk -k /etc/otomasi/otomasi.toml periksa --penuh
+indk utama.idk -k /etc/otomasi/otomasi.toml pulihkan terbaru /srv/hasil
+```
+
+> **Simpan salinan berkas kunci di luar server itu.** Tanpa kunci, tidak ada
+> cadangan yang bisa dibuka, dan tidak ada cara memulihkannya.
+
+**Jadwal.** Pakai cron sistem, supaya kode keluarnya terlihat:
+
+```cron
+OTOMASI_FTPS_SANDI=...
+0 2 * * * indk /opt/otomasi/utama.idk -k /etc/otomasi/otomasi.toml cadangkan 2>> /var/log/otomasi.log
+```
+
+Crontab yang berisi sandi harus hanya bisa dibaca pemiliknya. Pilihan lain
+adalah `utama.idk jalan` sebagai layanan yang terus hidup (§8.11 cara A).
+Dua proses tidak pernah bekerja bersamaan di gudang yang sama.
+
+| Kode keluar | Arti |
+|---|---|
+| 0 | berhasil |
+| 1 | gagal: disk, jaringan, sumber hilang, atau pengiriman gagal (cadangan lokalnya mungkin sudah jadi) |
+| 2 | perintah, konfigurasi, atau berkas kunci salah |
+| 3 | proses lain sedang memakai gudang |
+| 4 | cadangan rusak atau kuncinya salah |
+
+**Pemulihan.** Tujuan harus direktori yang belum ada, jadi tidak ada berkas
+yang tertimpa. Direktori sumber ada di `direktori/<label>/` dan basis data di
+`basis_data/<label>.db`. Hentikan aplikasinya, pindahkan berkas basis data lama
+**beserta** `-wal` dan `-shm`-nya, baru letakkan hasil pemulihan. Latih langkah
+ini sebelum dibutuhkan.
+
+**Yang tidak dicakup:**
+
+- Pemilik, izin, waktu ubah, dan tautan simbolik tidak ikut dipulihkan.
+- Isi direktori disalin berkas demi berkas, bukan sebagai snapshot sesaat.
+  Hanya basis data SQLite yang dijamin konsisten.
+- Isi berkas belum dipaksa ke disk (`fsync` belum ada di bahasa ini). Mati
+  listrik sesaat sesudah pencadangan bisa merusak cadangan terbaru, jadi simpan
+  lebih dari satu (`simpan.terakhir`) dan salin ke server lain.
+- Pemulihan yang dimatikan paksa meninggalkan `.pulih-*` berisi data yang sudah
+  terbuka di samping tujuannya. Hapus sendiri.
+- Setiap cadangan lengkap; belum ada cadangan inkremental.
+- PostgreSQL dan MySQL: pakai alat cadangan bawaannya.
+- SFTP belum tersedia. FTPS atau volume yang di-mount bisa dipakai.
+- Cadangan lama di server FTPS tidak dihapus. Atur retensinya di sana, dengan
+  akun yang tidak boleh menghapus.
+- Kunci antarproses tidak bisa diandalkan di NFS.
+
 ---
 
 Bab sebelumnya: [7. Referensi Pustaka Standar](07_PUSTAKA_STANDAR.md)

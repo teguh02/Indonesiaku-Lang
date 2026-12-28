@@ -1,0 +1,11 @@
+# Simbol publik libindk.a: nama, lalu versi API yang memperkenalkannya.
+# Menambah baris berarti menaikkan INDK_API_MINOR; menghapus atau mengubah
+# baris berarti menaikkan INDK_API_MAYOR. Lihat docs/KEBIJAKAN_ABI.md.
+indk_ambil_global_teks 1.0
+indk_api_versi 1.1
+indk_daftar_fungsi 1.0
+indk_jalankan 1.0
+indk_jalankan_berkas 1.0
+indk_mulai 1.0
+indk_selesai 1.0
+indk_versi 1.0

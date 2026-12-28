@@ -1,0 +1,356 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Membuat, memeriksa, dan memulihkan satu cadangan.
+#
+# Isi arsip (tar.gz di dalam wadah .cad):
+#   manifes.json              waktu, daftar berkas dengan ukuran dan SHA-256
+#   direktori/<label>/...     salinan direktori sumber
+#   basis_data/<label>.db     snapshot SQLite yang konsisten
+
+impor aliran
+impor arsip
+impor bita
+impor berkas
+impor jalur
+impor json
+impor kripto
+impor wadah
+dari arsip impor GalatArsip
+dari bita impor GalatBita
+dari wadah impor GalatRusak
+
+# Arsipnya sudah diautentikasi sebelum diekstrak, jadi batas bom dekompresi
+# bawaan (1 GiB, 10.000 entri, rasio 200) justru menolak cadangan sendiri yang
+# besar atau banyak berulang. Deflate tidak bisa melebihi rasio 1032.
+_TANPA_BATAS = {"ukuran": 1 << 53, "entri": 1 << 40, "rasio": 1100}
+_MAKS_COBA_SALIN = 3
+_TUNGGU_DB_MS = 30000
+_BITA_DITOLAK = bita.ke_bita("%+:\\")
+ALASAN_SNAPSHOT = "basis data, disalin sebagai snapshot"
+
+kelas GalatCadangan < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+
+# ---------------------------------------------------------------- menyalin
+
+# Menyalin sumber ke direktori `isi` sambil mencatat hash tiap berkas.
+kelas _Penyalin {
+    init(isi, basis_data) {
+        diri.isi = isi
+        diri.berkas = []  # {"jalur", "ukuran", "sha256"}
+        diri.dilewati = []  # {"jalur", "alasan"}
+        # Berkas basis data hidup tidak boleh disalin mentah: hasilnya bisa
+        # setengah transaksi. Versi konsistennya ada di basis_data/.
+        diri._basis = himpunan()
+        diri._nama_basis = himpunan()
+        untuk label dalam basis_data {
+            variabel nyata = _jalur_nyata(basis_data[label])
+            jika nyata bukan adalah kosong {
+                untuk akhiran dalam ["", "-wal", "-shm", "-journal"] {
+                    tambah(diri._basis, jalur.dari_windows(nyata) + akhiran)
+                    tambah(diri._nama_basis, jalur.nama_dasar(jalur.dari_windows(nyata)) + akhiran)
+                }
+            }
+        }
+    }
+
+    _lewati(rel, alasan) {
+        tambah(diri.dilewati, {"jalur": rel, "alasan": alasan})
+    }
+
+    _basis_data(sumber, nama) {
+        jika nama tidak dalam diri._nama_basis {
+            kembalikan salah
+        }
+        variabel nyata = _jalur_nyata(sumber)
+        kembalikan nyata bukan adalah kosong dan jalur.dari_windows(nyata) dalam diri._basis
+    }
+
+    pohon(sumber, rel) {
+        buat_direktori(jalur.gabung(diri.isi, rel))
+        variabel nama_nama = []
+        coba {
+            nama_nama = isi_direktori(sumber)
+        } kecuali GalatOS sebagai e {
+            jika _info_lengkap(sumber) bukan adalah kosong { naikkan e }
+            diri._lewati(rel, "terhapus saat disalin")
+            kembalikan kosong
+        }
+        untuk nama dalam nama_nama {
+            variabel s = jalur.gabung(sumber, nama)
+            variabel r = rel + "/" + nama_arsip(nama)
+            variabel i = _info_lengkap(s)
+            jika i bukan adalah kosong dan i[0] == "direktori" {
+                diri.pohon(s, r)
+            } jika_lain i bukan adalah kosong dan i[0] == "berkas" dan diri._basis_data(s, nama) {
+                diri._lewati(r, ALASAN_SNAPSHOT)
+            } selain {
+                diri._satu(s, r)
+            }
+        }
+    }
+
+    # Berkas yang berubah selagi disalin diulang. Yang terus berubah (log)
+    # tetap disimpan, dengan catatan. Jenisnya diperiksa lagi di tiap percobaan,
+    # sebelum dan sesudah menyalin: berkas bisa diganti tautan di antaranya.
+    _satu(sumber, rel) {
+        variabel tujuan = jalur.gabung(diri.isi, rel)
+        variabel i = _info_lengkap(sumber)
+        variabel hasil = kosong
+        variabel stabil = salah
+        untuk _percobaan dalam rentang(_MAKS_COBA_SALIN) {
+            jika i adalah kosong atau i[0] != "berkas" { hentikan }
+            coba {
+                hasil = _salin_hash(sumber, tujuan)
+            } kecuali GalatOS sebagai e {
+                jika _info_lengkap(sumber) bukan adalah kosong { naikkan e }
+            }
+            variabel sesudah = _info_lengkap(sumber)
+            stabil = sesudah == i dan hasil["ukuran"] == i[1]
+            i = sesudah
+            jika stabil { hentikan }
+        }
+        jika i adalah kosong atau i[0] != "berkas" {
+            jika _info_lengkap(tujuan) bukan adalah kosong { hapus_berkas(tujuan) }
+            diri._lewati(rel, _alasan(i))
+            kembalikan kosong
+        }
+        jika tidak stabil {
+            diri._lewati(rel, "berubah saat disalin; isinya mungkin campuran")
+        }
+        hasil["jalur"] = rel
+        tambah(diri.berkas, hasil)
+    }
+
+    basis_data(sumber, label) {
+        # db_buka() membuat berkas kosong bila belum ada.
+        variabel i = _info_lengkap(sumber)
+        jika i adalah kosong atau i[0] != "berkas" {
+            naikkan GalatCadangan(f"basis data '{label}' tidak ada di '{sumber}'")
+        }
+        variabel rel = "basis_data/" + label + ".db"
+        variabel tujuan = jalur.gabung(diri.isi, rel)
+        variabel d = db_buka(sumber)
+        coba {
+            db_batas_tunggu(d, _TUNGGU_DB_MS)
+            db_eksekusi(d, "VACUUM INTO ?", [tujuan])
+        } kecuali Galat sebagai e {
+            naikkan GalatCadangan(f"basis data '{label}' gagal disalin: {e.pesan}")
+        } akhirnya {
+            db_tutup(d)
+        }
+        _cek_basis_data(tujuan, label)
+        tambah(diri.berkas, {"jalur": rel, "ukuran": jalur.ukuran(tujuan), "sha256": berkas.sha256(tujuan)})
+    }
+}
+
+fungsi _alasan(info) {
+    jika info adalah kosong { kembalikan "terhapus saat disalin" }
+    kembalikan "tautan simbolik" jika info[0] == "tautan" selain "bukan berkas biasa"
+}
+
+fungsi _salin_hash(sumber, tujuan) {
+    variabel h = kripto.Sha256()
+    variabel ukuran = 0
+    dengan aliran.buka(sumber) sebagai masuk {
+        dengan aliran.buka(tujuan, "t") sebagai keluar {
+            untuk p dalam masuk.potongan() {
+                keluar.tulis(p)
+                h.perbarui(p)
+                ukuran += panjang(p)
+            }
+        }
+    }
+    kembalikan {"ukuran": ukuran, "sha256": h.heksa()}
+}
+
+# nama_arsip(nama) -> nama yang diterima modul arsip. Nama seperti "log 10:30"
+# sah di Linux tetapi ditolak arsip, dan satu saja menggagalkan semuanya. Bita
+# yang ditolak ditulis %XX; '%' dan '+' ikut supaya bisa dibalik.
+fungsi nama_arsip(nama) {
+    variabel isi = bita.ke_bita(nama)
+    variabel utf8 = benar
+    coba {
+        bita.ke_teks(isi)
+    } kecuali GalatBita {
+        utf8 = salah
+    }
+    variabel hasil = []
+    untuk b dalam isi {
+        jika b < 32 atau b == 127 atau b dalam _BITA_DITOLAK atau (b > 127 dan tidak utf8) {
+            hasil = hasil + bita.ke_bita("%" + bita.ke_heksa([b]))
+        } selain {
+            tambah(hasil, b)
+        }
+    }
+    kembalikan bita.ke_teks(hasil)
+}
+
+# Kebalikannya, untuk semua nama di dalam direktori d. Nama yang tidak bisa
+# dibuat di sini (bukan UTF-8, atau ':' di Windows) dibiarkan dalam bentuk %XX.
+fungsi _kembalikan_nama(d) {
+    untuk n dalam isi_direktori(d) {
+        variabel j = jalur.gabung(d, n)
+        jika jalur.adalah_direktori(j) {
+            _kembalikan_nama(j)
+        }
+        variabel asli = _dekode_persen(n)
+        jika asli != n dan nama_arsip(asli) == n dan (_info_lengkap(d)[3] bukan adalah kosong atau (":" tidak dalam asli dan "\\" tidak dalam asli)) {
+            berkas.ganti_nama(j, jalur.gabung(d, asli))
+        }
+    }
+}
+
+fungsi _cek_basis_data(j, label) {
+    variabel hasil = kosong
+    variabel d = db_buka(j)
+    coba {
+        hasil = db_ambil_satu(d, "PRAGMA integrity_check")["integrity_check"]
+    } kecuali Galat sebagai e {
+        naikkan GalatRusak(f"basis data '{label}' rusak: {e.pesan}")
+    } akhirnya {
+        db_tutup(d)
+    }
+    jika hasil != "ok" {
+        naikkan GalatRusak(f"basis data '{label}' rusak: {hasil}")
+    }
+}
+
+# ---------------------------------------------------------------- membuat
+
+# buat(g, konf, kunci) -> (catatan, manifes). `g` gudang yang sudah dikunci.
+fungsi buat(g, direktori, basis_data, kunci_induk) {
+    variabel waktu_buat = g.waktu_baru()
+    variabel nama = g.nama_baru(waktu_buat)
+    variabel kerja = g.kerja()
+    coba {
+        variabel isi = jalur.gabung(kerja, "isi")
+        untuk d dalam ["", "direktori", "basis_data"] {
+            buat_direktori(jalur.gabung(isi, d))
+        }
+        variabel p = _Penyalin(isi, basis_data)
+        untuk label dalam basis_data {
+            p.basis_data(basis_data[label], label)
+        }
+        untuk label dalam direktori {
+            jika berkas.info(direktori[label])["jenis"] != "direktori" {
+                naikkan GalatCadangan(f"sumber '{label}' bukan direktori: '{direktori[label]}'")
+            }
+            p.pohon(direktori[label], "direktori/" + label)
+        }
+        variabel manifes = {"versi": 1, "nama": nama, "waktu": waktu_buat, "berkas": p.berkas, "dilewati": p.dilewati}
+        tulis_semua(jalur.gabung(isi, "manifes.json"), json.json_teks(manifes))
+
+        variabel arsip_tar = jalur.gabung(kerja, "isi.tar.gz")
+        arsip.buat(arsip_tar, ["manifes.json", "direktori", "basis_data"], dasar = isi)
+        berkas.hapus_direktori_bertingkat(isi)
+        variabel tersegel = jalur.gabung(kerja, "isi.cad")
+        variabel hasil = wadah.segel(arsip_tar, tersegel, kunci_induk)
+        hapus_berkas(arsip_tar)
+        # Dibaca lagi dari disk dengan kunci yang sama: wadah yang tidak bisa
+        # dibuka tidak boleh dihitung sebagai cadangan.
+        jika wadah.buka(tersegel, kunci_induk) != hasil["sha256_isi"] {
+            naikkan GalatRusak("wadah yang baru ditulis tidak sama dengan isinya")
+        }
+        kembalikan (g.terbitkan(kerja, tersegel, nama, waktu_buat, hasil), manifes)
+    } akhirnya {
+        g.buang_kerja(kerja)
+    }
+}
+
+# ---------------------------------------------------------------- memulihkan
+
+# buka_ke(jalur_cad, kunci, induk) -> (direktori sementara di `induk`, manifes)
+# berisi cadangan yang SEMUA berkasnya sudah cocok dengan manifes. Pemanggil
+# yang memindahkan atau menghapus direktori itu.
+fungsi buka_ke(jalur_cad, kunci_induk, induk) {
+    variabel tar = berkas.berkas_sementara(".pulih-", ".tar.gz", induk)
+    variabel d = kosong
+    variabel selesai = salah
+    coba {
+        wadah.buka(jalur_cad, kunci_induk, tar)
+        d = berkas.direktori_sementara(".pulih-", induk)
+        coba {
+            arsip.ekstrak(tar, d, batas_ukuran = _TANPA_BATAS["ukuran"], batas_entri = _TANPA_BATAS["entri"], batas_rasio = _TANPA_BATAS["rasio"])
+        } kecuali GalatArsip sebagai e {
+            naikkan GalatRusak(e.pesan)
+        }
+        variabel manifes = _cocokkan_manifes(d)
+        selesai = benar
+        kembalikan (d, manifes)
+    } akhirnya {
+        hapus_berkas(tar)
+        jika d bukan adalah kosong dan tidak selesai {
+            berkas.hapus_direktori_bertingkat(d)
+        }
+    }
+}
+
+fungsi _cocokkan_manifes(d) {
+    variabel m = json.json_urai(baca_semua(jalur.gabung(d, "manifes.json")))
+    jika m["versi"] != 1 {
+        naikkan GalatRusak(f"versi manifes {m['versi']} tidak dikenal")
+    }
+    variabel ada = {}
+    untuk t dalam berkas.jelajahi_direktori(d) {
+        untuk n dalam t[2] {
+            ada[jalur.gabung(t[0], n)[panjang(d) + 1:]] = benar
+        }
+    }
+    buang ada["manifes.json"]
+    untuk b dalam m["berkas"] {
+        jika b["jalur"] tidak dalam ada {
+            naikkan GalatRusak(f"berkas hilang dari cadangan: {b['jalur']}")
+        }
+        buang ada[b["jalur"]]
+        variabel j = jalur.gabung(d, b["jalur"])
+        jika jalur.ukuran(j) != b["ukuran"] atau berkas.sha256(j) != b["sha256"] {
+            naikkan GalatRusak(f"isi berkas tidak cocok dengan manifes: {b['jalur']}")
+        }
+        jika b["jalur"][: 11] == "basis_data/" {
+            _cek_basis_data(j, b["jalur"])
+        }
+    }
+    jika panjang(ada) > 0 {
+        naikkan GalatRusak(f"cadangan memuat {panjang(ada)} berkas di luar manifes")
+    }
+    kembalikan m
+}
+
+# pulihkan(jalur_cad, kunci, tujuan) -> manifes. Tujuan harus belum ada, jadi
+# tidak ada yang ditimpa; ia baru muncul setelah isinya terbukti utuh.
+fungsi pulihkan(jalur_cad, kunci_induk, tujuan) {
+    jika _info_lengkap(tujuan) bukan adalah kosong {
+        naikkan GalatCadangan(f"tujuan '{tujuan}' sudah ada; pulihkan ke direktori baru")
+    }
+    variabel induk = jalur.nama_direktori(tujuan)
+    induk = "." jika induk == "" selain induk
+    jika tidak jalur.adalah_direktori(induk) {
+        naikkan GalatCadangan(f"direktori induk '{induk}' tidak ada")
+    }
+    variabel r = buka_ke(jalur_cad, kunci_induk, induk)
+    coba {
+        _kembalikan_nama(jalur.gabung(r[0], "direktori"))
+        berkas.ganti_nama(r[0], tujuan)
+    } kecuali GalatOS sebagai e {
+        berkas.hapus_direktori_bertingkat(r[0])
+        naikkan e
+    }
+    kembalikan r[1]
+}
+
+# periksa_penuh(g, nama, kunci) -> manifes, setelah memulihkan ke direktori
+# kerja dan mencocokkan tiap berkas.
+fungsi periksa_penuh(g, nama, kunci_induk) {
+    variabel kerja = g.kerja()
+    coba {
+        kembalikan buka_ke(g.jalur(nama + ".cad"), kunci_induk, kerja)[1]
+    } akhirnya {
+        g.buang_kerja(kerja)
+    }
+}

@@ -47,6 +47,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   opsi selain huruf ASCII, angka, `-`, `_`, `.`: sebelumnya opsi bernama
   `--x$(perintah)` dijalankan shell saat Tab ditekan. Skrip untuk nama biasa
   tidak berubah. Panduan: `07_PUSTAKA_STANDAR.md` §2.28.
+- **Versi API dan kebijakan ABI untuk embedding C (Fase 15 langkah 3 dan 5).**
+  `INDK_API_VERSI` (saat kompilasi), `indk_api_versi()` dan `indk_api_cocok()`
+  (saat berjalan). API sekarang 1.1; API 1.0 adalah header `v1.5.0` sampai
+  `v1.8.0`, dan program yang dikompilasi terhadapnya tetap berjalan.
+  `docs/KEBIJAKAN_ABI.md` menetapkan apa yang dijamin, aturan menambah dan
+  menghapus fungsi, kepemilikan memori, dan utas. `tests/abi.sh` gagal bila
+  simbol atau tata letak publik berubah, dan CI mengujinya dengan GCC, Clang,
+  dan host C++. Rancangan FFI ada di `docs/RENCANA_FITUR/ffi.md`; belum ada
+  kodenya. Panduan: `09_EMBEDDING.md` §9.8.
 - **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
   (Fase 17 langkah 3).** Koneksi yang putus menyisakan
   `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
@@ -65,6 +74,14 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   mengganti berkas secara atomik, dan sandi tidak pernah muncul di galat.
   **Belum ada:** FTPS implisit, mode aktif, resume, hapus direktori, SFTP.
   Diuji `tests/ftp_server.sh`. Panduan: `07_PUSTAKA_STANDAR.md` §2.40.
+- **Tutorial di situs (Fase 19):** halaman `/tutorial/` dengan 14 pelajaran
+  berurutan: dasar bahasa, menyusun program, menyimpan data, lalu satu aplikasi
+  web rak buku yang tumbuh dari SQLite, REST API, halaman SSR dan formulir,
+  masuk dan sesi, pengujian, sampai siap dipasang di server. Setiap pelajaran
+  punya tujuan, contoh, latihan dengan jawaban, dan tautan ke Referensi API.
+  Contoh tertentu bisa langsung dibuka di playground. Antarmukanya dwibahasa,
+  isi pelajaran berbahasa Indonesia. `tests/tutorial.sh` menjalankan semua
+  contoh dan mencocokkan keluarannya persis.
 - **Portal referensi API di situs (Fase 19 V1):** halaman `/referensi/` untuk
   setiap builtin publik, kelas galat, dan semua modul pustaka standar:
   signature, parameter, nilai kembali, galat, sejak versi, dan contoh beserta
@@ -124,6 +141,13 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   berhenti anggun. SQL yang sama berjalan di SQLite dan PostgreSQL. Diuji lewat
   HTTP oleh `tests/api_perpustakaan.sh`, termasuk rebutan antarproses dan
   laporan beban singkat.
+- **Contoh `examples/otomasi_server/`: otomasi server.** Mencadangkan direktori
+  dan basis data SQLite yang sedang dipakai ke arsip terenkripsi (AES-256-GCM),
+  dengan retensi, pemeriksaan, pemulihan ke direktori baru, pengiriman FTPS,
+  unduhan HTTPS yang diperiksa SHA-256-nya, jadwal, dan log JSON. Diuji oleh
+  `tests/otomasi_server.sh` di Linux, macOS, dan Windows, termasuk disk penuh,
+  proses yang dimatikan di tengah, wadah rusak, dan dua proses bersamaan. SFTP
+  belum ada. Panduan: `08_DEPLOYMENT.md` §8.13.
 - **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
   sudah jadi. Nama atau nilai berisi baris baru ditolak.
 - **Generator proyek `indk buat` (Fase 14, DX-01, V1).**
@@ -205,6 +229,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `[{"a": e} untuk e dalam x]`, membuat variabel lokal `e` di fungsi yang
   memuatnya. `indk periksa` melaporkannya tidak pernah dipakai, dan nama global
   yang sama terbaca `kosong` di fungsi itu.
+- **Embedding C: panggilan bersarang tidak lagi merusak memori.**
+  `indk_jalankan()` dan `indk_jalankan_berkas()` yang dipanggil dari dalam
+  fungsi C yang sedang dipanggil skrip kini mengembalikan
+  `INDK_GALAT_RUNTIME`, dan `indk_daftar_fungsi()` dari sana tidak mendaftar.
+  Sebelumnya yang pertama mengakses di luar larik frame VM dan yang kedua
+  mendaftarkan fungsi dengan nama yang salah tanpa pesan.
 - **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
   diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
   berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku

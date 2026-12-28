@@ -1,0 +1,198 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Konfigurasi aplikasi: TOML ditimpa lingkungan OTOMASI_*, lalu diperiksa.
+# Rahasia (OTOMASI_FTPS_SANDI, OTOMASI_UNDUH_TOKEN) sebaiknya hanya lewat
+# lingkungan.
+
+impor berkas
+impor jalur
+impor konfigurasi
+impor kripto
+impor bita
+impor pola
+impor penjadwal
+impor tanggal_waktu
+dari bita impor GalatBita
+
+_SKEMA = {
+    "nama": {"wajib": benar},
+    "gudang": {"wajib": benar},
+    "berkas_kunci": {"wajib": benar},
+    "offset": {"bawaan": "+07:00"},
+    "simpan.terakhir": {"tipe": "bulat", "bawaan": 3},
+    "simpan.harian": {"tipe": "bulat", "bawaan": 7},
+    "simpan.mingguan": {"tipe": "bulat", "bawaan": 4},
+    "simpan.bulanan": {"tipe": "bulat", "bawaan": 6},
+    "ulang.percobaan": {"tipe": "bulat", "bawaan": 3},
+    "ulang.jeda": {"tipe": "bulat", "bawaan": 5},
+    "ftps.host": {"bawaan": ""},
+    "ftps.port": {"tipe": "bulat", "bawaan": 21},
+    "ftps.pengguna": {"bawaan": ""},
+    "ftps.sandi": {"bawaan": "", "rahasia": benar},
+    "ftps.direktori": {"bawaan": "/"},
+    "unduh.url": {"bawaan": ""},
+    "unduh.token": {"bawaan": "", "rahasia": benar},
+    "jadwal.cron": {"bawaan": "0 2 * * *"}
+}
+_RENTANG = {
+    # Minimal satu: cadangan terbaru tidak pernah dibuang retensi.
+    "simpan.terakhir": [1, 10000], "simpan.harian": [0, 10000],
+    "simpan.mingguan": [0, 10000], "simpan.bulanan": [0, 10000],
+    "ulang.percobaan": [1, 20], "ulang.jeda": [1, 300], "ftps.port": [1, 65535]
+}
+_LABEL = pola.kompilasi("[a-z0-9][a-z0-9_-]{0,40}")
+
+kelas GalatPengaturan < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+
+fungsi _tolak(pesan) {
+    naikkan GalatPengaturan("konfigurasi tidak sah: " + pesan)
+}
+
+fungsi _pesan(e) {
+    kembalikan e.pesan jika jenis(e) == "objek" selain ke_teks(e)
+}
+
+# muat(j) -> kamus {"nama", "gudang", "berkas_kunci", "offset", "direktori",
+# "basis_data", "simpan", "ulang", "ftps", "unduh", "cron"}
+fungsi muat(j) {
+    coba {
+        k = konfigurasi.muat(berkas = j, skema = _SKEMA, awalan_lingkungan = "OTOMASI_")
+    } kecuali e {
+        naikkan GalatPengaturan(_pesan(e))
+    }
+    variabel hasil = {"direktori": {}, "basis_data": {}, "simpan": {}, "ulang": {}, "ftps": {}, "unduh": {}}
+    untuk nama dalam k.kunci() {
+        variabel bagian = _belah(nama)
+        jika bagian[0] dalam ["direktori", "basis_data"] {
+            _sumber(hasil[bagian[0]], bagian[1], k[nama], nama)
+        } jika_lain nama tidak dalam _SKEMA {
+            # Salah ketik pada aturan retensi tidak boleh diam-diam diabaikan.
+            _tolak(f"kunci '{nama}' tidak dikenal")
+        } jika_lain bagian[0] == "" {
+            hasil[nama] = k[nama]
+        } selain {
+            jika nama dalam _RENTANG dan (k[nama] < _RENTANG[nama][0] atau k[nama] > _RENTANG[nama][1]) {
+                _tolak(f"'{nama}' harus {_RENTANG[nama][0]}..{_RENTANG[nama][1]}, bukan {k[nama]}")
+            }
+            jika punya(hasil, bagian[0]) {
+                hasil[bagian[0]][bagian[1]] = k[nama]
+            }
+        }
+    }
+    _periksa(hasil, k["jadwal.cron"])
+    kembalikan hasil
+}
+
+# _belah("simpan.harian") -> ["simpan", "harian"]; hanya titik pertama, karena
+# label dalam tanda kutip boleh memuat titik (dan ditolak sesudahnya).
+fungsi _belah(nama) {
+    untuk i dalam rentang(panjang(nama)) {
+        jika nama[i] == "." { kembalikan [nama[: i], nama[i + 1:]] }
+    }
+    kembalikan ["", nama]
+}
+
+fungsi _sumber(kamus_sumber, label, nilai, nama) {
+    # Label menjadi nama direktori di dalam cadangan.
+    jika _LABEL.cocok_penuh(label) adalah kosong {
+        _tolak(f"label '{nama}' hanya boleh huruf kecil, angka, '_' dan '-'")
+    }
+    jika jenis(nilai) != "teks" atau nilai == "" {
+        _tolak(f"'{nama}' harus jalur")
+    }
+    kamus_sumber[label] = jalur.absolut(nilai)
+}
+
+fungsi _periksa(h, cron) {
+    jika _LABEL.cocok_penuh(h["nama"]) adalah kosong {
+        _tolak("'nama' hanya boleh huruf kecil, angka, '_' dan '-', paling banyak 41 karakter")
+    }
+    jika panjang(h["direktori"]) + panjang(h["basis_data"]) == 0 {
+        _tolak("tidak ada sumber di [direktori] maupun [basis_data]")
+    }
+    h["gudang"] = jalur.absolut(h["gudang"])
+    h["berkas_kunci"] = jalur.absolut(h["berkas_kunci"])
+    coba {
+        h["cron"] = penjadwal.Cron(cron, h["offset"])
+        h["offset"] = tanggal_waktu.urai_offset(h["offset"])
+    } kecuali e {
+        _tolak(_pesan(e))
+    }
+    untuk label dalam h["direktori"] {
+        jika _di_dalam(h["gudang"], h["direktori"][label]) {
+            _tolak(f"gudang berada di dalam sumber '{label}'; cadangan akan mencadangkan dirinya sendiri")
+        }
+    }
+    jika _di_dalam(h["berkas_kunci"], h["gudang"]) {
+        _tolak("berkas_kunci berada di dalam gudang; siapa pun yang menyalin gudang bisa membukanya")
+    }
+    jika h["ftps"]["host"] != "" dan (h["ftps"]["pengguna"] == "" atau h["ftps"]["sandi"] == "") {
+        _tolak("ftps.pengguna dan ftps.sandi (OTOMASI_FTPS_SANDI) wajib bila ftps.host diisi")
+    }
+    jika h["unduh"]["url"] != "" dan h["unduh"]["url"][: 8] != "https://" {
+        _tolak("unduh.url harus diawali https://")
+    }
+}
+
+# _nyata(j) -> jalur j dengan tautan di leluhurnya diikuti; j boleh belum ada.
+fungsi _nyata(j) {
+    variabel sisa = ""
+    variabel induk = j
+    selagi _jalur_nyata(induk) adalah kosong dan jalur.nama_direktori(induk) != induk {
+        sisa = "/" + jalur.nama_dasar(induk) + sisa
+        induk = jalur.nama_direktori(induk)
+    }
+    variabel n = _jalur_nyata(induk)
+    kembalikan (induk jika n adalah kosong selain jalur.dari_windows(n)) + sisa
+}
+
+fungsi _di_dalam(anak, induk) {
+    variabel a = _nyata(anak) + "/"
+    variabel i = _nyata(induk) + "/"
+    kembalikan a[: panjang(i)] == i
+}
+
+# ------------------------------------------------------------------- kunci
+
+# buat_kunci(j) -> salah bila berkas itu sudah ada. Berkasnya berizin 0600 dan
+# tidak pernah menimpa: kunci yang hilang berarti semua cadangan hilang.
+fungsi buat_kunci(j) {
+    jika _info_lengkap(j) bukan adalah kosong {
+        kembalikan salah
+    }
+    variabel sementara = berkas.berkas_sementara(".kunci-", "", jalur.nama_direktori(j))
+    coba {
+        tulis_semua(sementara, kripto.token_heksa(32) + "\n")
+        berkas.ganti_nama(sementara, j)
+    } kecuali GalatOS sebagai e {
+        hapus_berkas(sementara)
+        naikkan e
+    }
+    kembalikan benar
+}
+
+# baca_kunci(j) -> kripto.Kunci, yang tidak pernah tercetak isinya.
+fungsi baca_kunci(j) {
+    variabel i = _info_lengkap(j)
+    jika i adalah kosong {
+        naikkan GalatPengaturan(f"berkas kunci '{j}' tidak ada; jalankan perintah siapkan")
+    }
+    jika i[3] bukan adalah kosong dan i[0] == "berkas" dan (i[3] & 0o077) != 0 {
+        naikkan GalatPengaturan(f"berkas kunci '{j}' bisa dibaca pengguna lain; jalankan chmod 600")
+    }
+    coba {
+        kembalikan kripto.Kunci(bita.dari_heksa(_tanpa_baris_baru(baca_semua(j))))
+    } kecuali (GalatNilai, GalatBita) sebagai _e {
+        naikkan GalatPengaturan(f"berkas kunci '{j}' harus berisi 64 digit heksa")
+    }
+}
+
+fungsi _tanpa_baris_baru(t) {
+    kembalikan ganti(ganti(t, "\r", ""), "\n", "")
+}

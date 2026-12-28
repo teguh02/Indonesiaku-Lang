@@ -1849,6 +1849,12 @@ SQLite. Untuk PostgreSQL isi `PERPUSTAKAAN_JENIS=postgres` dan
 `PERPUSTAKAAN_PG_*`; daftar lengkapnya di awal `utama.idk`. Pasang reverse proxy
 TLS di depannya (bab 8), karena token dikirim di setiap permintaan.
 
+#### Contoh otomasi server: `examples/otomasi_server/`
+
+Cadangan terenkripsi untuk direktori dan basis data SQLite, dengan retensi,
+pemulihan, jadwal, serta pengiriman lewat FTPS dan unduhan lewat HTTPS. Cara
+memasangnya ada di [bab 8](08_DEPLOYMENT.md), §8.13.
+
 
 Digunakan oleh `examples/todo_server.idk` — REST API Todo-list berbasis HTTP
 di atas soket TCP.

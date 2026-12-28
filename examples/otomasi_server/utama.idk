@@ -1,0 +1,234 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Otomasi server: cadangan terenkripsi untuk direktori dan basis data SQLite,
+# aplikasi untuk memvalidasi Fase 17, 18, 21, 23, 24, dan 25.
+#
+# Dari akar repo:
+#   indk examples/otomasi_server/utama.idk -k otomasi.toml siapkan
+#   indk examples/otomasi_server/utama.idk -k otomasi.toml cadangkan
+#   indk examples/otomasi_server/utama.idk -k otomasi.toml pulihkan terbaru /tmp/hasil
+#
+# Contoh konfigurasi ada di otomasi.contoh.toml. SIMPAN SALINAN BERKAS KUNCI DI
+# TEMPAT LAIN: tanpa kunci itu tidak ada cadangan yang bisa dibuka.
+#
+# Kode keluar: 0 berhasil, 1 gagal, 2 pemakaian/konfigurasi salah, 3 proses
+# lain sedang bekerja di gudang, 4 cadangan rusak atau kuncinya salah.
+#
+# Log satu objek JSON per baris ke stderr; hasil perintah ke stdout.
+
+impor cli
+impor jalur
+impor log
+impor penjadwal
+impor cadangan
+impor jauh
+impor pengaturan
+dari gudang impor Gudang, GalatTerkunci, sudah_disiapkan
+dari wadah impor GalatRusak
+
+KODE_GAGAL = 1
+KODE_PENGATURAN = 2
+KODE_TERKUNCI = 3
+KODE_RUSAK = 4
+
+_log = log.ambil_pencatat("otomasi")
+
+# Konfigurasi, kunci, dan gudang untuk satu perintah.
+kelas _Konteks {
+    init(a) {
+        diri.konf = pengaturan.muat(a.konfigurasi)
+        diri.kunci = pengaturan.baca_kunci(diri.konf["berkas_kunci"])
+        diri.gudang = Gudang(diri.konf["gudang"], diri.konf["nama"], diri.kunci)
+    }
+
+    kirim() {
+        jika diri.konf["ftps"]["host"] == "" {
+            kembalikan []
+        }
+        kembalikan jauh.kirim(diri.gudang, diri.konf["ftps"], diri.konf["ulang"], _log)
+    }
+
+    retensi(baru = kosong) {
+        untuk n dalam diri.gudang.retensi(diri.konf["simpan"], diri.konf["offset"], baru) {
+            _log.info("cadangan lama dihapus", {"cadangan": n})
+        }
+    }
+
+    # cadangkan() -> catatan. Pengiriman yang gagal tidak menghalangi retensi:
+    # server jauh yang lama mati tidak boleh memenuhi disk.
+    cadangkan() {
+        variabel mulai = waktu()
+        variabel c = kosong
+        dengan diri.gudang {
+            variabel r = cadangan.buat(diri.gudang, diri.konf["direktori"], diri.konf["basis_data"], diri.kunci)
+            c = r[0]
+            untuk d dalam r[1]["dilewati"] {
+                jika d["alasan"] != cadangan.ALASAN_SNAPSHOT {
+                    _log.peringatan("berkas dilewati", {"jalur": d["jalur"], "alasan": d["alasan"]})
+                }
+            }
+            _log.info("cadangan dibuat", {"cadangan": c["nama"], "berkas": panjang(r[1]["berkas"]), "ukuran": c["ukuran"],
+                    "sha256": c["sha256"], "detik": waktu() - mulai})
+            coba {
+                diri.kirim()
+            } akhirnya {
+                diri.retensi(c["nama"])
+            }
+        }
+        kembalikan c
+    }
+}
+
+fungsi _siapkan(a) {
+    variabel konf = pengaturan.muat(a.konfigurasi)
+    # Kunci baru untuk gudang lama membuat cadangan lamanya tidak terbaca.
+    jika sudah_disiapkan(konf["gudang"]) dan _info_lengkap(konf["berkas_kunci"]) adalah kosong {
+        naikkan pengaturan.GalatPengaturan(f"gudang '{konf['gudang']}' sudah ada, tetapi berkas kunci '{konf['berkas_kunci']}' tidak; kembalikan berkas kuncinya")
+    }
+    variabel baru = pengaturan.buat_kunci(konf["berkas_kunci"])
+    variabel k = _Konteks(a)
+    k.gudang.siapkan()
+    cetak(f"Gudang siap: {konf['gudang']}")
+    jika baru {
+        cetak(f"Kunci baru: {konf['berkas_kunci']}. Simpan salinannya di luar mesin ini.")
+    }
+}
+
+fungsi _cadangkan(a) {
+    cetak(_Konteks(a).cadangkan()["nama"])
+}
+
+fungsi _daftar(a) {
+    untuk c dalam _Konteks(a).gudang.daftar_cadangan() {
+        cetak(c["nama"], c["keadaan"], c["ukuran"], c["sha256"], pisah = "\t")
+    }
+}
+
+# Setiap cadangan diperiksa, walau yang pertama sudah rusak.
+fungsi _periksa(a) {
+    variabel k = _Konteks(a)
+    variabel g = k.gudang
+    variabel kode = 0
+    dengan g {
+        untuk c dalam ([g.cari(a.nama)] jika a.nama bukan adalah kosong selain g.daftar_cadangan()) {
+            variabel hasil = c["keadaan"]
+            jika hasil == "sah" {
+                hasil = "utuh" jika g.utuh(c) selain "rusak"
+            }
+            jika hasil == "utuh" dan a.penuh {
+                coba {
+                    cadangan.periksa_penuh(g, c["nama"], k.kunci)
+                } kecuali GalatRusak sebagai e {
+                    hasil = "rusak: " + e.pesan
+                }
+            }
+            jika hasil != "utuh" {
+                kode = KODE_RUSAK
+                _log.galat("cadangan tidak utuh", {"cadangan": c["nama"], "keadaan": hasil})
+            }
+            cetak(c["nama"], hasil, pisah = "\t")
+        }
+    }
+    kembalikan kode
+}
+
+fungsi _pulihkan(a) {
+    variabel k = _Konteks(a)
+    variabel sumber = a.sumber
+    jika sumber == "terbaru" {
+        sumber = k.gudang.terbaru()["nama"]
+    }
+    # Jalur berkas .cad cukup dengan kuncinya, tanpa gudang.
+    jika jalur.ekstensi(sumber) != ".cad" {
+        sumber = k.gudang.jalur(k.gudang.cari(sumber)["nama"] + ".cad")
+    }
+    variabel m = cadangan.pulihkan(jalur.dari_windows(sumber), k.kunci, jalur.absolut(a.tujuan))
+    _log.info("cadangan dipulihkan", {"cadangan": m["nama"], "berkas": panjang(m["berkas"])})
+    cetak(a.tujuan)
+}
+
+fungsi _retensi(a) {
+    variabel k = _Konteks(a)
+    jika a.coba_saja {
+        untuk c dalam k.gudang.rencana_retensi(k.konf["simpan"], k.konf["offset"])[1] {
+            cetak(c["nama"])
+        }
+        kembalikan 0
+    }
+    dengan k.gudang { k.retensi() }
+}
+
+fungsi _kirim(a) {
+    variabel k = _Konteks(a)
+    jika k.konf["ftps"]["host"] == "" {
+        naikkan pengaturan.GalatPengaturan("ftps.host belum diisi")
+    }
+    dengan k.gudang {
+        untuk n dalam k.kirim() { cetak(n) }
+    }
+}
+
+fungsi _ambil(a) {
+    variabel k = _Konteks(a)
+    jika k.konf["unduh"]["url"] == "" {
+        naikkan pengaturan.GalatPengaturan("unduh.url belum diisi")
+    }
+    dengan k.gudang {
+        variabel c = jauh.ambil_cadangan(k.gudang, k.konf["unduh"], a.nama, k.konf["ulang"], _log)
+        _log.info("cadangan diambil", {"cadangan": c["nama"], "ukuran": c["ukuran"]})
+    }
+    cetak(a.nama)
+}
+
+fungsi _jalan(a) {
+    variabel k = _Konteks(a)
+    variabel p = penjadwal.Penjadwal()
+    # Tanpa `ulang` dari penjadwal: pengiriman sudah mengulang sendiri, dan
+    # mengulang semuanya membuat cadangan baru untuk tiap percobaan.
+    p.tambah("cadangkan", k.konf["cron"], fungsi() { k.cadangkan() })
+    _log.info("penjadwal mulai", {"jadwal": ke_teks(k.konf["cron"])})
+    p.jalankan()
+}
+
+# _kode(e) -> kode keluar untuk galat yang tidak ditangani perintahnya.
+fungsi _kode(e) {
+    jika adalah_instansi(e, pengaturan.GalatPengaturan) { kembalikan KODE_PENGATURAN }
+    jika adalah_instansi(e, GalatTerkunci) { kembalikan KODE_TERKUNCI }
+    jika adalah_instansi(e, GalatRusak) { kembalikan KODE_RUSAK }
+    kembalikan KODE_GAGAL
+}
+
+fungsi _jaga(f) {
+    kembalikan fungsi(a) {
+        coba {
+            kembalikan f(a)
+        } kecuali Galat sebagai e {
+            _log.galat("perintah gagal", {"perintah": a.perintah, "galat": e.pesan})
+            kembalikan _kode(e)
+        }
+    }
+}
+
+log.atur(ambang = log.INFO, format = "json")
+app = cli.Perintah("otomasi", "Cadangan terenkripsi untuk server.")
+app.argumen("--konfigurasi", pendek = "-k", bawaan = "otomasi.toml", bantuan = "berkas TOML")
+app.sub("siapkan", "membuat gudang dan berkas kunci", _jaga(_siapkan))
+app.sub("cadangkan", "mencadangkan, mengirim, lalu menerapkan retensi", _jaga(_cadangkan))
+app.sub("daftar", "menampilkan isi gudang", _jaga(_daftar))
+_p = app.sub("periksa", "memeriksa hash cadangan", _jaga(_periksa))
+_p.argumen("--nama", bantuan = "satu cadangan; tanpa ini semuanya")
+_p.argumen("--penuh", aksi = "benar", bantuan = "pulihkan ke direktori kerja dan cocokkan tiap berkas")
+_p = app.sub("pulihkan", "memulihkan ke direktori baru", _jaga(_pulihkan))
+_p.argumen("sumber", bantuan = "terbaru, nama cadangan, atau berkas .cad")
+_p.argumen("tujuan", bantuan = "direktori yang belum ada")
+_p = app.sub("retensi", "menghapus cadangan lama", _jaga(_retensi))
+_p.argumen("--coba-saja", aksi = "benar", bantuan = "hanya tampilkan yang akan dihapus")
+app.sub("kirim", "mengirim cadangan yang belum ada di server FTPS", _jaga(_kirim))
+_p = app.sub("ambil", "mengunduh cadangan lewat HTTPS ke gudang", _jaga(_ambil))
+_p.argumen("nama", bantuan = "nama cadangan")
+app.sub("jalan", "menjalankan jadwal; memblokir", _jaga(_jalan))
+app.utama()

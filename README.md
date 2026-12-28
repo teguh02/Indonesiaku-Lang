@@ -64,6 +64,7 @@ README ini sengaja dibuat ringkas.
 | [07_PUSTAKA_STANDAR](website/panduan/07_PUSTAKA_STANDAR.md) | Referensi fungsi bawaan & pustaka standar |
 | [10_MANAJER_PAKET](website/panduan/10_MANAJER_PAKET.md) | `indk paket`: memasang pustaka orang lain |
 | [11_MEMBUAT_PROYEK](website/panduan/11_MEMBUAT_PROYEK.md) | `indk buat`: aplikasi, pustaka, dan plugin siap jalan |
+| [Tutorial](https://idk-lang.web.id/tutorial/) | Jalur belajar 14 pelajaran, dari program pertama sampai aplikasi web (sumber: `website/tutorial/`) |
 | [Referensi API](https://idk-lang.web.id/referensi/) | Cari satu fungsi: parameter, galat, contoh (sumber: `website/referensi/katalog.json`) |
 
 - Situs dokumentasi & playground: **[idk-lang.web.id](https://idk-lang.web.id)**
@@ -230,6 +231,7 @@ Daftar lengkap beserta contoh tiap fitur ada di
 | `examples/todo_server.idk` | Server REST API HTTP di atas soket TCP |
 | `examples/administrasi_mahasiswa/` | Aplikasi web SSR: masuk, peran, CRUD, unggah berkas |
 | `examples/api_perpustakaan/` | REST API: token, peran, CRUD, halaman; SQLite atau PostgreSQL |
+| `examples/otomasi_server/` | Cadangan terenkripsi: retensi, pemulihan, jadwal, FTPS dan HTTPS |
 | `examples/db_sqlite.idk` | Penggunaan SQLite dengan parameter `?` |
 
 Selebihnya ada di folder [`examples/`](examples/) — sekaligus dipakai sebagai

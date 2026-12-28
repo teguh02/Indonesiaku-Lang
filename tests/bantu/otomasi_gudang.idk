@@ -1,0 +1,139 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Bagian tests/otomasi_server.sh yang memakai modul aplikasinya langsung
+# (dijalankan dengan INDK_PATH ke examples/otomasi_server).
+#
+#   otomasi_gudang.idk uji DIR                    aturan retensi dan format wadah
+#   otomasi_gudang.idk isi KONFIGURASI DETIK...   cadangan sah bertanggal lama
+#   otomasi_gudang.idk balik BERKAS POSISI        membalik satu bita
+
+impor aliran
+impor kripto
+impor jalur
+impor berkas
+impor gudang
+impor pengaturan
+impor wadah
+dari wadah impor GalatRusak
+
+fungsi harap(nama, benar_salah) {
+    jika tidak benar_salah {
+        cetak("GAGAL", nama)
+        keluar(1)
+    }
+}
+
+HARI = 86400
+TENGAH_MALAM = 1798333200 - 1798333200 % HARI  # UTC, akhir Desember 2026
+
+fungsi uji_retensi() {
+    # Tiga cadangan per hari selama 100 hari.
+    variabel semua = []
+    untuk h dalam rentang(100) {
+        untuk j dalam rentang(3) {
+            variabel w = TENGAH_MALAM - h * HARI + j * 3600
+            tambah(semua, {"nama": gudang.format_tanggal_utc(w), "waktu": w})
+        }
+    }
+    variabel terbaru = gudang.format_tanggal_utc(TENGAH_MALAM + 7200)
+    fungsi pilih(t, h, m, b) {
+        kembalikan gudang.pilih_simpan(semua, {"terakhir": t, "harian": h, "mingguan": m, "bulanan": b}, 0)
+    }
+    harap("terakhir", pilih(1, 0, 0, 0) == himpunan([terbaru]))
+    harap("harian", pilih(1, 5, 0, 0) == himpunan([gudang.format_tanggal_utc(TENGAH_MALAM - h * HARI + 7200) untuk h dalam rentang(5)]))
+    harap("mingguan", panjang(pilih(1, 0, 6, 0)) == 6 dan terbaru dalam pilih(1, 0, 6, 0))
+    harap("bulanan", panjang(pilih(1, 0, 0, 3)) == 3 dan terbaru dalam pilih(1, 0, 0, 3))
+    harap("periode tanpa cadangan tidak dihitung", panjang(gudang.pilih_simpan([semua[0], semua[299]], {"terakhir": 1, "harian": 7, "mingguan": 0, "bulanan": 0}, 0)) == 2)
+    # 23.30 UTC dan 00.30 UTC esoknya: hari yang sama di WIB.
+    variabel dua = [{"nama": "a", "waktu": TENGAH_MALAM - 1800}, {"nama": "b", "waktu": TENGAH_MALAM + 1800}]
+    variabel aturan = {"terakhir": 1, "harian": 9, "mingguan": 0, "bulanan": 0}
+    harap("hari menurut offset", panjang(gudang.pilih_simpan(dua, aturan, 0)) == 2 dan panjang(gudang.pilih_simpan(dua, aturan, 420)) == 1)
+    harap("gudang kosong", panjang(gudang.pilih_simpan([], aturan, 0)) == 0)
+}
+
+fungsi tulis(j, isi) {
+    dengan aliran.buka(j, "t") sebagai f { f.tulis(isi) }
+}
+
+fungsi baca(j) {
+    variabel isi = []
+    dengan aliran.buka(j) sebagai f {
+        untuk p dalam f.potongan() { isi = isi + p }
+    }
+    kembalikan isi
+}
+
+fungsi ditolak(j, kunci) {
+    coba {
+        wadah.buka(j, kunci)
+    } kecuali GalatRusak {
+        kembalikan benar
+    }
+    kembalikan salah
+}
+
+fungsi uji_wadah(dir) {
+    variabel k = kripto.Kunci(kripto.acak_aman(32))
+    variabel asal = jalur.gabung(dir, "asal")
+    variabel cad = jalur.gabung(dir, "w.cad")
+    variabel hasil = jalur.gabung(dir, "hasil")
+    untuk n dalam [0, 1, 65519, 65520, 65521, 131040, 200000] {
+        tulis(asal, kripto.acak_aman(n) jika n > 0 selain [])
+        variabel s = wadah.segel(asal, cad, k)
+        harap(f"bolak-balik {n}", wadah.buka(cad, k, hasil) == s["sha256_isi"] dan berkas.sha256(hasil) == berkas.sha256(asal))
+        harap(f"ukuran dan hash {n}", s["ukuran"] == jalur.ukuran(cad) dan s["sha256"] == berkas.sha256(cad))
+    }
+    variabel isi = baca(cad)
+    variabel blok = [isi[40 + i * 65536: 40 + (i + 1) * 65536] untuk i dalam rentang(4)]
+    variabel rusak = jalur.gabung(dir, "rusak.cad")
+    variabel bentuk = {
+        "blok tertukar": isi[: 40] + blok[1] + blok[0] + blok[2] + blok[3],
+        "blok hilang": isi[: 40] + blok[0] + blok[2] + blok[3],
+        "tanpa blok terakhir": isi[: 40] + blok[0] + blok[1] + blok[2],
+        "ekor ditambah": isi + [0],
+        "blok terakhir digandakan": isi + blok[3],
+        "terpotong satu bita": isi[: -1],
+        "garam diubah": isi[: 20] + [isi[20] ^ 1] + isi[21:],
+        "hanya kepala": isi[: 40],
+        "kosong": []
+    }
+    untuk nama dalam bentuk {
+        tulis(rusak, bentuk[nama])
+        harap(nama, ditolak(rusak, k))
+    }
+    harap("kunci lain", ditolak(cad, kripto.Kunci(kripto.acak_aman(32))))
+}
+
+fungsi isi_gudang(konfigurasi, detik_detik) {
+    variabel konf = pengaturan.muat(konfigurasi)
+    variabel k = pengaturan.baca_kunci(konf["berkas_kunci"])
+    dengan gudang.Gudang(konf["gudang"], konf["nama"], k) sebagai g {
+        untuk d dalam detik_detik {
+            variabel kerja = g.kerja()
+            tulis(jalur.gabung(kerja, "a"), [1, 2, 3])
+            variabel s = wadah.segel(jalur.gabung(kerja, "a"), jalur.gabung(kerja, "a.cad"), k)
+            cetak(g.terbitkan(kerja, jalur.gabung(kerja, "a.cad"), g.nama_baru(ke_bulat(d)), ke_bulat(d), s)["nama"])
+            g.buang_kerja(kerja)
+        }
+    }
+}
+
+fungsi balik(j, posisi) {
+    variabel isi = baca(j)
+    isi[posisi] = isi[posisi] ^ 1
+    tulis(j, isi)
+}
+
+jika argumen[0] == "uji" {
+    uji_retensi()
+    uji_wadah(argumen[1])
+    cetak("lulus")
+} jika_lain argumen[0] == "isi" {
+    isi_gudang(argumen[1], argumen[2:])
+} selain {
+    balik(argumen[1], ke_bulat(argumen[2]))
+}

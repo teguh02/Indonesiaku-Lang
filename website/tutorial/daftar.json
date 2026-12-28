@@ -1,0 +1,52 @@
+{
+  "bab": [
+    {
+      "judul": {"id": "Dasar bahasa", "en": "Language basics"},
+      "pelajaran": [
+        {"id": "program-pertama", "judul": {"id": "Program pertama", "en": "Your first program"},
+         "ringkas": {"id": "Mencetak, menyimpan nilai, dan membaca masukan.", "en": "Print, store values, and read input."}},
+        {"id": "keputusan-dan-perulangan", "judul": {"id": "Keputusan dan perulangan", "en": "Decisions and loops"},
+         "ringkas": {"id": "Memilih jalan dengan jika, mengulang dengan untuk dan selagi.", "en": "Branch with jika, repeat with untuk and selagi."}},
+        {"id": "koleksi", "judul": {"id": "Koleksi", "en": "Collections"},
+         "ringkas": {"id": "Daftar, kamus, tupel, dan himpunan, serta kapan memakainya.", "en": "Lists, dictionaries, tuples, and sets, and when to use each."}}
+      ]
+    },
+    {
+      "judul": {"id": "Menyusun program", "en": "Structuring programs"},
+      "pelajaran": [
+        {"id": "fungsi", "judul": {"id": "Fungsi", "en": "Functions"},
+         "ringkas": {"id": "Memberi nama pada langkah, dengan parameter dan nilai kembali.", "en": "Name a step, with parameters and a return value."}},
+        {"id": "kelas", "judul": {"id": "Kelas", "en": "Classes"},
+         "ringkas": {"id": "Menyatukan data dengan perilakunya, lalu mewariskannya.", "en": "Keep data with its behaviour, then inherit it."}},
+        {"id": "galat", "judul": {"id": "Menangani galat", "en": "Handling errors"},
+         "ringkas": {"id": "Membaca pesan galat, menangkapnya, dan membuat jenis sendiri.", "en": "Read error messages, catch them, and define your own."}}
+      ]
+    },
+    {
+      "judul": {"id": "Menyimpan data", "en": "Storing data"},
+      "pelajaran": [
+        {"id": "berkas", "judul": {"id": "Berkas", "en": "Files"},
+         "ringkas": {"id": "Menulis, menambah, dan membaca berkas teks baris demi baris.", "en": "Write, append, and read text files line by line."}},
+        {"id": "json", "judul": {"id": "JSON", "en": "JSON"},
+         "ringkas": {"id": "Menukar data dengan program lain dan memeriksa bentuknya.", "en": "Exchange data with other programs and check its shape."}},
+        {"id": "sqlite", "judul": {"id": "Basis data SQLite", "en": "SQLite database"},
+         "ringkas": {"id": "Tabel, parameter SQL yang aman, dan transaksi. Awal aplikasi rak buku.", "en": "Tables, safe SQL parameters, and transactions. The bookshelf app starts here."}}
+      ]
+    },
+    {
+      "judul": {"id": "Aplikasi web", "en": "Web applications"},
+      "pelajaran": [
+        {"id": "rest-api", "lanjutan": "sqlite", "judul": {"id": "REST API", "en": "REST API"},
+         "ringkas": {"id": "Rute, validasi masukan, dan kode status yang tepat.", "en": "Routes, input validation, and correct status codes."}},
+        {"id": "halaman-dan-formulir", "lanjutan": "rest-api", "judul": {"id": "Halaman dan formulir", "en": "Pages and forms"},
+         "ringkas": {"id": "HTML dari templat, formulir, dan pesan galat per isian.", "en": "HTML from templates, forms, and per-field error messages."}},
+        {"id": "masuk", "lanjutan": "halaman-dan-formulir", "judul": {"id": "Masuk dan sesi", "en": "Login and sessions"},
+         "ringkas": {"id": "Hash kata sandi, kuki sesi, token CSRF, dan pembatas percobaan.", "en": "Password hashes, session cookies, CSRF tokens, and attempt limits."}},
+        {"id": "pengujian", "lanjutan": "masuk", "judul": {"id": "Pengujian", "en": "Testing"},
+         "ringkas": {"id": "Menguji fungsi dan seluruh aplikasi web tanpa membuka port.", "en": "Test functions and the whole web app without opening a port."}},
+        {"id": "deployment", "lanjutan": "pengujian", "judul": {"id": "Memasang di server", "en": "Deploying to a server"},
+         "ringkas": {"id": "Konfigurasi dari lingkungan, pemeriksaan kesehatan, dan daftar periksa.", "en": "Configuration from the environment, health checks, and a checklist."}}
+      ]
+    }
+  ]
+}

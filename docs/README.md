@@ -25,6 +25,7 @@ Ini dokumentasi internal untuk pengembang, **bukan** panduan pengguna.
 | [`ANALISIS/`](ANALISIS/README.md) | Audit kondisi saat ini, peta fitur Python → Indonesiaku, keputusan desain, teknik lanjutan, katalog lengkap fungsi/kelas yang akan diduplikasi |
 | [`RENCANA_FITUR/TEMPLATE.md`](RENCANA_FITUR/TEMPLATE.md) | Template rencana per fitur |
 | `RENCANA_FITUR/<nama>.md` | Rencana satu fitur (dibuat saat fitur mulai dikerjakan) |
+| [`KEBIJAKAN_ABI.md`](KEBIJAKAN_ABI.md) | Jaminan dan aturan perubahan API embedding C (`src/indk.h`, `libindk.a`) |
 | `RENCANA_FITUR/selesai/` | Arsip rencana fitur yang sudah selesai (catatan keputusan dan semantiknya) |
 | [`MENAMBAH_REFERENSI_API.md`](MENAMBAH_REFERENSI_API.md) | Cara menambah entri `/referensi/` untuk builtin atau modul baru |
 | [`MEMPERBARUI_DEPENDENSI.md`](MEMPERBARUI_DEPENDENSI.md) | Cara menaikkan versi pustaka C yang di-vendor dan action GitHub, serta uji sebelum rilis |

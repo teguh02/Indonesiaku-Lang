@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Wadah terenkripsi .cad: enkripsi dan dekripsi berkas per blok, jadi memorinya
+# tidak mengikuti ukuran berkas.
+#
+#   "INDKCAD1" ‖ garam(32) ‖ blok ‖ blok ‖ ... ‖ blok terakhir
+#   blok = AES-256-GCM(isi maks 64 KiB) ‖ tag(16)
+#
+# Kunci tiap berkas = HKDF-SHA-256(kunci induk, garam), jadi nonce berurutan
+# aman dipakai. Nonce = nomor blok (11 bita) ‖ tanda terakhir (1 bita): blok
+# yang hilang, tertukar, ditambah, atau dipotong membuat dekripsi gagal.
+# Kepala (penanda dan garam) ikut diautentikasi sebagai AAD.
+
+impor aliran
+impor kripto
+impor bita
+dari kripto impor GalatKripto
+
+_PENANDA = bita.ke_bita("INDKCAD1")
+_GARAM = 32
+_BLOK = 65536 - 16  # isi + tag = satu potongan 64 KiB
+_POTONG = 65536
+
+# Cadangan rusak, dipotong, atau dibuka dengan kunci yang salah.
+kelas GalatRusak < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+
+fungsi _nonce(nomor, terakhir) {
+    variabel n = [0, 0, 0]
+    untuk geser dalam rentang(56, -8, -8) {
+        tambah(n, (nomor >> geser) & 255)
+    }
+    tambah(n, 1 jika terakhir selain 0)
+    kembalikan n
+}
+
+fungsi _kunci_berkas(kunci_induk, garam) {
+    kembalikan kripto.hkdf_sha256(kunci_induk, 32, garam, "indk otomasi_server isi v1")
+}
+
+# segel(asal, tujuan, kunci) -> {"ukuran", "sha256", "sha256_isi"}: ukuran dan
+# hash wadah, serta hash isi aslinya.
+fungsi segel(asal, tujuan, kunci_induk) {
+    variabel garam = kripto.acak_aman(_GARAM)
+    variabel kepala = _PENANDA + garam
+    variabel k = _kunci_berkas(kunci_induk, garam)
+    variabel h = kripto.Sha256(kepala)
+    variabel h_isi = kripto.Sha256()
+    variabel ukuran = panjang(kepala)
+    dengan aliran.buka(asal) sebagai masuk {
+        dengan aliran.buka(tujuan, "t") sebagai keluar {
+            keluar.tulis(kepala)
+            variabel nomor = 0
+            variabel kini = masuk.baca(_BLOK)
+            variabel terakhir = salah
+            selagi tidak terakhir {
+                variabel depan = masuk.baca(_BLOK)
+                terakhir = panjang(depan) == 0
+                variabel sandi = kripto.aead_enkripsi(kripto.AES_256_GCM, k, _nonce(nomor, terakhir), kini, kepala)
+                keluar.tulis(sandi)
+                h.perbarui(sandi)
+                h_isi.perbarui(kini)
+                ukuran += panjang(sandi)
+                nomor += 1
+                kini = depan
+            }
+        }
+    }
+    kembalikan {"ukuran": ukuran, "sha256": h.heksa(), "sha256_isi": h_isi.heksa()}
+}
+
+# buka(asal, kunci, tujuan=kosong) -> SHA-256 isi. Tanpa `tujuan` isinya hanya
+# diperiksa. Blok pertama ditulis sebelum blok terakhir terbukti ada, jadi
+# `tujuan` baru boleh dipakai SESUDAH fungsi ini kembali.
+fungsi buka(asal, kunci_induk, tujuan = kosong) {
+    variabel keluar = kosong jika tujuan adalah kosong selain aliran.buka(tujuan, "t")
+    coba {
+        variabel hasil = _buka(asal, kunci_induk, keluar)
+        jika keluar bukan adalah kosong {
+            keluar.tutup()  # di sini, supaya disk penuh menjadi galat
+        }
+        kembalikan hasil
+    } kecuali GalatKripto {
+        naikkan GalatRusak("wadah rusak, terpotong, atau kuncinya salah")
+    } akhirnya {
+        jika keluar bukan adalah kosong {
+            keluar.tutup()
+        }
+    }
+}
+
+fungsi _buka(asal, kunci_induk, keluar) {
+    variabel h_isi = kripto.Sha256()
+    dengan aliran.buka(asal) sebagai masuk {
+        variabel kepala = masuk.baca(panjang(_PENANDA) + _GARAM)
+        jika panjang(kepala) != panjang(_PENANDA) + _GARAM atau kepala[: panjang(_PENANDA)] != _PENANDA {
+            naikkan GalatRusak("bukan wadah cadangan")
+        }
+        variabel k = _kunci_berkas(kunci_induk, kepala[panjang(_PENANDA):])
+        variabel nomor = 0
+        variabel kini = masuk.baca(_POTONG)
+        variabel terakhir = salah
+        selagi tidak terakhir {
+            variabel depan = masuk.baca(_POTONG)
+            terakhir = panjang(depan) == 0
+            jika panjang(kini) < kripto.PANJANG_TAG {
+                naikkan GalatRusak("wadah terpotong")
+            }
+            variabel isi = kripto.aead_dekripsi(kripto.AES_256_GCM, k, _nonce(nomor, terakhir), kini, kepala)
+            h_isi.perbarui(isi)
+            jika keluar bukan adalah kosong {
+                keluar.tulis(isi)
+            }
+            nomor += 1
+            kini = depan
+        }
+    }
+    kembalikan h_isi.heksa()
+}
