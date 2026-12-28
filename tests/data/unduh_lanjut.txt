@@ -1,0 +1,57 @@
+lanjut etag
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_etag.unduh-parsial", ".r_etag.unduh-parsial.info", "r_etag"]
+   300008 dari 100000 benar 
+   1: - - | 2: bytes=100000- "v1" |  ["r_etag"]
+lanjut waktu
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_waktu.unduh-parsial", ".r_waktu.unduh-parsial.info", "r_waktu"]
+   300008 dari 100000 benar 
+   1: - - | 2: bytes=100000- Sat, 26 Dec 2026 10:00:00 GMT |  ["r_waktu"]
+lanjut waktu-lemah
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita ["r_waktu-lemah"]
+   300008 dari 0 benar 
+   1: - - | 2: - - |  ["r_waktu-lemah"]
+lanjut lemah
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita ["r_lemah"]
+   300008 dari 0 benar 
+   1: - - | 2: - - |  ["r_lemah"]
+lanjut berubah
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_berubah.unduh-parsial", ".r_berubah.unduh-parsial.info", "r_berubah"]
+   8 dari 0 salah 
+   1: - - | 2: bytes=100000- "v1" |  ["r_berubah"]
+lanjut rentang-salah
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_rentang-salah.unduh-parsial", ".r_rentang-salah.unduh-parsial.info", "r_rentang-salah"]
+   300008 dari 0 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: - - |  ["r_rentang-salah"]
+lanjut etag-beda
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_etag-beda.unduh-parsial", ".r_etag-beda.unduh-parsial.info", "r_etag-beda"]
+   300008 dari 0 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: - - |  ["r_etag-beda"]
+lanjut total-beda
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_total-beda.unduh-parsial", ".r_total-beda.unduh-parsial.info", "r_total-beda"]
+   300008 dari 0 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: - - |  ["r_total-beda"]
+lanjut 416
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_416.unduh-parsial", ".r_416.unduh-parsial.info", "r_416"]
+   300008 dari 0 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: - - |  ["r_416"]
+lanjut 503
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_503.unduh-parsial", ".r_503.unduh-parsial.info", "r_503"]
+   unduh(): 503 Sibuk untuk /r/503 [".r_503.unduh-parsial", ".r_503.unduh-parsial.info", "r_503"]
+   300008 dari 100000 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: bytes=100000- "v1" |  ["r_503"]
+lanjut dua-kali
+   unduh(): koneksi terputus setelah 100000 dari 300008 bita [".r_dua-kali.unduh-parsial", ".r_dua-kali.unduh-parsial.info", "r_dua-kali"]
+   unduh(): koneksi terputus setelah 200000 dari 300008 bita [".r_dua-kali.unduh-parsial", ".r_dua-kali.unduh-parsial.info", "r_dua-kali"]
+   300008 dari 200000 benar 
+   1: - - | 2: bytes=100000- "v1" | 3: bytes=200000- "v1" |  ["r_dua-kali"]
+rusak       : unduh(): SHA-256 tidak cocok untuk /r/r []
+batal       : unduh(): dibatalka benar
+  diteruskan: benar (300008, 300008) benar
+rebut       : unduh(): berkas parsial diambil alih unduhan lain ke tujuan yang sama [".rebut.unduh-parsial", ".rebut.unduh-parsial.info"]
+alih pindah : 0
+  log      : 1: bytes=100000- "v1" | 2: - - | 
+alih tetap  : 100000
+lengkap     : benar [".lengkap.unduh-parsial", ".lengkap.unduh-parsial.info", "lengkap"]
+   300008 dari 300008 benar 1: - - | 2: bytes=100000- "v1" | 3: bytes=300007- "v1" | 
+maks sisa   : unduh(): /r/maks berukuran 300008 bita, melebihi maks_ukuran 250000 []
+isi akhir   : []

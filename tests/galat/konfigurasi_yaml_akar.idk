@@ -1,0 +1,4 @@
+# Konfigurasi YAML harus berupa pemetaan.
+impor konfigurasi
+konfigurasi.urai_yaml("- a\n- b\n", "aplikasi.yaml")
+cetak("TIDAK BOLEH TERCETAK")

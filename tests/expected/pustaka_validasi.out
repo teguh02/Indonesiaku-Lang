@@ -53,6 +53,7 @@ skema 'x': atribut 'panjang' tidak dikenal
 == regresi
 {"n": ["harus bilangan bulat"]}
 {"n": ["harus bilangan bulat"]}
+{"n": ["harus bilangan bulat"]} {"n": ["harus bilangan bulat"]}
 benar salah
 salah
 "http://exa mple.com/" salah

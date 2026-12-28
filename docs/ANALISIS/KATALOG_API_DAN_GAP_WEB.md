@@ -70,7 +70,8 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 | JSON | ada | `pustaka/json.idk` | `json_pakai`, `json_ketat` |
 | CSV | ada | `pustaka/csv.idk` | `pustaka_csv` |
 | TOML | ada | `pustaka/toml.idk` | `pustaka_toml*` |
-| Konfigurasi `.env`/INI/TOML + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
+| YAML (subset aman) | ada | `pustaka/yaml.idk` | `pustaka_yaml*` |
+| Konfigurasi `.env`/INI/TOML/YAML + lingkungan | ada | `pustaka/konfigurasi.idk`, `ambil_lingkungan` | `pustaka_konfigurasi*` |
 | Exception bertipe, `akhirnya`, `dengan` | ada | VM | `kecuali_bertipe`, `coba_akhirnya` |
 | Log terstruktur | ada | `pustaka/log.idk` | `pustaka_log`, `log_json` |
 | Argumen CLI | ada | `pustaka/opsi.idk` | `pustaka_opsi` |
@@ -113,7 +114,8 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 | AJAX: endpoint JSON, CORS, status/header | ada | 11/13 | `web.json()`, `web.cors()`, `tests/web_cors.sh`; pagination/filter adalah pola aplikasi, bukan API bahasa |
 | Filesystem: baca/tulis, direktori, info jalur | ada | — | `buka_berkas`, `isi_direktori`, `buat_direktori`, `pustaka/jalur.idk` |
 | Filesystem: salin/pindah/rekursif/glob/berkas sementara | belum | 17 | sedang dikerjakan sesi Fase 17 |
-| FTP/FTPS/SFTP | belum | 17 | — |
+| FTP/FTPS | ada (V1) | 17 | `pustaka/ftp.idk` |
+| SFTP | belum | 17 | — |
 | Hash, HMAC, PBKDF2, AEAD, HKDF, CSPRNG | ada | 18 | `src/kripto.c`, `pustaka/kripto.idk`, `kripto_dasar`, `kripto_kat` |
 | Hash sandi (PBKDF2) + penguncian percobaan | ada | 13 | `web.hash_sandi`, `PembatasPercobaan`, `tests/web_auth.sh` |
 | Argon2id | belum | 18 | — |

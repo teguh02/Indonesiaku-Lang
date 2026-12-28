@@ -55,6 +55,7 @@ SOURCES = src/main.c \
           src/memory.c \
           src/native.c \
           src/db.c \
+          src/periksa.c \
           src/pola.c \
           src/kripto.c \
           src/kompres.c \

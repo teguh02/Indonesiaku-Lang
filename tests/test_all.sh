@@ -421,6 +421,20 @@ if [ -f tests/builtin_konsisten.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Katalog referensi API di situs harus cocok dengan kode, dan setiap contohnya
+# benar-benar dijalankan. Butuh binary yang baru dibangun di atas.
+if [ -f tests/referensi_api.sh ]; then
+    if bash tests/referensi_api.sh > /tmp/idk_referensi_api.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} referensi_api"
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} referensi_api"
+        sed 's/^/      /' /tmp/idk_referensi_api.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES referensi_api"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Aset ikon pemasang Windows. Berkas .iss tidak pernah dikompilasi di CI
 # Linux/macOS, jadi ikon yang rusak atau terlepas dari .iss baru ketahuan
 # setelah rilis sampai ke pengguna.
@@ -540,6 +554,18 @@ if [ -f tests/keamanan_app.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES keamanan-app"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Aplikasi administrasi mahasiswa: alur nyata lewat HTTP (masuk, peran, CRUD,
+# cari, unggah) beserta uji negatif keamanannya.
+if [ -f tests/administrasi_mahasiswa.sh ]; then
+    echo ""
+    if bash tests/administrasi_mahasiswa.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES administrasi-mahasiswa"
     fi
     TOTAL=$((TOTAL+1))
 fi
@@ -733,6 +759,18 @@ if [ -f tests/antrean_pekerja.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Modul ftp (Fase 17) terhadap server FTP/FTPS palsu lokal: sesi TLS yang
+# diteruskan, PASV ke host lain, transfer terpotong, dan balasan rusak.
+if [ -f tests/ftp_server.sh ]; then
+    echo ""
+    if bash tests/ftp_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES ftp-server"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
 # server yang putus atau diam, dan sandi yang tidak pernah bocor.
 if [ -f tests/surel_server.sh ]; then
@@ -866,6 +904,17 @@ if [ -f tests/test_paket.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES paket"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Generator proyek `indk buat` (Fase 14): hasilnya dijalankan sungguhan.
+if [ -f tests/test_buat.sh ]; then
+    echo ""
+    if bash tests/test_buat.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES buat"
     fi
     TOTAL=$((TOTAL+1))
 fi

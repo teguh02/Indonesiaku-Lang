@@ -17,32 +17,10 @@
 
 kelas GalatBita < Galat {}
 
-# _tambah_utf8(kode, hasil) -> tambahkan encoding UTF-8 dari satu code point.
-fungsi _tambah_utf8(kode, hasil) {
-    jika kode < 128 {
-        tambah(hasil, kode)
-    } jika_lain kode < 2048 {
-        tambah(hasil, 192 + kode // 64)
-        tambah(hasil, 128 + kode % 64)
-    } jika_lain kode < 65536 {
-        tambah(hasil, 224 + kode // 4096)
-        tambah(hasil, 128 + (kode // 64) % 64)
-        tambah(hasil, 128 + kode % 64)
-    } selain {
-        tambah(hasil, 240 + kode // 262144)
-        tambah(hasil, 128 + (kode // 4096) % 64)
-        tambah(hasil, 128 + (kode // 64) % 64)
-        tambah(hasil, 128 + kode % 64)
-    }
-}
-
-# ke_bita(teks) -> daftar byte UTF-8 dari teks.
+# ke_bita(teks) -> daftar byte dari teks: UTF-8 untuk teks biasa, byte apa
+# adanya untuk teks biner (isi berkas unggahan, hasil baca_semua()).
 fungsi ke_bita(teks) {
-    variabel hasil = []
-    untuk c dalam teks {
-        _tambah_utf8(ord(c), hasil)
-    }
-    kembalikan hasil
+    kembalikan _teks_bita(teks)
 }
 
 # ke_teks(bita) -> teks hasil mendekode daftar byte UTF-8.

@@ -1,0 +1,2 @@
+variabel BATAS = 3
+fungsi pakai() { kembalikan BATAS }

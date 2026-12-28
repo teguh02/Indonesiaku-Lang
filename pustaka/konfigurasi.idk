@@ -7,12 +7,13 @@
 # pustaka/konfigurasi.idk - Konfigurasi aplikasi (modul `konfigurasi`).
 # Pemakaian:
 #     impor konfigurasi
-#     dari konfigurasi impor muat, urai_env, urai_ini, urai_toml, GalatKonfigurasi
+#     dari konfigurasi impor muat, urai_env, urai_ini, urai_toml, urai_yaml, GalatKonfigurasi
 #
 # Isi:
 #   - urai_env / baca_env  : berkas `.env` (KUNCI=nilai)
 #   - urai_ini / baca_ini  : berkas INI ([bagian] kunci = nilai)
 #   - urai_toml / baca_toml: berkas TOML (nilai bertipe), lewat modul `toml`
+#   - urai_yaml / baca_yaml: berkas YAML (nilai bertipe), lewat modul `yaml`
 #   - muat(...)            : gabungkan bawaan < berkas < lingkungan, lalu
 #                            validasi dengan skema sederhana
 #
@@ -26,12 +27,12 @@
 #   - Tidak ada interpolasi `${VAR}`, eksekusi perintah, atau include.
 #   - Setiap sumber dibatasi BATAS_UKURAN bita (bawaan 1 MiB); berkas yang
 #     lebih besar ditolak sebelum dibaca.
-#
-# YAML belum didukung; lihat docs/RENCANA_FITUR/selesai/toml.md.
 
 impor jalur
 impor toml
+impor yaml
 dari toml impor GalatTOML
+dari yaml impor GalatYAML
 
 BATAS_UKURAN = 1048576
 
@@ -292,6 +293,46 @@ fungsi urai_toml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) {
     }
 }
 
+# ---------------------------------------------------------------- YAML
+
+# _tolak_kunci_bukan_teks(v, sumber): nama konfigurasi harus teks, sedangkan
+# YAML juga mengenal kunci bulat dan logika. Pemetaan di dalam daftar ikut
+# diperiksa.
+fungsi _tolak_kunci_bukan_teks(v, sumber) {
+    jika jenis(v) == "daftar" {
+        untuk e dalam v {
+            _tolak_kunci_bukan_teks(e, sumber)
+        }
+    } jika_lain jenis(v) == "kamus" {
+        untuk k dalam kunci(v) {
+            jika jenis(k) != "teks" {
+                naikkan GalatKonfigurasi("kunci " + ke_teks(k) + " harus teks (beri kutip)", sumber)
+            }
+            _tolak_kunci_bukan_teks(v[k], sumber)
+        }
+    }
+}
+
+# urai_yaml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) -> kamus
+# bertingkat seperti yaml.urai(), dengan GalatKonfigurasi. Akarnya harus
+# pemetaan; dokumen kosong menghasilkan kamus kosong.
+fungsi urai_yaml(teks, sumber = "<teks>", batas_ukuran = BATAS_UKURAN) {
+    variabel data = kosong
+    coba {
+        data = yaml.urai(teks, sumber, batas_ukuran)
+    } kecuali GalatYAML sebagai e {
+        naikkan GalatKonfigurasi(e.alasan, sumber, e.baris)
+    }
+    jika data adalah kosong {
+        kembalikan kamus()
+    }
+    jika jenis(data) != "kamus" {
+        naikkan GalatKonfigurasi("akar dokumen harus pemetaan (kunci: nilai)", sumber)
+    }
+    _tolak_kunci_bukan_teks(data, sumber)
+    kembalikan data
+}
+
 # ---------------------------------------------------------------- berkas
 
 # _baca(j, batas) -> isi berkas; ukuran diperiksa SEBELUM dibaca.
@@ -320,7 +361,12 @@ fungsi baca_toml(j, batas_ukuran = BATAS_UKURAN) {
     kembalikan urai_toml(_baca(j, batas_ukuran), j, batas_ukuran)
 }
 
-# _format_dari(j) -> "env" / "ini" / "toml" berdasarkan nama berkas.
+# baca_yaml(j, batas_ukuran = BATAS_UKURAN) -> kamus bertingkat dari berkas YAML.
+fungsi baca_yaml(j, batas_ukuran = BATAS_UKURAN) {
+    kembalikan urai_yaml(_baca(j, batas_ukuran), j, batas_ukuran)
+}
+
+# _format_dari(j) -> "env" / "ini" / "toml" / "yaml" berdasarkan nama berkas.
 fungsi _format_dari(j) {
     variabel nama = jalur.nama_dasar(j)
     variabel eks = jalur.ekstensi(j)
@@ -334,9 +380,9 @@ fungsi _format_dari(j) {
         kembalikan "toml"
     }
     jika eks == ".yaml" atau eks == ".yml" {
-        naikkan GalatKonfigurasi("format " + eks + " belum didukung (baru .env, INI dan TOML)", j)
+        kembalikan "yaml"
     }
-    naikkan GalatKonfigurasi("format berkas tidak dikenali; pakai .env, .ini, .cfg, .conf atau .toml", j)
+    naikkan GalatKonfigurasi("format berkas tidak dikenali; pakai .env, .ini, .cfg, .conf, .toml, .yaml atau .yml", j)
 }
 
 # _ratakan(ini) -> kamus datar: bagian "" -> "kunci", lainnya "bagian.kunci".
@@ -350,13 +396,13 @@ fungsi _ratakan(ini) {
     kembalikan datar
 }
 
-# _ratakan_toml(tabel, awalan, datar, j) -> isi `datar` dengan "a.b.c" -> nilai
-# untuk setiap nilai yang bukan tabel; larik tetap satu nilai.
-fungsi _ratakan_toml(tabel, awalan, datar, j) {
+# _ratakan_tabel(tabel, awalan, datar, j) -> isi `datar` dengan "a.b.c" -> nilai
+# untuk setiap nilai (TOML/YAML) yang bukan tabel; larik tetap satu nilai.
+fungsi _ratakan_tabel(tabel, awalan, datar, j) {
     untuk k dalam kunci(tabel) {
         variabel nama = awalan + k
         jika jenis(tabel[k]) == "kamus" {
-            _ratakan_toml(tabel[k], nama + ".", datar, j)
+            _ratakan_tabel(tabel[k], nama + ".", datar, j)
         } jika_lain punya(datar, nama) {
             naikkan GalatKonfigurasi("kunci '" + nama + "' ganda sesudah tabel diratakan", j)
         } selain {
@@ -373,7 +419,10 @@ fungsi _baca_datar(j, batas) {
         kembalikan baca_env(j, batas)
     }
     jika format_berkas == "toml" {
-        kembalikan _ratakan_toml(baca_toml(j, batas), "", kamus(), j)
+        kembalikan _ratakan_tabel(baca_toml(j, batas), "", kamus(), j)
+    }
+    jika format_berkas == "yaml" {
+        kembalikan _ratakan_tabel(baca_yaml(j, batas), "", kamus(), j)
     }
     kembalikan _ratakan(baca_ini(j, batas))
 }
@@ -424,7 +473,7 @@ fungsi _nama_rahasia(k) {
     kembalikan salah
 }
 
-# _memuat_rahasia(v) -> benar bila larik v (dari TOML) berisi tabel dengan
+# _memuat_rahasia(v) -> benar bila larik v (dari TOML/YAML) berisi tabel dengan
 # kunci yang tampak rahasia, mis. [[pengguna]] sandi = "...".
 fungsi _memuat_rahasia(v) {
     jika jenis(v) == "kamus" {
@@ -502,7 +551,7 @@ fungsi _ubah(v, tipe) {
         kembalikan [benar, isi]
     }
     jika j == "angka" {
-        # inf dan nan sah di TOML, tetapi bukan angka konfigurasi yang wajar.
+        # inf dan nan sah di TOML dan YAML, tetapi bukan angka konfigurasi yang wajar.
         jika v - v != 0 {
             kembalikan [salah, kosong]
         }
@@ -672,9 +721,9 @@ fungsi _validasi(nilai, asal, spek_semua, rahasia, awalan) {
 #
 # Prioritas (yang kanan menimpa yang kiri):
 #   bawaan di skema < `bawaan` < berkas (urut daftar) < lingkungan
-# - berkas: satu jalur atau daftar jalur (.env, .ini/.cfg/.conf,
-#   .toml; tabel INI/TOML diratakan menjadi "bagian.kunci"). Berkas yang tidak ada adalah galat,
-#   kecuali `berkas_opsional = benar`.
+# - berkas: satu jalur atau daftar jalur (.env, .ini/.cfg/.conf, .toml,
+#   .yaml/.yml; tabel INI/TOML/YAML diratakan menjadi "bagian.kunci"). Berkas
+#   yang tidak ada adalah galat, kecuali `berkas_opsional = benar`.
 # - awalan_lingkungan: bila diberikan (boleh ""), setiap kunci yang dikenal
 #   dicari di lingkungan sebagai awalan + KUNCI (huruf besar, '.'/'-' -> '_').
 # - isi_lingkungan: kamus pengganti lingkungan OS (untuk pengujian).

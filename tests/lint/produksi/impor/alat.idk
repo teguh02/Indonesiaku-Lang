@@ -1,0 +1,5 @@
+fungsi satu() { kembalikan 1 }
+fungsi dua() { kembalikan 2 }
+fungsi tiga() { kembalikan 3 }
+fungsi empat() { kembalikan 4 }
+fungsi lima() { kembalikan 5 }

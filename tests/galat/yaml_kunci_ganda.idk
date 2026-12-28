@@ -1,0 +1,4 @@
+# Kunci ganda ditolak, bukan ditimpa diam-diam.
+impor yaml
+yaml.urai("db:\n  port: 1\n  port: 2\n", "aplikasi.yaml")
+cetak("TIDAK BOLEH TERCETAK")

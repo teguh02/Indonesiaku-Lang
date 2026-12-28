@@ -1,0 +1,37 @@
+{% perluas "dasar.html" %}
+{% blok isi %}
+<!--
+SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+SPDX-License-Identifier: MIT
+Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+-->
+<div class="judul">
+<h1>{{ m.nama }}</h1>
+{% jika boleh_kelola %}<a class="tombol" href="/mahasiswa/{{ m.id }}/ubah">Ubah</a>{% akhirjika %}
+</div>
+<dl>
+<dt>NIM</dt><dd class="angka">{{ m.nim }}</dd>
+<dt>Surel</dt><dd>{{ m.surel }}</dd>
+<dt>Program studi</dt><dd>{{ m.program_studi }}</dd>
+<dt>Angkatan</dt><dd class="angka">{{ m.angkatan }}</dd>
+<dt>Status</dt><dd><span class="status">{{ m.status }}</span></dd>
+</dl>
+<h2>Dokumen</h2>
+{% jika dokumen %}<ul class="dokumen">
+{% untuk d dalam dokumen %}<li><a href="/dokumen/{{ d.id }}">{{ d.nama_asli }}</a> <small>{{ d.ukuran }} bita</small>{% jika boleh_kelola %}
+<form method="post" action="/dokumen/{{ d.id }}/hapus"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="polos">Hapus</button></form>{% akhirjika %}</li>
+{% akhiruntuk %}</ul>{% selain %}<p>Belum ada dokumen.</p>{% akhirjika %}
+{% jika boleh_kelola %}{% jika galat_unggah %}<p class="galat" role="alert">{{ galat_unggah }}</p>{% akhirjika %}
+<form class="kolom" method="post" action="/mahasiswa/{{ m.id }}/dokumen" enctype="multipart/form-data">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<label>Unggah PDF, PNG, atau JPEG (maksimal {{ ukuran_maks_kb }} KB) <input type="file" name="dokumen" accept=".pdf,.png,.jpg,.jpeg" required></label>
+<button>Unggah</button>
+</form>{% akhirjika %}
+{% jika boleh_hapus %}<form class="bahaya" method="post" action="/mahasiswa/{{ m.id }}/hapus">
+<input type="hidden" name="_csrf" value="{{ csrf }}">
+<p>Menghapus mahasiswa ikut menghapus semua dokumennya.</p>
+<button>Hapus mahasiswa</button>
+</form>{% akhirjika %}
+{% akhirblok %}
