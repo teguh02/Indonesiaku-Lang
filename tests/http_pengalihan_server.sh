@@ -12,7 +12,9 @@ set -u
 
 AKAR="$(cd "$(dirname "$0")/.." && pwd)"
 INDK="$AKAR/indk"
+[ -x "$INDK" ] || INDK="$AKAR/indk.exe"
 PORT="${IDK_PORT_UJI:-18779}"
+PORT_LAIN="${IDK_PORT_UJI_LAIN:-18778}"     # asal kedua, untuk header rahasia
 
 # Jumlah permintaan yang akan diterima server, supaya ia berhenti sendiri:
 #   /mulai->/tengah->/akhir      3
@@ -22,25 +24,27 @@ PORT="${IDK_PORT_UJI:-18779}"
 #   /mulai->/tengah (batas 1)    2
 #   /putar->/putar2 (loop)       2
 #   /tanpa                       1
+#   header rahasia, dua klien    18 (server kedua: 6)
 # Dilebihkan: server berhenti saat kuota habis, dan kuota yang kurang
 # membuat permintaan terakhir ditolak -- kelebihan kuota tidak berbahaya
 # karena skrip ini mematikan server lewat trap.
-SISA=20
+SISA=60
 
 cd "$AKAR" || exit 1
 
-IDK_PORT="$PORT" IDK_SISA="$SISA" "$INDK" tests/bantu/server_pengalihan.idk &
+IDK_PORT="$PORT" IDK_PORT_LAIN="$PORT_LAIN" IDK_SISA="$SISA" "$INDK" tests/bantu/server_pengalihan.idk &
 SERVER_PID=$!
+IDK_PORT="$PORT_LAIN" IDK_PORT_LAIN="$PORT" IDK_SISA="$SISA" "$INDK" tests/bantu/server_pengalihan.idk &
+LAIN_PID=$!
 # Pastikan server dimatikan walau tes gagal di tengah jalan.
-trap 'kill "$SERVER_PID" 2>/dev/null' EXIT
+trap 'kill "$SERVER_PID" "$LAIN_PID" 2>/dev/null' EXIT
 
 # Tunggu port benar-benar menerima koneksi, jangan tidur buta.
-for _ in $(seq 1 50); do
-    if (exec 3<>/dev/tcp/127.0.0.1/"$PORT") 2>/dev/null; then
-        exec 3<&- 2>/dev/null
-        break
-    fi
-    sleep 0.1
+for p in "$PORT" "$PORT_LAIN"; do
+    for _ in $(seq 1 50); do
+        if (exec 3<>/dev/tcp/127.0.0.1/"$p") 2>/dev/null; then break; fi
+        sleep 0.1
+    done
 done
 
 # indk.exe menulis CRLF, dan $(...) hanya memangkas newline TERAKHIR -- setiap
@@ -54,8 +58,8 @@ HASIL=$?
 
 # Kuota sengaja dilebihkan, jadi server masih menunggu permintaan berikutnya.
 # Matikan langsung; jangan "wait", itu akan menggantung.
-kill "$SERVER_PID" 2>/dev/null
-wait "$SERVER_PID" 2>/dev/null
+kill "$SERVER_PID" "$LAIN_PID" 2>/dev/null
+wait "$SERVER_PID" "$LAIN_PID" 2>/dev/null
 trap - EXIT
 
 HARAPAN="status      : 200
@@ -66,7 +70,13 @@ url akhir   : http://127.0.0.1:$PORT/akhir
 tanpa ikut  : 301
 batas       : ditolak
 loop        : ditolak
-tanpa Lokasi: 301"
+tanpa Lokasi: 301
+asal sama   : authorization,cookie,proxy-authorization,x-uji
+beda port   : x-uji
+beda host   : x-uji
+balik lagi  : x-uji
+huruf host  : authorization,cookie,proxy-authorization,x-uji
+kamus utuh  : 4"
 
 if [ "$HASIL" -ne 0 ]; then
     echo "GAGAL: klien keluar dengan kode $HASIL"

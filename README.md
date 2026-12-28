@@ -62,6 +62,8 @@ README ini sengaja dibuat ringkas.
 | [05_CREATOR](website/panduan/05_CREATOR.md) | Profil dan motivasi pembuat |
 | [06_PENUTUP](website/panduan/06_PENUTUP.md) | Kesimpulan, FAQ, rujukan lain |
 | [07_PUSTAKA_STANDAR](website/panduan/07_PUSTAKA_STANDAR.md) | Referensi fungsi bawaan & pustaka standar |
+| [10_MANAJER_PAKET](website/panduan/10_MANAJER_PAKET.md) | `indk paket`: memasang pustaka orang lain |
+| [11_MEMBUAT_PROYEK](website/panduan/11_MEMBUAT_PROYEK.md) | `indk buat`: aplikasi, pustaka, dan plugin siap jalan |
 
 - Situs dokumentasi & playground: **[idk-lang.web.id](https://idk-lang.web.id)**
 - Ekstensi VS Code: pasang dari **[Marketplace](https://marketplace.visualstudio.com/items?itemName=teguh02.indonesiaku)** (`code --install-extension teguh02.indonesiaku`) — highlighting, formatter, dan LSP ([detail](editors/vscode-indonesiaku/README.md))
@@ -208,6 +210,8 @@ merusak kompatibilitas sampai 2.0.
   `antrean` (tugas latar belakang di atas SQLite)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`
+- **Perkakas** — `indk buat` (generator proyek), `indk paket` (manajer paket),
+  `indk uji`, `indk periksa`, dan `indk rapikan`
 - **Mesin** — *garbage collector* mark-sweep dan REPL interaktif
 
 Daftar lengkap beserta contoh tiap fitur ada di
@@ -220,6 +224,7 @@ Daftar lengkap beserta contoh tiap fitur ada di
 |--------|-----|
 | `examples/todo_cli.idk` | Aplikasi CRUD Todo-list dengan penyimpanan JSON |
 | `examples/todo_server.idk` | Server REST API HTTP di atas soket TCP |
+| `examples/administrasi_mahasiswa/` | Aplikasi web SSR: masuk, peran, CRUD, unggah berkas |
 | `examples/db_sqlite.idk` | Penggunaan SQLite dengan parameter `?` |
 
 Selebihnya ada di folder [`examples/`](examples/) — sekaligus dipakai sebagai

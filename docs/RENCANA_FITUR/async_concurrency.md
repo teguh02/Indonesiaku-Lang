@@ -8,10 +8,10 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
 
 # Rencana Fitur: I/O asinkron dan konkurensi (Fase 20)
 
-- **Status:** usulan (menunggu keputusan pemilik proyek, §11)
+- **Status:** disetujui (27 Desember 2026; P1, P2, P4 di §11), sedang dikerjakan
 - **Target versi:** ditetapkan saat disetujui (`docs/ROADMAP.md` menyebut `v1.15.0`)
 - **Pemilik:** Teguh Rijanandi
-- **Cakupan dokumen:** langkah 1–3 Fase 20. Belum ada kode yang diubah.
+- **Cakupan dokumen:** langkah 1–3 Fase 20 di roadmap. Kemajuan per langkah ada di §9.
 
 ## 0. Ringkasan
 
@@ -118,6 +118,9 @@ dibebaskan sesudah semua upvalue-nya ditutup dengan `closeUpvalues()`.
 Beralih antar-generator murah: kira-kira 570 ns per langkah.
 
 ### 3.2 Tiga cacat yang ditemukan pada `main`
+
+> **Sudah diperbaiki** (langkah 0, `selesai/perbaikan_generator_coba_closure.md`).
+> Uraian di bawah menggambarkan perilaku sebelum perbaikan.
 
 Semua direproduksi dengan biner yang tidak diubah. Ini **bug yang sudah ada**,
 bukan akibat rancangan ini, dan layak diperbaiki apa pun modelnya.
@@ -374,7 +377,7 @@ Setiap baris satu PR. **V1 berhenti di langkah 3.**
 
 | Langkah | Isi | Berkas utama |
 |---|---|---|
-| 0 | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
+| 0 ✅ | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
 | 1 | `Konteks` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
 | 2 | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
 | 3 | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
@@ -438,10 +441,10 @@ setelah disetujui. Label P dipakai supaya tidak tertukar dengan nomor K.
 
 | # | Pertanyaan | Pilihan | Saran |
 |---|---|---|---|
-| P1 | Model konkurensi | (a) generator; (b) tugas kooperatif berstack sendiri; (c) proses worker | **(b)**, dengan (c) sebagai tambahan V3 |
-| P2 | Kata kunci atau pustaka | (a) modul `asinkron` tanpa kata kunci; (b) kata kunci `asinkron`/`tunggu` di 2.0 | **(a)** |
+| P1 ✅ | Model konkurensi | (a) generator; (b) tugas kooperatif berstack sendiri; (c) proses worker | **(b)**, dengan (c) sebagai tambahan V3 |
+| P2 ✅ | Kata kunci atau pustaka | (a) modul `asinkron` tanpa kata kunci; (b) kata kunci `asinkron`/`tunggu` di 2.0 | **(a)** |
 | P3 | Operasi menunggu di dalam panggilan balik C (`peta`, `_teks_`, generator) | (a) memblokir seperti sekarang, didokumentasikan; (b) menaikkan galat | **(a)**: hasil tetap benar dan pustaka lama tidak patah |
-| P4 | Bawaan `app.jalankan()` | (a) `serentak=1`, pengguna memilih; (b) langsung serentak | **(a)** untuk 1.x: penangan yang berbagi keadaan bisa berubah hasil |
+| P4 ✅ | Bawaan `app.jalankan()` | (a) `serentak=1`, pengguna memilih; (b) langsung serentak | **(a)** untuk 1.x: penangan yang berbagi keadaan bisa berubah hasil |
 | P5 | Beberapa galat dalam satu kelompok | (a) naikkan galat pertama, sisanya di `k.galat_lain`; (b) `GalatKelompok` seperti Python | **(a)** |
 | P6 | Pembatalan yang ditelan `kecuali e` | (a) melekat, dinaikkan lagi; (b) sekali saja seperti asyncio | **(a)**: `kecuali e` telanjang lazim di bahasa ini |
 | P7 | `GalatDibatalkan` turunan `Galat`? | (a) tidak; (b) ya | **(a)** |
@@ -449,8 +452,9 @@ setelah disetujui. Label P dipakai supaya tidak tertukar dengan nomor K.
 | P9 | Utas C untuk DNS, PBKDF2, dan proses | (a) V2, tidak menyentuh objek VM; (b) tidak pernah, kerja berat ke proses lain; (c) masuk V1 | **(a)** |
 | P10 | Perbaikan G1–G3 | (a) PR perbaikan sekarang, terpisah; (b) bersama Fase 20 | **(a)**: bug itu merugikan pengguna generator hari ini |
 
-P1, P2, dan P4 menahan pekerjaan. Yang lain bisa mengikuti saran dan diubah
-sebelum langkah 2 dirilis.
+**P1(b), P2(a), dan P4(a) disetujui pemilik proyek pada 27 Desember 2026.**
+P3 dan P5–P10 mengikuti saran, belum dikonfirmasi satu per satu, dan masih
+bisa diubah sebelum langkah 2 dirilis.
 
 ## 12. Risiko
 

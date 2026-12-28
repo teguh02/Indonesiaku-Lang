@@ -161,12 +161,19 @@ Urutan pencarian modul lengkap:
 2. direktori di `INDK_PATH` (pengganti eksplisit selalu menang);
 3. `pustaka/` di direktori kerja;
 4. pustaka standar yang terpasang bersama `indk`;
-5. **paket terpasang di `.indk_paket/` akar proyek.**
+5. **paket terpasang di `.indk_paket/` akar proyek;**
+6. **akar proyek itu sendiri**: `impor modul.rute` dari `tests/uji.idk`
+   memuat `<akar>/modul/rute.idk`.
 
-Paket sengaja paling akhir: paket tidak pernah bisa membayangi modul standar,
-termasuk modul standar yang baru ditambahkan di versi interpreter berikutnya.
+Paket sengaja sesudah pustaka standar: paket tidak pernah bisa membayangi modul
+standar, termasuk modul standar yang baru ditambahkan di versi interpreter
+berikutnya. Langkah 6 tidak berlaku untuk kode di dalam `.indk_paket/`: paket
+tidak bisa memuat berkas proyek yang memasangnya.
 
 ## 10.6 Membuat paket
+
+Cara tercepat adalah `indk buat pustaka <nama>`, yang menyiapkan semua di
+bawah ini beserta tes dan CI (lihat [Membuat Proyek](11_MEMBUAT_PROYEK.md)).
 
 Paket adalah repositori (atau direktori) dengan berkas masuk bernama sama
 dengan paketnya di **akar**:
@@ -213,7 +220,8 @@ memilih salah satunya diam-diam. Paket git tidak boleh bergantung pada
   cache yang ikut terbawa dalam arsip proyek tidak bisa menjalankan perintah.
 - `indk paket` sendiri dimuat dari pustaka standar milik interpreter, bukan
   dari proyek: proyek yang membawa `paket.idk` atau `.indk_paket/paket/`
-  tidak bisa menggantikannya.
+  tidak bisa menggantikannya. Begitu juga modul yang dipakainya: `toml.idk`
+  atau `proses.idk` di direktori kerja tidak ikut termuat.
 - Isi berkas sama persis di Windows, Linux, dan macOS (tanpa konversi CRLF),
   sehingga checksum kunci juga sama di semua OS.
 

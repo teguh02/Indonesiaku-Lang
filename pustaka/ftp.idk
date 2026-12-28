@@ -1,0 +1,875 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/ftp.idk - Klien FTP/FTPS (modul `ftp`, Fase 17 langkah 4).
+# Pemakaian:
+#     impor ftp
+#     dengan ftp.Klien("ftp.contoh.id", pengguna="toko",
+#                      sandi=ambil_lingkungan("FTP_SANDI")) sebagai k {
+#         k.unggah("laporan.pdf", "/masuk/laporan.pdf")
+#     }
+#
+# Invarian (lihat docs/RENCANA_FITUR/selesai/ftp.md §3):
+#   - Bawaannya FTPS eksplisit: AUTH TLS sebelum sandi, PROT P untuk setiap
+#     kanal data, sertifikat selalu diverifikasi. Server yang menolak salah
+#     satunya adalah galat, bukan alasan melanjutkan tanpa enkripsi.
+#   - FTP polos hanya dengan keamanan="polos", dan selalu memperingatkan.
+#   - Setiap baris perintah lewat _perintah(), yang menolak karakter kontrol.
+#   - Kanal data selalu ke alamat kanal kendali; IP di balasan PASV diabaikan.
+#   - Tidak ada pesan galat atau peringatan yang memuat sandi.
+#   - Kegagalan di tengah transfer menutup koneksi: urutan balasan server
+#     sesudahnya tidak bisa dipercaya.
+#
+# FTP/FTPS bukan SFTP (yang berjalan di atas SSH dan belum tersedia).
+# Ditolak (GalatIzin) di `indk --sandbox` karena memakai soket_sambung.
+
+impor "pustaka/teks.idk"
+impor berkas
+impor jalur
+
+# Induk semua galat modul ini.
+kelas GalatFtp < GalatOS {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# Kebijakan keamanan menolak melanjutkan (mis. server tanpa AUTH TLS).
+kelas GalatKeamananFtp < GalatFtp {}
+
+# Koneksi, TLS, batas waktu, atau balasan yang tidak sesuai protokol.
+kelas GalatSambunganFtp < GalatFtp {}
+
+# Transfer dihentikan di pihak kita: batas ukuran, dibatalkan, checksum.
+kelas GalatTransferFtp < GalatFtp {}
+
+# Server menolak. `sementara` benar untuk kode 4xx (layak dicoba lagi).
+kelas GalatBalasanFtp < GalatFtp {
+    init(pesan, kode) {
+        diri.pesan = pesan
+        diri.kode = kode
+        diri.sementara = kode >= 400 dan kode < 500
+    }
+}
+
+kelas GalatAutentikasiFtp < GalatBalasanFtp {}
+
+_MAKS_BALASAN = 65536
+_MAKS_DAFTAR = 16 * 1024 * 1024
+_POTONGAN = 65536
+_TAK_DIKENAL = [500, 501, 502, 504]     # perintah tidak ada di server ini
+
+fungsi _digit(t) {
+    kembalikan t != "" dan panjang(t) <= 18 dan semua([c >= "0" dan c <= "9" untuk c dalam t])
+}
+
+fungsi _ada_kontrol(t) {
+    untuk c dalam daftar(t) {
+        jika ord(c) < 32 atau ord(c) == 127 {
+            kembalikan benar
+        }
+    }
+    kembalikan salah
+}
+
+# _jalur_jauh(nilai, apa): jalur di server. CR/LF akan menjadi perintah baru.
+fungsi _jalur_jauh(nilai, apa) {
+    jika jenis(nilai) != "teks" {
+        naikkan GalatTipe(f"{apa}: jalur di server harus teks, bukan {jenis(nilai)}")
+    }
+    jika nilai == "" atau _ada_kontrol(nilai) {
+        naikkan GalatNilai(f"{apa}: jalur di server tidak boleh kosong atau memuat karakter kontrol: {repr(nilai)}")
+    }
+    kembalikan nilai
+}
+
+fungsi _cek_batas(maks_ukuran, kemajuan, apa) {
+    jika maks_ukuran bukan adalah kosong dan (jenis(maks_ukuran) != "angka" atau ke_bulat(maks_ukuran) bukan adalah maks_ukuran atau maks_ukuran < 0) {
+        naikkan GalatNilai(f"{apa}: maks_ukuran harus bilangan bulat >= 0, bukan {repr(maks_ukuran)}")
+    }
+    jika kemajuan bukan adalah kosong dan jenis(kemajuan) != "fungsi" {
+        naikkan GalatTipe(f"{apa}: kemajuan harus fungsi, bukan {jenis(kemajuan)}")
+    }
+}
+
+# ------------------------------------------------------- isi direktori
+
+# _entri(...): nama dari server dipakai pemanggil untuk membentuk jalur LOKAL,
+# jadi nama yang bisa keluar dari direktori tujuan ditolak di sini.
+fungsi _entri(nama, jenis_entri, ukuran = kosong, waktu_ubah = kosong) {
+    jika nama == "" atau "/" dalam nama atau "\\" dalam nama atau _ada_kontrol(nama) {
+        naikkan GalatSambunganFtp(f"server mengirim nama berkas yang tidak aman: {repr(nama)[:200]}")
+    }
+    kembalikan {"nama": nama, "jenis": jenis_entri, "ukuran": ukuran, "waktu_ubah": waktu_ubah}
+}
+
+# _pisah_baris(teks) -> baris tidak kosong. Lewat daftar(teks): mengindeks
+# teks non-ASCII per karakter kuadratik untuk isi direktori yang besar.
+fungsi _pisah_baris(teks) {
+    variabel hasil = []
+    variabel kini = []
+    untuk c dalam daftar(teks) + ["\n"] {
+        jika c != "\n" {
+            kini.tambah(c)
+        } selain {
+            jika panjang(kini) > 0 dan kini[-1] == "\r" {
+                hapus_pada(kini, panjang(kini) - 1)
+            }
+            jika panjang(kini) > 0 {
+                hasil.tambah(teks_gabung(kini, ""))
+            }
+            kini = []
+        }
+    }
+    kembalikan hasil
+}
+
+_JENIS_MLSD = {"file": "berkas", "dir": "direktori"}
+
+# _urai_mlsd(baris) -> entri, atau kosong untuk "." dan ".." (RFC 3659 §7).
+fungsi _urai_mlsd(baris) {
+    variabel i = teks_cari(baris, " ")
+    jika i < 0 {
+        naikkan GalatSambunganFtp(f"baris MLSD tidak sah: {repr(baris)[:200]}")
+    }
+    variabel fakta = {}
+    untuk f dalam teks_pisah(baris[:i], ";") {
+        variabel j = teks_cari(f, "=")
+        jika j > 0 {
+            fakta[huruf_kecil(f[:j])] = f[j + 1:]
+        }
+    }
+    variabel nama = baris[i + 1:]
+    variabel t = huruf_kecil(ambil(fakta, "type", ""))
+    jika t == "cdir" atau t == "pdir" atau nama == "." atau nama == ".." {
+        kembalikan kosong
+    }
+    variabel jenis_entri = "tautan" jika teks_mulai_dengan(t, "os.unix=sl") selain ambil(_JENIS_MLSD, t, "lain")
+    variabel u = ambil(fakta, "size", "")
+    variabel w = ambil(fakta, "modify", "")[:14]
+    variabel iso = kosong
+    jika panjang(w) == 14 dan _digit(w) {
+        iso = f"{w[:4]}-{w[4:6]}-{w[6:8]}T{w[8:10]}:{w[10:12]}:{w[12:14]}Z"
+    }
+    kembalikan _entri(nama, jenis_entri, ke_bulat(u) jika _digit(u) selain kosong, iso)
+}
+
+# _kolom(baris, n) -> n kolom pertama dan sisanya apa adanya (nama boleh
+# memuat spasi), atau kosong bila kolomnya kurang.
+fungsi _kolom(baris, n) {
+    variabel hasil = []
+    variabel sisa = baris
+    untuk _ dalam rentang(n) {
+        sisa = _pangkas_kiri(sisa)
+        variabel i = teks_cari(sisa, " ")
+        jika i < 0 {
+            kembalikan kosong
+        }
+        hasil.tambah(sisa[:i])
+        sisa = sisa[i + 1:]
+    }
+    hasil.tambah(sisa)
+    kembalikan hasil
+}
+
+fungsi _pangkas_kiri(t) {
+    variabel i = 0
+    selagi i < panjang(t) dan t[i] == " " {
+        i = i + 1
+    }
+    kembalikan t[i:]
+}
+
+_JENIS_UNIX = {"-": "berkas", "d": "direktori", "l": "tautan"}
+
+# _urai_list(baris) -> entri, kosong (baris dilewati), atau salah (format tak
+# dikenal). LIST tidak pernah dibakukan; hanya gaya `ls -l` dan DOS/IIS yang
+# diuraikan. Waktu tidak diisi: tahun dan zona waktunya tidak pasti.
+fungsi _urai_list(baris) {
+    jika teks_mulai_dengan(baris, "total ") {
+        kembalikan kosong
+    }
+    jika baris[:1] dalam _JENIS_UNIX {
+        # izin tautan pemilik grup ukuran bulan tanggal jam nama
+        variabel k = _kolom(baris, 8)
+        jika k adalah kosong atau panjang(k[0]) < 10 atau tidak _digit(k[4]) {
+            kembalikan salah
+        }
+        variabel nama = k[8]
+        jika baris[0] == "l" {
+            nama = teks_pisah(nama, " -> ")[0]
+        }
+        jika nama == "." atau nama == ".." {
+            kembalikan kosong
+        }
+        kembalikan _entri(nama, _JENIS_UNIX[baris[0]], ke_bulat(k[4]))
+    }
+    jika _digit(baris[:2]) dan baris[2:3] == "-" {
+        # 12-27-26  10:00AM  <DIR>|ukuran  nama
+        variabel k = _kolom(baris, 3)
+        jika k adalah kosong {
+            kembalikan salah
+        }
+        variabel nama = _pangkas_kiri(k[3])
+        jika k[2] == "<DIR>" {
+            kembalikan _entri(nama, "direktori")
+        }
+        jika _digit(k[2]) {
+            kembalikan _entri(nama, "berkas", ke_bulat(k[2]))
+        }
+    }
+    kembalikan salah
+}
+
+# _port_epsv("Entering Extended Passive Mode (|||6446|)") -> port, atau kosong.
+fungsi _port_epsv(t) {
+    variabel a = teks_cari(t, "(")
+    jika a < 0 atau panjang(t) < a + 6 {
+        kembalikan kosong
+    }
+    # Pembatasnya boleh karakter apa saja (RFC 2428 §3), biasanya "|".
+    variabel b = teks_pisah(t[a + 1:], t[a + 1])
+    jika panjang(b) < 5 atau tidak _digit(b[3]) {
+        kembalikan kosong
+    }
+    kembalikan ke_bulat(b[3])
+}
+
+# _port_pasv("... (h1,h2,h3,h4,p1,p2)") -> port, atau kosong. Alamatnya
+# sengaja dibuang: server jahat bisa mengarahkan klien ke host lain.
+fungsi _port_pasv(t) {
+    variabel angka = [""]
+    untuk c dalam t {
+        jika c >= "0" dan c <= "9" {
+            angka[-1] = angka[-1] + c
+        } jika_lain c == "," {
+            angka.tambah("")
+        } jika_lain panjang(angka) < 6 {
+            angka = [""]
+        } selain {
+            hentikan
+        }
+    }
+    jika panjang(angka) != 6 atau tidak semua([_digit(x) dan panjang(x) <= 3 dan ke_bulat(x) < 256 untuk x dalam angka]) {
+        kembalikan kosong
+    }
+    kembalikan ke_bulat(angka[4]) * 256 + ke_bulat(angka[5])
+}
+
+# ----------------------------------------------------------------- klien
+
+# Klien(host, port=21, pengguna=, sandi=, keamanan="tls", batas_waktu=30)
+#   keamanan      "tls" = FTPS eksplisit; "polos" = tanpa enkripsi sama
+#                 sekali, hanya untuk server lama di jaringan tepercaya
+#   pengguna      tanpa pengguna dan sandi: login anonim
+#   batas_waktu   detik per operasi soket dan per balasan server
+# Pakai dengan `dengan`, atau sambung() ... tutup().
+kelas Klien {
+    init(host, port = 21, pengguna = kosong, sandi = kosong, keamanan = "tls", batas_waktu = 30) {
+        jika jenis(host) != "teks" atau host == "" atau " " dalam host atau _ada_kontrol(host) {
+            naikkan GalatNilai("Klien(): host harus teks tidak kosong tanpa spasi")
+        }
+        jika jenis(port) != "angka" atau ke_bulat(port) bukan adalah port atau port < 1 atau port > 65535 {
+            naikkan GalatNilai(f"Klien(): port harus bulat 1-65535, bukan {repr(port)}")
+        }
+        jika tidak keamanan dalam ["tls", "polos"] {
+            naikkan GalatNilai("Klien(): keamanan harus \"tls\" atau \"polos\"")
+        }
+        jika jenis(batas_waktu) != "angka" atau tidak batas_waktu >= 0.01 {
+            # Winsock membulatkan < 1 ms menjadi 0, yang berarti TANPA batas.
+            naikkan GalatNilai("Klien(): batas_waktu harus angka minimal 0.01 detik")
+        }
+        # Nilainya sengaja tidak disebut: salah satunya adalah sandi.
+        jika (pengguna adalah kosong) != (sandi adalah kosong) {
+            naikkan GalatNilai("Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)")
+        }
+        untuk k dalam [pengguna, sandi] {
+            jika k bukan adalah kosong dan (jenis(k) != "teks" atau k == "" atau _ada_kontrol(k)) {
+                naikkan GalatNilai("Klien(): pengguna dan sandi harus teks tidak kosong tanpa karakter kontrol")
+            }
+        }
+        diri.host = host
+        diri.port = port
+        diri.keamanan = keamanan
+        diri.batas_waktu = batas_waktu
+        diri._pengguna = pengguna jika pengguna bukan adalah kosong selain "anonymous"
+        diri._sandi = sandi
+        diri._soket = kosong
+        diri._antre = []        # baris balasan yang sudah lengkap
+        diri._sisa = []         # karakter baris yang belum lengkap
+        diri._pakai_epsv = benar
+        diri._sibuk = salah     # transfer berjalan, balasan akhirnya belum dibaca
+    }
+
+    _masuk_() {
+        kembalikan diri.sambung()
+    }
+
+    _keluar_() {
+        diri.tutup()
+    }
+
+    # ---- kanal kendali
+
+    _putus() {
+        variabel s = diri._soket
+        diri._soket = kosong
+        diri._antre = []
+        diri._sisa = []
+        diri._sibuk = salah
+        jika s bukan adalah kosong {
+            soket_tutup(s)
+        }
+    }
+
+    _sambungan_rusak(pesan) {
+        diri._putus()
+        naikkan GalatSambunganFtp(pesan)
+    }
+
+    # Setiap karakter dibaca sekali: memindai ulang sisa per baris menjadi
+    # kuadratik. Tenggat menghentikan server yang menetes satu bita per baca.
+    _baris(tenggat) {
+        selagi diri._antre == [] {
+            jika waktu() > tenggat {
+                diri._sambungan_rusak(f"{diri.host} melewati batas waktu menjawab")
+            }
+            variabel potongan = ""
+            coba {
+                potongan = soket_baca(diri._soket)
+            } kecuali Galat sebagai e {
+                diri._sambungan_rusak(f"gagal membaca balasan {diri.host}: {e.pesan}")
+            }
+            jika potongan == "" {
+                diri._sambungan_rusak(f"koneksi ditutup oleh {diri.host}")
+            }
+            untuk c dalam daftar(potongan) {
+                jika c == "\n" {
+                    diri._antre.tambah(teks_gabung(diri._sisa, ""))
+                    diri._sisa = []
+                } selain {
+                    diri._sisa.tambah(c)
+                }
+            }
+            jika panjang(diri._sisa) > _MAKS_BALASAN {
+                diri._sambungan_rusak(f"balasan {diri.host} terlalu panjang")
+            }
+        }
+        variabel baris = diri._antre[0]
+        hapus_pada(diri._antre, 0)
+        kembalikan baris[:-1] jika baris[-1:] == "\r" selain baris
+    }
+
+    # _balasan() -> (kode, teks). Balasan "123-" berakhir di baris "123 ";
+    # baris di antaranya bebas isinya (RFC 959 §4.2).
+    _balasan() {
+        variabel tenggat = waktu() + diri.batas_waktu
+        variabel b = diri._baris(tenggat)
+        jika panjang(b) < 3 atau tidak _digit(b[:3]) atau tidak b[0] dalam "12345" atau tidak b[3:4] dalam ["", " ", "-"] {
+            diri._sambungan_rusak(f"balasan {diri.host} bukan FTP")
+        }
+        variabel kode = b[:3]
+        variabel teks = [b[4:]]
+        variabel total = panjang(b)
+        variabel berlanjut = b[3:4] == "-"
+        selagi berlanjut {
+            b = diri._baris(tenggat)
+            total += panjang(b)
+            jika total > _MAKS_BALASAN {
+                diri._sambungan_rusak(f"balasan {diri.host} terlalu panjang")
+            }
+            berlanjut = b[:3] != kode atau tidak b[3:4] dalam ["", " "]
+            teks.tambah(b jika berlanjut selain b[4:])
+        }
+        kembalikan (ke_bulat(kode), teks_gabung(teks, " "))
+    }
+
+    # Satu-satunya jalur yang mengirim perintah, jadi satu-satunya tempat
+    # yang perlu menolak CR/LF. Isinya tidak pernah ikut di pesan galat.
+    _perintah(baris) {
+        jika _ada_kontrol(baris) {
+            naikkan GalatNilai("perintah FTP tidak boleh memuat karakter kontrol")
+        }
+        jika diri._soket adalah kosong {
+            naikkan GalatSambunganFtp("klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()")
+        }
+        # Mis. ukuran() dari dalam kemajuan(): ia akan memakan balasan akhir
+        # transfer, dan balasannya sendiri dikira tanda transfer sukses.
+        jika diri._sibuk {
+            naikkan GalatTransferFtp("klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()")
+        }
+        # Balasan yang datang sebelum perintahnya menggeser semua jawaban.
+        jika diri._antre != [] atau diri._sisa != [] {
+            diri._sambungan_rusak(f"{diri.host} mengirim balasan yang tidak diminta")
+        }
+        coba {
+            soket_tulis(diri._soket, baris + "\r\n")
+        } kecuali Galat sebagai e {
+            diri._sambungan_rusak(f"koneksi ke {diri.host} terputus saat mengirim: {e.pesan}")
+        }
+        kembalikan diri._balasan()
+    }
+
+    # Teks server yang aman untuk pesan galat. Penyaringan mendahului
+    # pemotongan supaya tidak tersisa awalan sandi.
+    _bersih(t) {
+        variabel hasil = t
+        jika diri._sandi bukan adalah kosong {
+            hasil = ganti(hasil, diri._sandi, "***")
+        }
+        hasil = teks_gabung([" " jika ord(c) < 32 atau ord(c) == 127 selain c untuk c dalam daftar(hasil)], "")
+        kembalikan hasil[:300]
+    }
+
+    _tolak(apa, b) {
+        naikkan GalatBalasanFtp(f"{diri.host} menolak {apa}: {b[0]} {diri._bersih(b[1])}", b[0])
+    }
+
+    # _wajib(baris, apa) -> balasan; selain 2xx adalah galat.
+    _wajib(baris, apa) {
+        variabel b = diri._perintah(baris)
+        jika b[0] < 200 atau b[0] > 299 {
+            diri._tolak(apa, b)
+        }
+        kembalikan b
+    }
+
+    # ---- sesi
+
+    _amankan() {
+        variabel b = diri._perintah("AUTH TLS")
+        jika b[0] != 234 {
+            naikkan GalatKeamananFtp(f"{diri.host} menolak AUTH TLS ({b[0]}); login dibatalkan, tidak dilanjutkan tanpa enkripsi")
+        }
+        # Bita sesudah 234 datang sebelum TLS, jadi bisa disisipkan penyerang
+        # (kelas CVE-2011-0411).
+        jika diri._antre != [] atau diri._sisa != [] {
+            naikkan GalatKeamananFtp(f"{diri.host} mengirim data polos sesudah AUTH TLS; koneksi dibatalkan")
+        }
+        coba {
+            _tls_mulai_sesi(diri._soket, diri.host)
+        } kecuali GalatOS sebagai e {
+            naikkan GalatSambunganFtp(e.pesan)
+        }
+    }
+
+    # Teks server TIDAK ikut di galat login, hanya kodenya.
+    _login() {
+        variabel b = diri._perintah("USER " + diri._pengguna)
+        jika b[0] == 331 {
+            b = diri._perintah("PASS " + (diri._sandi jika diri._sandi bukan adalah kosong selain "anonymous@"))
+        }
+        jika b[0] != 230 dan b[0] != 202 {
+            naikkan GalatAutentikasiFtp(f"login ke {diri.host} gagal (kode {b[0]}); periksa pengguna dan sandi", b[0])
+        }
+    }
+
+    _lindungi_data() {
+        untuk p dalam ["PBSZ 0", "PROT P"] {
+            variabel b = diri._perintah(p)
+            jika b[0] != 200 {
+                naikkan GalatKeamananFtp(f"{diri.host} menolak {p} ({b[0]}); berkas tidak dikirim tanpa enkripsi")
+            }
+        }
+    }
+
+    # sambung() -> diri, siap dipakai: TLS, login, dan mode biner selesai.
+    sambung() {
+        jika diri._soket bukan adalah kosong {
+            kembalikan diri
+        }
+        coba {
+            diri._soket = soket_sambung(diri.host, diri.port)
+        } kecuali GalatIzin sebagai e {
+            naikkan e
+        } kecuali GalatOS sebagai e {
+            naikkan GalatSambunganFtp(e.pesan)
+        }
+        coba {
+            jika diri.keamanan == "polos" {
+                tulis_galat(f"PERINGATAN: FTP polos ke {diri.host}: sandi dan isi berkas bisa dibaca siapa pun di jaringan\n")
+            }
+            soket_batas_waktu(diri._soket, diri.batas_waktu)
+            variabel b = diri._balasan()
+            jika b[0] == 120 {          # "siap beberapa menit lagi"
+                b = diri._balasan()
+            }
+            jika b[0] != 220 {
+                diri._tolak("koneksi", b)
+            }
+            jika diri.keamanan == "tls" {
+                diri._amankan()
+            }
+            diri._login()
+            jika diri.keamanan == "tls" {
+                diri._lindungi_data()
+            }
+            # Boleh ditolak: server yang tidak mengenalnya memakai UTF-8 atau
+            # tidak bisa dibantu.
+            diri._perintah("OPTS UTF8 ON")
+            diri._wajib("TYPE I", "mode biner")
+        } kecuali Galat sebagai e {
+            diri._putus()
+            naikkan e
+        }
+        kembalikan diri
+    }
+
+    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang.
+    tutup() {
+        jika diri._soket adalah kosong {
+            kembalikan kosong
+        }
+        coba {
+            diri._perintah("QUIT")
+        } kecuali GalatFtp sebagai e {
+            # Transfer sudah dipastikan selesai sebelum ini; kegagalan
+            # berpamitan tidak mengubahnya.
+            lewati
+        }
+        diri._putus()
+    }
+
+    # ---- kanal data (selalu pasif)
+
+    _port_pasif() {
+        jika diri._pakai_epsv {
+            variabel b = diri._perintah("EPSV")
+            jika b[0] == 229 {
+                kembalikan _port_epsv(b[1])
+            }
+            jika b[0] < 500 {
+                diri._tolak("EPSV", b)
+            }
+            diri._pakai_epsv = salah
+        }
+        variabel b = diri._perintah("PASV")
+        jika b[0] != 227 {
+            diri._tolak("PASV", b)
+        }
+        kembalikan _port_pasv(b[1])
+    }
+
+    # _buka_data(perintah, apa) -> soket data siap pakai. Handshake TLS baru
+    # dimulai sesudah balasan 1xx: sebelum itu server belum membacanya.
+    _buka_data(perintah, apa) {
+        variabel port = diri._port_pasif()
+        jika port adalah kosong atau port < 1 atau port > 65535 {
+            diri._sambungan_rusak(f"{diri.host} mengirim port kanal data yang tidak sah")
+        }
+        variabel s = kosong
+        coba {
+            # Alamat peer, bukan nama host: nama bisa beralih ke mesin lain.
+            s = soket_sambung(soket_alamat_peer(diri._soket), port)
+            soket_batas_waktu(s, diri.batas_waktu)
+        } kecuali GalatOS sebagai e {
+            diri._sambungan_rusak(f"kanal data ke {diri.host} gagal: {e.pesan}")
+        }
+        variabel siap = salah
+        coba {
+            variabel b = diri._perintah(perintah)
+            jika b[0] != 125 dan b[0] != 150 {
+                diri._tolak(apa, b)
+            }
+            jika diri.keamanan == "tls" {
+                coba {
+                    _tls_mulai_sesi(s, diri._soket)
+                } kecuali GalatOS sebagai e {
+                    diri._sambungan_rusak(f"kanal data ke {diri.host} gagal: {e.pesan}")
+                }
+            }
+            siap = benar
+        } akhirnya {
+            jika tidak siap {
+                soket_tutup(s)
+            }
+        }
+        kembalikan s
+    }
+
+    # Tanpa balasan ini transfer belum tentu utuh: server yang kehabisan disk
+    # atau terputus melaporkannya di sini.
+    _akhiri_data(s, apa) {
+        soket_tutup(s)
+        variabel b = diri._balasan()
+        jika b[0] < 200 atau b[0] > 299 {
+            diri._tolak(apa, b)
+        }
+    }
+
+    # _terima(s, tampung, lengkap): memanggil tampung(potongan) sampai lawan
+    # menutup. TLS yang diputus tanpa close_notify adalah galat baca, bukan
+    # akhir, kecuali lengkap() tahu semua bitanya sudah tiba (sebagian server
+    # memang tidak mengirim close_notify).
+    _terima(s, tampung, lengkap) {
+        selagi benar {
+            variabel potongan = ""
+            coba {
+                potongan = soket_baca(s)
+            } kecuali Galat sebagai e {
+                jika lengkap() {
+                    kembalikan kosong
+                }
+                naikkan GalatSambunganFtp(f"kanal data dari {diri.host} terputus: {e.pesan}")
+            }
+            jika potongan == "" {
+                kembalikan kosong
+            }
+            tampung(potongan)
+        }
+    }
+
+    # _transfer(perintah, apa, kerja): kerja(soket) lalu tunggu balasan akhir.
+    _transfer(perintah, apa, kerja) {
+        variabel s = diri._buka_data(perintah, apa)
+        diri._sibuk = benar
+        coba {
+            kerja(s)
+        } kecuali Galat sebagai e {
+            soket_tutup(s)
+            diri._putus()
+            naikkan e
+        }
+        diri._sibuk = salah
+        jika diri._soket adalah kosong {
+            soket_tutup(s)
+            naikkan GalatTransferFtp(f"{apa}: klien ditutup di tengah transfer")
+        }
+        diri._akhiri_data(s, apa)
+    }
+
+    _baca_daftar(perintah, apa) {
+        variabel potongan = []
+        variabel total = [0]
+        diri._transfer(perintah, apa, fungsi(s) {
+            diri._terima(s, fungsi(p) {
+                total[0] = total[0] + panjang_byte(p)
+                jika total[0] > _MAKS_DAFTAR {
+                    naikkan GalatTransferFtp(f"{apa}: melebihi {_MAKS_DAFTAR} bita")
+                }
+                potongan.tambah(p)
+            }, fungsi() { kembalikan salah })
+        })
+        kembalikan _pisah_baris(teks_gabung(potongan, ""))
+    }
+
+    # daftar(jalur=".") -> daftar kamus {"nama", "jenis", "ukuran",
+    # "waktu_ubah"}. jenis: "berkas", "direktori", "tautan", "lain", atau
+    # kosong bila server hanya bisa memberi nama. waktu_ubah: ISO 8601 UTC.
+    daftar(jalur = ".") {
+        variabel p = _jalur_jauh(jalur, "daftar()")
+        # "LIST -R" dibaca banyak server sebagai pilihan `ls`.
+        jika p[0] == "-" {
+            p = "./" + p
+        }
+        variabel apa = f"daftar {repr(p)}"
+        coba {
+            variabel hasil = [_urai_mlsd(b) untuk b dalam diri._baca_daftar("MLSD " + p, apa)]
+            kembalikan [e untuk e dalam hasil jika e bukan adalah kosong]
+        } kecuali GalatBalasanFtp sebagai e {
+            jika tidak e.kode dalam _TAK_DIKENAL {
+                naikkan e
+            }
+        }
+        variabel hasil = [_urai_list(b) untuk b dalam diri._baca_daftar("LIST " + p, apa)]
+        jika tidak salah dalam hasil {
+            kembalikan [e untuk e dalam hasil jika e bukan adalah kosong]
+        }
+        # Format LIST tak dikenal: menebak kolomnya memberi nama yang salah.
+        # NLST boleh menyertakan jalurnya; hanya nama terakhir yang diambil.
+        hasil = [teks_pisah(b, "/")[-1] untuk b dalam diri._baca_daftar("NLST " + p, apa)]
+        kembalikan [_entri(n, kosong) untuk n dalam hasil jika n != "." dan n != ".."]
+    }
+
+    # ukuran(jalur) -> bita, atau kosong bila server tidak bisa menjawab.
+    ukuran(jalur) {
+        variabel p = _jalur_jauh(jalur, "ukuran()")
+        variabel b = diri._perintah("SIZE " + p)
+        jika b[0] == 213 dan _digit(teks_pangkas(b[1])) {
+            kembalikan ke_bulat(teks_pangkas(b[1]))
+        }
+        jika b[0] == 213 atau b[0] dalam _TAK_DIKENAL {
+            kembalikan kosong
+        }
+        diri._tolak(f"ukuran {repr(p)}", b)
+    }
+
+    # unduh(jauh, lokal, timpa=salah, maks_ukuran=kosong, sha256=kosong,
+    #       kemajuan=kosong) -> kamus {"jalur", "ukuran", "sha256"}
+    # Ditulis ke berkas sementara di direktori tujuan, di-rename sesudah
+    # server memastikan transfernya selesai dan ukuran serta SHA-256 cocok.
+    unduh(jauh, lokal, timpa = salah, maks_ukuran = kosong, sha256 = kosong, kemajuan = kosong) {
+        variabel p = _jalur_jauh(jauh, "unduh()")
+        jika jenis(lokal) != "teks" atau lokal == "" {
+            naikkan GalatTipe(f"unduh(): tujuan harus teks tidak kosong, bukan {repr(lokal)}")
+        }
+        _cek_batas(maks_ukuran, kemajuan, "unduh()")
+        jika sha256 bukan adalah kosong dan (jenis(sha256) != "teks" atau panjang(sha256) != 64) {
+            naikkan GalatNilai(f"unduh(): sha256 harus 64 karakter heksa, bukan {repr(sha256)}")
+        }
+        variabel ada = _info_lengkap(lokal)
+        jika ada bukan adalah kosong dan (ada[0] == "direktori" atau tidak timpa) {
+            naikkan GalatTransferFtp(f"unduh(): '{lokal}' " + ("adalah direktori" jika ada[0] == "direktori" selain "sudah ada (pakai timpa=benar)"))
+        }
+        # Modul jalur hanya mengenal "/"; tujuan Windows boleh memakai "\".
+        variabel posix = jalur.dari_windows(lokal)
+        variabel dir = jalur.nama_direktori(posix)
+        # Di direktori tujuan, bukan /tmp: rename hanya atomik di sistem
+        # berkas yang sama.
+        variabel sementara = berkas.berkas_sementara(
+            awalan="." + jalur.nama_dasar(posix) + ".", akhiran=".unduh", direktori="." jika dir == "" selain dir)
+        variabel selesai = salah
+        coba {
+            variabel n = diri._unduh_ke(p, sementara, maks_ukuran, kemajuan)
+            variabel h = berkas.sha256(sementara)
+            jika sha256 bukan adalah kosong dan h != huruf_kecil(sha256) {
+                naikkan GalatTransferFtp(f"unduh(): SHA-256 tidak cocok untuk {repr(p)}: diharapkan {huruf_kecil(sha256)}, didapat {h}")
+            }
+            _ganti_nama(sementara, lokal, timpa, "unduh")
+            selesai = benar
+            kembalikan {"jalur": lokal, "ukuran": n, "sha256": h}
+        } akhirnya {
+            jika tidak selesai {
+                coba {
+                    hapus_berkas(sementara)
+                } kecuali GalatOS {
+                    # Gagal membersihkan tidak boleh menutupi galat aslinya.
+                }
+            }
+        }
+    }
+
+    _unduh_ke(p, sementara, maks_ukuran, kemajuan) {
+        variabel apa = f"unduh {repr(p)}"
+        variabel total = kosong
+        coba {
+            total = diri.ukuran(p)
+        } kecuali GalatBalasanFtp sebagai e {
+            # Sebagian server menolak SIZE dengan 550; RETR yang menentukan.
+            lewati
+        }
+        jika maks_ukuran bukan adalah kosong dan total bukan adalah kosong dan total > maks_ukuran {
+            naikkan GalatTransferFtp(f"{apa}: {total} bita, melebihi maks_ukuran {maks_ukuran}")
+        }
+        variabel f = buka_berkas(sementara, "t")
+        variabel n = [0]
+        coba {
+            diri._transfer("RETR " + p, apa, fungsi(s) {
+                diri._terima(s, fungsi(potongan) {
+                    n[0] = n[0] + panjang_byte(potongan)
+                    jika maks_ukuran bukan adalah kosong dan n[0] > maks_ukuran {
+                        naikkan GalatTransferFtp(f"{apa}: melebihi maks_ukuran {maks_ukuran} bita")
+                    }
+                    tulis(f, potongan)
+                    jika kemajuan bukan adalah kosong dan kemajuan(n[0], total) adalah salah {
+                        naikkan GalatTransferFtp(f"{apa}: dibatalkan setelah {n[0]} bita")
+                    }
+                }, fungsi() { kembalikan n[0] == total })
+            })
+        } akhirnya {
+            tutup(f)
+        }
+        jika total bukan adalah kosong dan n[0] != total {
+            naikkan GalatSambunganFtp(f"{apa}: diterima {n[0]} dari {total} bita")
+        }
+        jika _info_lengkap(sementara)[1] != n[0] {
+            naikkan GalatTransferFtp(f"{apa}: gagal menulis semua bita ke disk")
+        }
+        kembalikan n[0]
+    }
+
+    # unggah(lokal, jauh, maks_ukuran=kosong, kemajuan=kosong) -> bita.
+    # Berkas yang sudah ada di server DITIMPA (sifat STOR), dan unggahan yang
+    # putus bisa menyisakan berkas separuh di sana. Untuk penggantian yang
+    # aman, unggah ke nama lain lalu ganti_nama().
+    unggah(lokal, jauh, maks_ukuran = kosong, kemajuan = kosong) {
+        variabel p = _jalur_jauh(jauh, "unggah()")
+        _cek_batas(maks_ukuran, kemajuan, "unggah()")
+        variabel apa = f"unggah {repr(p)}"
+        # Sebelum STOR: di POSIX direktori bisa dibuka tetapi tidak dibaca, dan
+        # berkas di server sudah terlanjur dikosongkan.
+        jika jalur.adalah_direktori(lokal) {
+            naikkan GalatTransferFtp(f"unggah(): '{lokal}' adalah direktori")
+        }
+        variabel total = jalur.ukuran(lokal)
+        jika maks_ukuran bukan adalah kosong dan total > maks_ukuran {
+            naikkan GalatTransferFtp(f"{apa}: {total} bita, melebihi maks_ukuran {maks_ukuran}")
+        }
+        variabel f = buka_berkas(lokal, "b")
+        variabel n = [0]
+        coba {
+            diri._transfer("STOR " + p, apa, fungsi(s) {
+                diri._kirim_berkas(s, f, n, total, kemajuan, apa)
+            })
+        } akhirnya {
+            tutup(f)
+        }
+        # Balasan 226 saja tidak menjamin: TLS yang tertutup rapi terlalu
+        # cepat atau disk penuh pernah dilaporkan sukses oleh server.
+        variabel di_server = kosong
+        coba {
+            di_server = diri.ukuran(p)
+        } kecuali GalatBalasanFtp sebagai e {
+            lewati      # mis. direktori "kotak masuk" yang tidak bisa dibaca
+        }
+        jika di_server bukan adalah kosong dan di_server != n[0] {
+            naikkan GalatTransferFtp(f"{apa}: server menyimpan {di_server} dari {n[0]} bita")
+        }
+        kembalikan n[0]
+    }
+
+    _kirim_berkas(s, f, n, total, kemajuan, apa) {
+        selagi benar {
+            variabel potongan = _baca_potongan(f, _POTONGAN)
+            jika potongan == "" {
+                hentikan
+            }
+            coba {
+                soket_tulis(s, potongan)
+            } kecuali Galat sebagai e {
+                naikkan GalatSambunganFtp(f"kanal data ke {diri.host} terputus: {e.pesan}")
+            }
+            n[0] = n[0] + panjang_byte(potongan)
+            jika kemajuan bukan adalah kosong dan kemajuan(n[0], total) adalah salah {
+                naikkan GalatTransferFtp(f"{apa}: dibatalkan setelah {n[0]} bita")
+            }
+        }
+        # Tunggu server menutup lebih dulu; lihat _soket_akhiri_tulis().
+        _soket_akhiri_tulis(s)
+        variabel tenggat = waktu() + diri.batas_waktu
+        coba {
+            selagi waktu() < tenggat dan soket_baca(s) != "" {
+                lewati
+            }
+        } kecuali Galat sebagai e {
+            # Server yang memutus tanpa close_notify tetap sudah membaca
+            # semuanya bila balasan akhirnya 226; itu yang diperiksa.
+            lewati
+        }
+    }
+
+    # ---- operasi berkas di server
+
+    ganti_nama(asal, tujuan) {
+        variabel a = _jalur_jauh(asal, "ganti_nama()")
+        variabel t = _jalur_jauh(tujuan, "ganti_nama()")
+        variabel b = diri._perintah("RNFR " + a)
+        jika b[0] != 350 {
+            diri._tolak(f"ganti nama {repr(a)}", b)
+        }
+        diri._wajib("RNTO " + t, f"ganti nama ke {repr(t)}")
+    }
+
+    hapus(jalur) {
+        variabel p = _jalur_jauh(jalur, "hapus()")
+        diri._wajib("DELE " + p, f"hapus {repr(p)}")
+    }
+
+    buat_direktori(jalur) {
+        variabel p = _jalur_jauh(jalur, "buat_direktori()")
+        diri._wajib("MKD " + p, f"buat direktori {repr(p)}")
+    }
+}

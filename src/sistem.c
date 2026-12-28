@@ -711,6 +711,44 @@ Value nativeFnHapusDirektori(int argCount, Value* args) {
     return KOSONG_VAL;
 }
 
+#ifdef _WIN32
+// Padanan realpath(): membuka jalurnya lalu menanyakan nama akhirnya, karena
+// _wfullpath() hanya merapikan teks dan TIDAK mengikuti symlink/junction.
+// Hasil malloc, atau NULL bila jalurnya tidak ada.
+static char* jalurAkhirWindows(const char* jalur) {
+    wchar_t* w = keLebarJalur(jalur);
+    if (w == NULL) return NULL;
+    HANDLE h = CreateFileW(w, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    free(w);
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    // Sebagian volume (RAM disk) tidak punya nama DOS; nama NT-nya tetap bisa
+    // dibandingkan karena akar dan berkas berada di volume yang sama.
+    DWORD mode = VOLUME_NAME_DOS;
+    DWORD n = GetFinalPathNameByHandleW(h, NULL, 0, mode);
+    if (n == 0) {
+        mode = VOLUME_NAME_NT;
+        n = GetFinalPathNameByHandleW(h, NULL, 0, mode);
+    }
+    wchar_t* penuh = n > 0 ? malloc(((size_t)n + 1) * sizeof(wchar_t)) : NULL;
+    DWORD terisi = penuh != NULL ? GetFinalPathNameByHandleW(h, penuh, n + 1, mode) : 0;
+    CloseHandle(h);
+    char* nyata = NULL;
+    if (terisi > 0 && terisi <= n) {
+        wchar_t* mulai = penuh;
+        if (wcsncmp(penuh, L"\\\\?\\UNC\\", 8) == 0) {
+            mulai = penuh + 6;  // "\\?\UNC\server" -> "\\server"
+            mulai[0] = L'\\';
+        } else if (wcsncmp(penuh, L"\\\\?\\", 4) == 0) {
+            mulai = penuh + 4;
+        }
+        nyata = keUtf8(mulai);
+    }
+    free(penuh);
+    return nyata;
+}
+#endif
+
 // _jalur_nyata(jalur) -> jalur absolut setelah symlink diikuti, atau kosong
 // bila jalur tidak ada. Dipakai penyaji berkas statis untuk membuktikan bahwa
 // berkas hasil gabungan benar-benar berada di bawah akar: memeriksa teks
@@ -723,20 +761,9 @@ Value nativeFnJalurNyata(int argCount, Value* args) {
         return KOSONG_VAL;
     }
 #ifdef _WIN32
-    wchar_t* w = keLebar(jalur);
-    wchar_t* penuh = w != NULL ? _wfullpath(NULL, w, 0) : NULL;
-    free(w);
-    char* nyata = penuh != NULL ? keUtf8(penuh) : NULL;
-    free(penuh);
+    char* nyata = jalurAkhirWindows(jalur);
     if (nyata == NULL) return KOSONG_VAL;
-    // _wfullpath() tidak memeriksa keberadaan; jaga agar perilakunya sama
-    // dengan POSIX (kosong bila tidak ada).
-    uint64_t ukuranAbai = 0;
-    double waktuAbai = 0;
-    Alasan alasanAbai = ALASAN_LAIN;
-    Value hasil = jenisJalur(nyata, &ukuranAbai, &waktuAbai, &alasanAbai) > 0
-                      ? teks(nyata, strlen(nyata))
-                      : KOSONG_VAL;
+    Value hasil = teks(nyata, strlen(nyata));
     free(nyata);
     return hasil;
 #else

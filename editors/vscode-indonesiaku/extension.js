@@ -184,6 +184,7 @@ async function activate(context) {
   const AKSI = [
     { label: "Jalankan", command: "indonesiaku.jalankan", icon: "play" },
     { label: "Periksa (Lint)", command: "indonesiaku.periksa", icon: "search" },
+    { label: "Periksa Produksi (Simbol Tak Terpakai)", command: "indonesiaku.periksaProduksi", icon: "references" },
     { label: "Rapikan (Format)", command: "indonesiaku.rapikan", icon: "sparkle" },
     { label: "Profil", command: "indonesiaku.profil", icon: "graph-line" },
     { label: "Debugger (Awakutu)", command: "indonesiaku.awakutu", icon: "debug" },
@@ -233,6 +234,7 @@ async function activate(context) {
   }
   daftarAksiTerminal("indonesiaku.jalankan", null);
   daftarAksiTerminal("indonesiaku.periksa", "periksa");
+  daftarAksiTerminal("indonesiaku.periksaProduksi", "periksa --produksi");
   daftarAksiTerminal("indonesiaku.profil", "profil");
   daftarAksiTerminal("indonesiaku.awakutu", "awakutu");
   // Rapikan lewat command bawaan supaya hasilnya tertulis balik ke editor

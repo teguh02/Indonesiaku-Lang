@@ -17,6 +17,24 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
+  (Fase 17 langkah 3).** Koneksi yang putus menyisakan
+  `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
+  sisanya dengan `Range` + `If-Range`. Disambung hanya bila server menjawab
+  206 dengan `Content-Range`, ukuran total, dan validator (`ETag` kuat atau
+  `Last-Modified`) yang cocok; selain itu diulang dari awal. SHA-256 tetap
+  dihitung atas seluruh berkas dan tujuan tetap diganti secara atomik. Tanpa
+  opsi ini perilakunya tidak berubah. Hasil `unduh()` mendapat kunci
+  `"dilanjutkan_dari"`. Panduan: `07_PUSTAKA_STANDAR.md` §2.34.
+- **Klien FTP/FTPS: modul `ftp` (Fase 17 langkah 4, V1).** `ftp.Klien` untuk
+  daftar direktori, unduh, unggah, ganti nama, hapus, dan buat direktori lewat
+  mode pasif. Bawaannya FTPS eksplisit dengan sertifikat terverifikasi dan
+  kanal data terenkripsi; server yang menolaknya adalah galat. FTP polos hanya
+  dengan `keamanan="polos"` dan selalu memperingatkan. Sesi TLS diteruskan ke
+  kanal data, alamat IP dari `PASV` diabaikan, CR/LF di jalur ditolak, unduhan
+  mengganti berkas secara atomik, dan sandi tidak pernah muncul di galat.
+  **Belum ada:** FTPS implisit, mode aktif, resume, hapus direktori, SFTP.
+  Diuji `tests/ftp_server.sh`. Panduan: `07_PUSTAKA_STANDAR.md` §2.40.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
@@ -36,6 +54,34 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   **Belum ada:** batas waktu membuka koneksi TCP, *pool*, session store.
   Diuji golden `pustaka_redis`, tiga pasangan `tests/galat`, dan
   `tests/redis_driver.sh` (server palsu, TLS, Redis 7 di Docker).
+- **Contoh `examples/administrasi_mahasiswa/`: aplikasi SSR lengkap.** Masuk
+  dan keluar, sesi, CSRF, tiga peran, CRUD SQLite, validasi formulir,
+  pencarian berhalaman, dan unggah dokumen. Diuji lewat HTTP oleh
+  `tests/administrasi_mahasiswa.sh`, termasuk uji negatif keamanan. Celah yang
+  ditemukan dicatat di `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md`.
+- **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
+  sudah jadi. Nama atau nilai berisi baris baru ditolak.
+- **Generator proyek `indk buat` (Fase 14, DX-01, V1).**
+  `indk buat aplikasi|pustaka|plugin <nama>` membuat proyek yang langsung
+  jalan dan lulus `indk uji`, `indk periksa`, serta `indk rapikan --periksa`:
+  aplikasi REST dengan konfigurasi, SQLite dan migrasi; pustaka dan plugin
+  `web` yang bisa dipasang dengan `indk paket tambah`; beserta README, lisensi,
+  dan CI tiga OS. Non-interaktif secara bawaan (`--tanya` untuk ditanya),
+  menolak nama yang tidak bisa diimpor, dan tidak pernah menimpa. Panduan:
+  `website/panduan/11_MEMBUAT_PROYEK.md`.
+- **`impor` menemukan modul di akar proyek** (direktori terdekat ke atas yang
+  berisi `indonesiaku.toml`), sebagai langkah pencarian paling akhir. Jadi
+  `tests/uji_x.idk` bisa meng-`impor` modul proyeknya. Hanya impor yang dulu
+  gagal yang berubah; paket di `.indk_paket/` tidak mendapat langkah ini.
+- **`indk periksa --produksi <berkas|direktori>...`: simbol tak terpakai lintas
+  berkas.** Menelusuri semua bentuk `impor` dari titik masuk dan memberi
+  peringatan (lokasi, simbol, alasan, saran) untuk fungsi, kelas, impor,
+  variabel global, parameter, dan variabel lokal yang tidak terjangkau. Metode,
+  callback, rute, dekorator, `uji_*`, refleksi lewat modul, dan API publik
+  pustaka tidak dilaporkan. Abaikan dengan `# periksa: abai`, awalan `_`, atau
+  `# periksa: pustaka` untuk satu berkas. `indk periksa` biasa, kompilasi, dan
+  program yang berjalan tidak berubah. Perintah baru di ekstensi VS Code:
+  "Periksa Produksi". Panduan: `03_PANDUAN_SINTAKS.md`.
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
@@ -86,6 +132,13 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
+  diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
+  berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
+  untuk HTTPS, SMTP, dan Redis juga. Diuji `tests/ftp_server.sh`.
+- **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
+  kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
+  balasan.
 - **TLS 1.3 gagal di paket Windows (T-W14).** Sambungan ke server TLS 1.3
   berhenti dengan `SSL - Internal error`, padahal sertifikatnya sah. Paket
   Windows dibangun dengan GCC 15, dan mbedTLS 3.6.2 yang di-vendor bergantung
@@ -93,19 +146,67 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+- **`coba` tidak menangkap galat VM di dalam generator, `peta`/`saring`, metode
+  ajaib, dan badan modul.** Pembagian dengan nol, indeks di luar jangkauan, dan
+  galat VM lain melewati `kecuali` di tempat itu; hanya `naikkan` yang
+  tertangkap. Kini semuanya tertangkap seperti di kode biasa.
+- **`coba` di dalam generator tidak ikut tertunda.** Selama generator berhenti
+  di `hasilkan`, `kecuali`-nya bisa menangkap galat milik pemanggil. Sesudah
+  dilanjutkan, `kecuali`-nya sendiri tidak lagi bekerja.
+- **Closure di dalam generator terputus dari variabelnya setelah `hasilkan`.**
+  Badan generator dan closure kini tetap berbagi satu variabel, seperti Python.
+- **Closure yang menangkap variabel di badan gelung bisa membaca nilai lain
+  setelah `hentikan` atau `lanjut`.** Variabelnya kini tetap utuh, seperti
+  saat badan gelung selesai biasa.
+- **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
+  pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
+  pengimpor bisa menangkapnya.
 - **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
   `GalatOS` seperti di Windows. Diuji `tests/surel_server.sh`.
+- **Unggahan biner di modul `web`.** Berkas berisi byte non-ASCII diurai dalam
+  waktu kuadratik (50 KB = 13,6 detik) dan kehilangan byte di batas potongan,
+  jadi setiap PNG rusak. Kini linear dan utuh. `filename` yang memuat `;`
+  tidak lagi terpotong.
+- **`%XX` non-ASCII** di formulir, query, dan parameter URL kini dibaca sebagai
+  UTF-8: `Jos%C3%A9` menjadi `José`, bukan `JosÃ©`.
+- **`app.statis()` di Windows** selalu menjawab 404. Pemeriksaan tautannya kini
+  juga mengikuti symlink dan junction di Windows.
+- `soket_baca()` tidak lagi menahan 64 KB memori untuk setiap potongan kecil.
+- `bita.ke_bita()` mengembalikan byte asli untuk teks yang bukan UTF-8 sah.
+- `teks_cari()`, `teks_pisah()`, dan `teks_pangkas()` linear pada teks non-ASCII.
+- Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
+  satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
+  `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
+- **Windows: `jaringan.unduh` ke tujuan ber-backslash** seperti
+  `C:\data\a.txt` gagal dengan "awalan tidak boleh memuat pemisah jalur".
+  Kini diterima, juga dengan `lanjutkan=benar`. Diuji `tests/unduh_server.sh`.
 
 ### Keamanan
 
+- **Header rahasia tidak lagi ikut ke asal lain saat pengalihan.**
+  `http_ambil` dan `jaringan.unduh` meneruskan `Authorization`, `Cookie`, dan
+  `Proxy-Authorization` dari `kepala=` ke server mana pun yang dituju
+  pengalihan. Kini ketiganya hanya dikirim selama skema, host, dan port sama,
+  dan tidak kembali setelah sekali dibuang. Header lain tetap diteruskan.
+  ⚠️ Program yang mengandalkan pengalihan lintas host dengan header itu harus
+  memanggil tujuan akhirnya langsung. Diuji `tests/http_pengalihan_server.sh`.
 - **mbedTLS dinaikkan dari 3.6.2 ke 3.6.8 (LTS)**, sekaligus membawa perbaikan
   CVE dari 3.6.3 sampai 3.6.8. Disarankan memperbarui bila program Anda memakai
   `https://`, `tls_mulai`, atau modul `kripto`.
+- `indk paket` dan `indk --periksa-pembaruan` tidak lagi memuat modul dari
+  direktori kerja. Skripnya sendiri memang sudah dimuat dari pustaka standar,
+  tetapi modul yang di-`impor` skrip itu masih dicari di direktori kerja lebih
+  dulu, sehingga `toml.idk` atau `proses.idk` di proyek hasil klona ikut
+  dijalankan oleh `indk paket pasang`.
 
 ### Diubah
 
+- ⚠️ Modul `web` menjawab **400** untuk badan yang lebih pendek dari
+  `Content-Length` dan multipart tanpa pemisah penutup (dulu diproses sebagian),
+  menolak baris baru di nilai header dan tujuan `web.alihkan()`, serta menutup
+  koneksi bila kepala permintaan melewati 64 KB.
 - `indk paket` memakai modul `toml`. Bentuk manifest yang didukung tetap sama
   (larik, teks berkutip tunggal, kunci bertitik, desimal, dan tanggal tetap
   ditolak), dan galatnya kini menyebut kolom. Kini juga diterima: `1_000`,

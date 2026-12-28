@@ -135,10 +135,25 @@ if [ -L tests/bantu/aset/bocor.txt ]; then
         "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$U/statis/bocor.txt")"
     periksa "symlink tidak membocorkan isi" "" \
         "$(curl -s --max-time 5 "$U/statis/bocor.txt" | grep -c 'JANGAN BOCOR' | grep -v '^0$')"
-    rm -f tests/bantu/aset/bocor.txt
 else
     echo "  lewat symlink (tidak didukung di sistem berkas ini)"
 fi
+# Selalu dihapus: tanpa hak symlink, 'ln -s' Git Bash membuat SALINAN.
+rm -f tests/bantu/aset/bocor.txt
+
+# Windows: junction tidak butuh hak khusus, jadi selalu bisa diuji.
+case "$(uname -s)" in MINGW*|MSYS*)
+    cmd //c mklink //J 'tests\bantu\aset\bocor_dir' 'tests\bantu' >/dev/null
+    periksa "junction terpasang" "ada" "$([ -f tests/bantu/aset/bocor_dir/rahasia.txt ] && echo ada)"
+    periksa "junction keluar akar -> 404" "404" \
+        "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$U/statis/bocor_dir/rahasia.txt")"
+    cmd //c rmdir 'tests\bantu\aset\bocor_dir'
+    # Nama perangkat dan aliran NTFS bukan berkas di dalam akar.
+    for n in NUL CON aux.css COM1; do
+        periksa "nama perangkat $n -> 404" "404" \
+            "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$U/statis/$n")"
+    done ;;
+esac
 
 # ETag -> 304. Ambil ETag dari respons pertama, kirim balik via If-None-Match.
 ETAG="$(curl -s --max-time 5 -I "$U/statis/gaya.css" | grep -i '^etag:' | sed 's/^[Ee][Tt][Aa][Gg]: *//' | tr -d '\r\n')"

@@ -1,0 +1,4 @@
+Indeks list di luar jangkauan (indeks 5, panjang 0).
+[baris 2, kolom 20] dalam skrip
+    impor modul_contoh.gagal_dimuat
+                       ^

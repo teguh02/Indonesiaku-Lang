@@ -62,6 +62,7 @@ ObjUpvalue* newUpvalue(Value* slot) {
     upvalue->closed = KOSONG_VAL;
     upvalue->location = slot;
     upvalue->next = NULL;
+    upvalue->slot = 0;
     return upvalue;
 }
 
@@ -113,6 +114,10 @@ ObjGenerator* newGenerator(ObjClosure* closure) {
     gen->closure = closure;
     gen->ip = NULL;
     gen->slotCount = 0;
+    gen->upvalues = NULL;
+    gen->handlers = NULL;
+    gen->handlerCount = 0;
+    gen->handlerCapacity = 0;
     gen->state = GEN_BELUM_MULAI;
     // Every slot must be a valid Value before the next GC can see this object.
     for (int i = 0; i < GEN_SLOTS_MAX; i++) gen->slots[i] = KOSONG_VAL;

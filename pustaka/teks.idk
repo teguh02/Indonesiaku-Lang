@@ -11,19 +11,7 @@
 
 # teks_cari(teks, cari) -> indeks kemunculan pertama, atau -1 jika tak ada.
 fungsi teks_cari(teks, cari) {
-    variabel n = panjang(teks)
-    variabel m = panjang(cari)
-    jika m == 0 {
-        kembalikan 0
-    }
-    variabel i = 0
-    selagi i <= n - m {
-        jika potong(teks, i, m) == cari {
-            kembalikan i
-        }
-        i = i + 1
-    }
-    kembalikan 0 - 1
+    kembalikan _teks_cari(teks, cari)
 }
 
 # teks_berisi(teks, cari) -> benar jika 'cari' ada di dalam 'teks'.
@@ -52,27 +40,7 @@ fungsi teks_akhiri_dengan(teks, akhiran) {
 
 # teks_pisah(teks, pemisah) -> list bagian.
 fungsi teks_pisah(teks, pemisah) {
-    variabel hasil = []
-    variabel n = panjang(teks)
-    variabel m = panjang(pemisah)
-    jika m == 0 {
-        tambah(hasil, teks)
-        kembalikan hasil
-    }
-    variabel mulai = 0
-    variabel i = 0
-    selagi i <= n - m {
-        jika potong(teks, i, m) == pemisah {
-            tambah(hasil, potong(teks, mulai, i - mulai))
-            i = i + m
-            mulai = i
-        } selain {
-            i = i + 1
-        }
-    }
-    # sisa terakhir setelah pemisah terakhir
-    tambah(hasil, potong(teks, mulai, n - mulai))
-    kembalikan hasil
+    kembalikan _teks_pisah(teks, pemisah, 0 - 1)
 }
 
 # teks_gabung(daftar, perekat) sekarang BUILTIN (src/native.c).
@@ -110,22 +78,5 @@ fungsi teks_balik(teks) {
 
 # teks_pangkas(teks) -> hilangkan spasi/tab di awal & akhir.
 fungsi teks_pangkas(teks) {
-    variabel n = panjang(teks)
-    variabel awal = 0
-    selagi awal < n {
-        variabel c = teks[awal]
-        jika c != " " dan c != "\t" dan c != "\n" dan c != "\r" {
-            hentikan
-        }
-        awal = awal + 1
-    }
-    variabel akhir = n - 1
-    selagi akhir >= awal {
-        variabel c2 = teks[akhir]
-        jika c2 != " " dan c2 != "\t" dan c2 != "\n" dan c2 != "\r" {
-            hentikan
-        }
-        akhir = akhir - 1
-    }
-    kembalikan potong(teks, awal, akhir - awal + 1)
+    kembalikan _teks_pangkas(teks)
 }
