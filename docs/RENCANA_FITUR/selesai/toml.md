@@ -133,7 +133,7 @@ larik disamarkan.
 
 ## 7. Ditunda
 
-- **YAML.** Spesifikasinya jauh lebih besar (anchor/alias, tag, indentasi,
+- **YAML** *(kini selesai sebagai subset aman, lihat `yaml.md`)*. Spesifikasinya jauh lebih besar (anchor/alias, tag, indentasi,
   tipe implisit yang mengejutkan seperti `no`) dan alias membuka serangan
   "billion laughs". Butuh rencana tersendiri dengan subset aman; TOML, JSON,
   dan INI sudah menutup kebutuhan konfigurasi.

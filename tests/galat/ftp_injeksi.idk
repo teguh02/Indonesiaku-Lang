@@ -1,0 +1,3 @@
+# CR/LF di jalur tidak boleh menjadi perintah FTP kedua.
+impor ftp
+ftp.Klien("127.0.0.1").hapus("/a\r\nDELE /b")

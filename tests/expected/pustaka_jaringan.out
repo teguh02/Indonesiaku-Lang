@@ -11,6 +11,9 @@ batas:
   GalatNilai: unduh(): maks_pengalihan harus bilangan bulat >= 0, bukan -1
 kemajuan bukan fungsi:
   GalatTipe: unduh(): kemajuan harus fungsi, bukan angka
+lanjutkan:
+  GalatTipe: unduh(): lanjutkan harus logika, bukan angka
+  GalatNilai: unduh(): header range diatur sendiri oleh lanjutkan=benar
 header menyusup:
   GalatJaringan: url memuat karakter terlarang: "http://contoh.invalid/a\r\nX: 1"
 tujuan sudah ada:

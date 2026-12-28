@@ -1,0 +1,1190 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/yaml.idk - subset aman YAML 1.2, skema inti (modul `yaml`, Fase 24).
+# Pemakaian:
+#     impor yaml
+#     dari yaml impor GalatYAML
+#     data = yaml.urai("db:\n  port: 5432\n")      # {"db": {"port": 5432}}
+#     data = yaml.baca("aplikasi.yaml")
+#     cetak(yaml.ke_yaml(data))
+#
+# Aturan utama: bentuk di luar subset adalah GALAT berlokasi, tidak pernah
+# ditebak. Anchor, alias, `<<`, tag, direktif, banyak dokumen, dan kunci ganda
+# ditolak; tanpa alias, "YAML bomb" tidak mungkin. `yes/no/on/off`, tanggal,
+# dan `12:30` adalah teks (YAML 1.2).
+#
+# Ukuran dan kedalaman dibatasi (BATAS_*). Pesan galat menyebut lokasi serta
+# nama kunci tetapi TIDAK PERNAH mengutip nilai, karena berkas konfigurasi
+# sering memuat sandi. Rancangan: docs/RENCANA_FITUR/selesai/yaml.md.
+
+impor jalur
+
+BATAS_UKURAN = 1048576
+BATAS_KEDALAMAN = 100
+# Batas spesifikasi untuk kunci tanpa `? `; pembaca lain menolak yang lebih.
+_BATAS_KUNCI = 1024
+
+# `.pesan` memuat lokasi ("sumber:baris:kolom: alasan"); `.alasan` tanpa lokasi.
+kelas GalatYAML < Galat {
+    init(alasan, sumber = kosong, baris = kosong, kolom = kosong) {
+        diri.alasan = alasan
+        diri.sumber = sumber
+        diri.baris = baris
+        diri.kolom = kolom
+        diri.pesan = alasan
+        jika baris != kosong {
+            diri.pesan = f"{sumber}:{baris}:{kolom}: {alasan}"
+        } jika_lain sumber != kosong {
+            diri.pesan = f"{sumber}: {alasan}"
+        }
+    }
+}
+
+# ---------------------------------------------------------------- karakter
+
+fungsi _himpunan_huruf(t) {
+    variabel h = kamus()
+    untuk c dalam t {
+        h[c] = benar
+    }
+    kembalikan h
+}
+
+_BOM = chr(65279)
+_HURUF = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# Spasi, tab, akhir baris, dan "" (akhir isi).
+_HAMPA = {" ": benar, "\t": benar, "\n": benar, "": benar}
+_ALIR = _himpunan_huruf(",[]{}")
+# Karakter yang mungkin mengakhiri teks polos.
+_HENTI = {"": benar, "\n": benar, ":": benar, "#": benar, ",": benar, "[": benar, "]": benar, "{": benar, "}": benar}
+# Huruf awal skalar polos yang mungkin bukan teks.
+_AWAL_TIPE = _himpunan_huruf("0123456789+-.~nNtTfF")
+# Tabel dibuat di dalam fungsi karena satu chunk hanya memuat 256 konstanta.
+fungsi _tabel_kata() {
+    kembalikan {"~": kosong, "null": kosong, "Null": kosong, "NULL": kosong,
+             "true": benar, "True": benar, "TRUE": benar,
+             "false": salah, "False": salah, "FALSE": salah}
+}
+_KATA = _tabel_kata()
+_TAK_HINGGA = {".inf": 1, ".Inf": 1, ".INF": 1}
+_BUKAN_ANGKA = {".nan": 1, ".NaN": 1, ".NAN": 1}
+fungsi _tabel_escape() {
+    kembalikan {"0": chr(0), "a": chr(7), "b": chr(8), "t": "\t", "\t": "\t", "n": "\n", "v": chr(11),
+               "f": chr(12), "r": "\r", "e": chr(27), " ": " ", "\"": "\"", "/": "/", "\\": "\\",
+               "N": chr(133), "_": chr(160), "L": chr(8232), "P": chr(8233)}
+}
+_ESCAPE = _tabel_escape()
+_PANJANG_ESCAPE = {"x": 2, "u": 4, "U": 8}
+fungsi _tabel_heksa() {
+    variabel h = kamus()
+    untuk i dalam rentang(0, 16) {
+        h["0123456789abcdef"[i]] = i
+        h["0123456789ABCDEF"[i]] = i
+    }
+    kembalikan h
+}
+_HEKSA = _tabel_heksa()
+_BASIS = {"x": 16, "o": 8}
+_BULAT_MAKS = 9223372036854775807
+
+_ANCHOR = "anchor dan alias tidak didukung (beri kutip bila ini teks)"
+_BUTUH_KUTIP = "teks yang diawali tanda ini harus berkutip"
+_TAK_TERDUGA = "tanda tidak terduga (beri kutip bila ini teks)"
+fungsi _tabel_ditolak() {
+    kembalikan {
+        "&": _ANCHOR, "*": _ANCHOR,
+        "!": "tag tidak didukung (beri kutip bila ini teks)",
+        "%": "direktif tidak didukung (beri kutip bila ini teks)",
+        "@": _BUTUH_KUTIP, "`": _BUTUH_KUTIP,
+        "#": "komentar harus didahului spasi",
+        "|": "skalar blok tidak boleh di sini", ">": "skalar blok tidak boleh di sini",
+        "[": "daftar tidak bisa menjadi kunci", "{": "pemetaan tidak bisa menjadi kunci",
+        ",": _TAK_TERDUGA, "]": _TAK_TERDUGA, "}": _TAK_TERDUGA
+    }
+}
+_AWAL_DITOLAK = _tabel_ditolak()
+_LUAR_JANGKAUAN = "bilangan bulat di luar jangkauan 64-bit (beri kutip bila ini teks)"
+
+# benar bila c, satu unsur daftar(teks), adalah tepat satu karakter UTF-8 yang
+# sah. Byte lanjutan liar menempel pada karakter SEBELUMNYA (" \x80" menjadi
+# satu unsur), jadi unsur yang diawali ASCII pun bisa rusak.
+fungsi _utf8_sah(c) {
+    coba {
+        kembalikan chr(ord(c)) == c
+    } kecuali Galat {
+        kembalikan salah
+    }
+}
+
+# _terlarang(c) -> alasan bila c tidak boleh muncul mentah, atau kosong.
+# Pemanggil melewatkan ASCII biasa, yang tidak perlu membayar panggilan ini.
+fungsi _terlarang(c) {
+    jika c == "\t" {
+        kembalikan kosong
+    }
+    jika c < " " atau (c >= chr(127) dan c <= chr(159) dan c != chr(133)) atau c == chr(65534) atau c == chr(65535) {
+        kembalikan "karakter kendali tidak diizinkan"
+    }
+    jika c == _BOM {
+        kembalikan "BOM hanya boleh di awal berkas"
+    }
+    kembalikan kosong jika _utf8_sah(c) selain "bukan UTF-8 yang sah"
+}
+
+# _baris_baru(bagian, n): tambahkan n baris baru. Bukan "\n" * n, karena
+# pengulangan teks dibatasi 65535.
+fungsi _baris_baru(bagian, n) {
+    selagi n > 0 {
+        tambah(bagian, "\n")
+        n -= 1
+    }
+}
+
+# Lipatan satu akhir baris: spasi, atau sebanyak baris kosong di antaranya.
+fungsi _lipatan(bagian, jumlah_kosong) {
+    jika jumlah_kosong == 0 {
+        tambah(bagian, " ")
+    } selain {
+        _baris_baru(bagian, jumlah_kosong)
+    }
+}
+
+# _sesudah_digit(t, i) -> posisi pertama >= i yang bukan digit.
+fungsi _sesudah_digit(t, i) {
+    variabel n = panjang(t)
+    selagi i < n dan t[i] >= "0" dan t[i] <= "9" {
+        i += 1
+    }
+    kembalikan i
+}
+
+# Bukan lewat ke_bulat(v), yang menaikkan galat untuk 1e300.
+fungsi _adalah_bulat(v) {
+    kembalikan jenis(v) == "angka" dan v - v == 0 dan tidak (ke_desimal(v) adalah v)
+}
+
+# ---------------------------------------------------------------- pengurai
+
+# `c` diakhiri "" sebagai penanda, jadi c[i] selalu sah dan "" tidak cocok
+# dengan karakter mana pun. `awal` = posisi awal baris yang memuat `i`.
+# `induk` di banyak metode = kolom koleksi yang memuat nilai itu (-1 di akar).
+kelas _Pengurai {
+    init(isi, sumber, batas_kedalaman) {
+        diri.c = daftar(isi)
+        diri.n = panjang(diri.c)
+        diri.ascii = panjang_byte(isi) == diri.n
+        tambah(diri.c, "")
+        diri.i = 0
+        diri.awal = 0
+        diri.sumber = sumber
+        diri.batas = batas_kedalaman
+    }
+
+    galat(alasan, pos = kosong) {
+        variabel akhir = diri.i jika pos == kosong selain pos
+        variabel baris = 1
+        variabel awal = 0
+        variabel j = 0
+        selagi j < akhir {
+            jika diri.c[j] == "\n" {
+                baris += 1
+                awal = j + 1
+            }
+            j += 1
+        }
+        naikkan GalatYAML(alasan, diri.sumber, baris, akhir - awal + 1)
+    }
+
+    _periksa_dalam(d, pos) {
+        jika d > diri.batas {
+            diri.galat("kedalaman melebihi batas " + ke_teks(diri.batas), pos)
+        }
+    }
+
+    # --- dokumen
+
+    # Memeriksa semua karakter; -> posisi (paling banyak dua) baris yang berupa
+    # penanda dokumen `---` atau `...`, yang berlaku di konteks apa pun.
+    _penanda() {
+        variabel c = diri.c
+        variabel n = diri.n
+        variabel ascii = diri.ascii
+        variabel hasil = daftar()
+        variabel awal = 0
+        variabel i = 0
+        selagi i < n {
+            variabel h = c[i]
+            jika h == "\n" {
+                awal = i + 1
+            } jika_lain h < " " atau h > "~" atau (tidak ascii dan panjang_byte(h) > 1) {
+                variabel alasan = _terlarang(h)
+                jika alasan != kosong {
+                    diri.galat(alasan, i)
+                }
+            } jika_lain i == awal dan (h == "-" atau h == ".") dan c[i + 1] == h {
+                jika c[i + 2] == h dan punya(_HAMPA, c[i + 3]) dan panjang(hasil) < 2 {
+                    tambah(hasil, i)
+                }
+            }
+            i += 1
+        }
+        kembalikan hasil
+    }
+
+    dokumen() {
+        variabel c = diri.c
+        variabel penanda = diri._penanda()
+        diri._ke_token()
+        variabel berpembuka = panjang(penanda) > 0 dan penanda[0] == diri.i dan c[diri.i] == "-"
+        jika berpembuka {
+            penanda = penanda[1:]
+            diri.i = diri.i + 3
+        }
+        jika panjang(penanda) > 0 {
+            diri._akhiri(penanda[0])
+        }
+        # `--- teks` sah, tetapi koleksi blok harus di baris baru, sama seperti
+        # sesudah `kunci:`.
+        variabel hasil = diri._nilai_blok(-1, 0, berpembuka)
+        diri._ke_token()
+        jika diri.i < diri.n {
+            diri.galat("indentasi tidak cocok, atau isi sesudah akhir dokumen")
+        }
+        kembalikan hasil
+    }
+
+    # Memotong isi di penanda dokumen pos; sesudahnya hanya boleh komentar.
+    _akhiri(pos) {
+        variabel i = diri.i
+        variabel awal = diri.awal
+        jika diri.c[pos] == "." {
+            diri.i = pos + 3
+            diri._akhir_baris()
+            diri._ke_token()
+        } selain {
+            diri.i = pos
+        }
+        jika diri.i < diri.n {
+            diri.galat("hanya satu dokumen yang didukung")
+        }
+        diri.c[pos] = ""
+        diri.n = pos
+        diri.i = i
+        diri.awal = awal
+    }
+
+    # --- spasi, komentar, indentasi
+
+    _spasi() {
+        variabel c = diri.c
+        variabel i = diri.i
+        selagi c[i] == " " atau c[i] == "\t" {
+            i += 1
+        }
+        diri.i = i
+    }
+
+    # benar bila di `i` tidak ada isi lagi pada baris ini.
+    _di_akhir_baris() {
+        variabel h = diri.c[diri.i]
+        kembalikan h == "\n" atau h == "" atau (h == "#" dan (diri.i == diri.awal atau punya(_HAMPA, diri.c[diri.i - 1])))
+    }
+
+    _akhir_baris() {
+        diri._spasi()
+        jika tidak diri._di_akhir_baris() {
+            diri.galat("sisa teks tak terduga; harapkan akhir baris")
+        }
+        variabel c = diri.c
+        variabel i = diri.i
+        selagi c[i] != "\n" dan c[i] != "" {
+            i += 1
+        }
+        diri.i = i
+    }
+
+    # Maju melewati spasi, komentar, dan baris kosong ke isi berikutnya.
+    _ke_token() {
+        variabel c = diri.c
+        diri._spasi()
+        selagi diri.i < diri.n dan diri._di_akhir_baris() {
+            diri._akhir_baris()
+            jika c[diri.i] == "\n" {
+                diri.i = diri.i + 1
+                diri.awal = diri.i
+                diri._spasi()
+            }
+        }
+    }
+
+    # Kolom pos (0 = paling kiri). Tab membuat kolom ambigu, jadi ditolak.
+    _kolom(pos) {
+        variabel c = diri.c
+        variabel j = diri.awal
+        selagi j < pos {
+            jika c[j] == "\t" {
+                diri.galat("tab tidak boleh dipakai untuk indentasi", j)
+            }
+            j += 1
+        }
+        kembalikan pos - diri.awal
+    }
+
+    # benar bila baris ini diawali lebih dari `induk` spasi.
+    _menjorok(induk) {
+        variabel c = diri.c
+        variabel j = diri.awal
+        selagi c[j] == " " {
+            j += 1
+        }
+        kembalikan j - diri.awal > induk
+    }
+
+    # Tanda `- `, `? `, atau `: `: karakter h yang diikuti spasi.
+    _tanda(h) {
+        kembalikan diri.c[diri.i] == h dan punya(_HAMPA, diri.c[diri.i + 1])
+    }
+
+    # ':' yang mengakhiri kunci polos di gaya alir.
+    _titik_dua_alir() {
+        kembalikan diri._tanda(":") atau (diri.c[diri.i] == ":" dan punya(_ALIR, diri.c[diri.i + 1]))
+    }
+
+    # Di "\n": maju ke isi baris tak-kosong berikutnya -> jumlah baris kosong.
+    _lipat() {
+        variabel jumlah_kosong = -1
+        selagi diri.c[diri.i] == "\n" {
+            diri.i = diri.i + 1
+            diri.awal = diri.i
+            jumlah_kosong += 1
+            diri._spasi()
+        }
+        kembalikan jumlah_kosong
+    }
+
+    # --- gaya blok; `dalam_ke` = kedalaman wadah yang memuat nilai ini
+
+    # Nilai sesudah `kunci:` (dari_kunci) atau `- `, atau akar dokumen.
+    _nilai_blok(induk, dalam_ke, dari_kunci) {
+        variabel c = diri.c
+        variabel mula = diri.awal
+        diri._ke_token()
+        jika diri.i >= diri.n {
+            kembalikan kosong
+        }
+        variabel sebaris = diri.awal == mula
+        variabel pos = diri.i
+        jika tidak sebaris {
+            variabel kolom = diri._kolom(pos)
+            # Daftar boleh sejajar dengan kunci yang memuatnya.
+            jika kolom <= induk dan tidak (dari_kunci dan kolom == induk dan diri._tanda("-")) {
+                kembalikan kosong
+            }
+        }
+        variabel h = c[pos]
+        jika h == "|" atau h == ">" {
+            kembalikan diri._skalar_blok(induk)
+        }
+        jika h == "[" atau h == "{" {
+            variabel isi = diri._alir(dalam_ke + 1)
+            diri._spasi()
+            jika c[diri.i] == ":" {
+                diri.galat(_AWAL_DITOLAK[h], pos)
+            }
+            diri._akhir_baris()
+            kembalikan isi
+        }
+        variabel bisa_koleksi = tidak (dari_kunci dan sebaris)
+        jika diri._tanda("-") {
+            jika tidak bisa_koleksi {
+                diri.galat("daftar harus dimulai di baris baru")
+            }
+            kembalikan diri._daftar_blok(dalam_ke + 1)
+        }
+        variabel k = kosong
+        jika h == "\"" atau h == "'" {
+            k = diri._teks_kutip(h, induk)
+            diri._spasi()
+            jika tidak diri._tanda(":") {
+                diri._akhir_baris()
+                kembalikan k
+            }
+        } selain {
+            diri._tolak_awal(salah)
+            k = diri._segmen(salah)
+            jika tidak diri._tanda(":") {
+                kembalikan diri._skalar(diri._lanjutan(k, induk, salah), pos)
+            }
+            k = diri._kunci_polos(k, pos)
+        }
+        jika tidak bisa_koleksi {
+            diri.galat("pemetaan harus dimulai di baris baru (beri kutip bila ini teks)")
+        }
+        kembalikan diri._pemetaan_blok(k, pos, dalam_ke + 1)
+    }
+
+    _daftar_blok(dalam_ke) {
+        diri._periksa_dalam(dalam_ke, diri.i)
+        variabel kolom = diri._kolom(diri.i)
+        variabel hasil = daftar()
+        selagi benar {
+            diri.i = diri.i + 1
+            tambah(hasil, diri._nilai_blok(kolom, dalam_ke, salah))
+            diri._ke_token()
+            jika diri.i >= diri.n {
+                kembalikan hasil
+            }
+            variabel kini = diri._kolom(diri.i)
+            jika kini > kolom {
+                diri.galat("indentasi tidak cocok dengan elemen sebelumnya")
+            }
+            jika kini < kolom atau tidak diri._tanda("-") {
+                kembalikan hasil
+            }
+        }
+    }
+
+    # Kunci pertama (k, mulai di pos) sudah dibaca; `i` di ':'-nya.
+    _pemetaan_blok(k, pos, dalam_ke) {
+        diri._periksa_dalam(dalam_ke, pos)
+        variabel hasil = kamus()
+        variabel kolom = -1
+        selagi benar {
+            jika pos < diri.awal {
+                diri.galat("kunci tidak boleh lebih dari satu baris", pos)
+            }
+            jika diri.i - pos > _BATAS_KUNCI {
+                diri.galat("kunci melebihi " + ke_teks(_BATAS_KUNCI) + " karakter", pos)
+            }
+            jika kolom < 0 {
+                kolom = diri._kolom(pos)
+            }
+            jika punya(hasil, k) {
+                diri.galat("kunci '" + ke_teks(k) + "' ganda", pos)
+            }
+            diri.i = diri.i + 1
+            hasil[k] = diri._nilai_blok(kolom, dalam_ke, benar)
+            diri._ke_token()
+            jika diri.i >= diri.n {
+                kembalikan hasil
+            }
+            pos = diri.i
+            variabel kini = diri._kolom(pos)
+            jika kini < kolom {
+                kembalikan hasil
+            }
+            jika kini > kolom {
+                diri.galat("indentasi tidak cocok dengan kunci sebelumnya")
+            }
+            k = diri._kunci_blok()
+        }
+    }
+
+    _kunci_blok() {
+        variabel pos = diri.i
+        variabel h = diri.c[pos]
+        variabel k = kosong
+        jika h == "\"" atau h == "'" {
+            k = diri._teks_kutip(h, kosong)
+        } selain {
+            diri._tolak_awal(salah)
+            k = diri._kunci_polos(diri._segmen(salah), pos)
+        }
+        diri._spasi()
+        jika tidak diri._tanda(":") {
+            # Tanpa nama: "kunci" di sini bisa jadi sandi yang salah tempel.
+            diri.galat("harapkan ': ' sesudah nama kunci")
+        }
+        kembalikan k
+    }
+
+    _kunci_polos(t, pos) {
+        jika t == "<<" {
+            diri.galat("kunci gabung '<<' tidak didukung", pos)
+        }
+        variabel k = diri._skalar(t, pos)
+        jika jenis(k) == "teks" atau jenis(k) == "logika" atau _adalah_bulat(k) {
+            kembalikan k
+        }
+        diri.galat("kunci harus teks, bilangan bulat, atau logika (beri kutip bila ini teks)", pos)
+    }
+
+    # --- gaya alir
+
+    _alir(dalam_ke) {
+        diri._periksa_dalam(dalam_ke, diri.i)
+        variabel larik = diri.c[diri.i] == "["
+        variabel tutup = "]" jika larik selain "}"
+        variabel hasil = daftar() jika larik selain kamus()
+        selagi benar {
+            diri.i = diri.i + 1
+            diri._ke_token()
+            jika diri.c[diri.i] != tutup {
+                jika larik {
+                    tambah(hasil, diri._nilai_alir(dalam_ke))
+                } selain {
+                    diri._pasangan_alir(hasil, dalam_ke)
+                }
+                diri._ke_token()
+            }
+            variabel h = diri.c[diri.i]
+            jika h == tutup {
+                diri.i = diri.i + 1
+                kembalikan hasil
+            }
+            jika h == ":" {
+                diri.galat("pasangan kunci-nilai harus di dalam { }")
+            }
+            jika h != "," {
+                diri.galat("harapkan ',' atau '" + tutup + "'")
+            }
+        }
+    }
+
+    _nilai_alir(dalam_ke) {
+        variabel pos = diri.i
+        variabel h = diri.c[pos]
+        jika h == "[" atau h == "{" {
+            kembalikan diri._alir(dalam_ke + 1)
+        }
+        jika h == "\"" atau h == "'" {
+            kembalikan diri._teks_kutip(h, kosong)
+        }
+        kembalikan diri._skalar(diri._polos_alir(), pos)
+    }
+
+    _pasangan_alir(hasil, dalam_ke) {
+        variabel pos = diri.i
+        variabel h = diri.c[pos]
+        variabel k = kosong
+        jika h == "\"" atau h == "'" {
+            k = diri._teks_kutip(h, kosong)
+        } selain {
+            k = diri._kunci_polos(diri._polos_alir(), pos)
+        }
+        diri._ke_token()
+        # `{"a":1}` sah seperti di JSON, tetapi `{a :1}` tidak.
+        jika diri.c[diri.i] != ":" atau (h != "\"" dan h != "'" dan tidak diri._titik_dua_alir()) {
+            diri.galat("harapkan ': ' sesudah nama kunci")
+        }
+        jika punya(hasil, k) {
+            diri.galat("kunci '" + ke_teks(k) + "' ganda", pos)
+        }
+        diri.i = diri.i + 1
+        diri._ke_token()
+        h = diri.c[diri.i]
+        hasil[k] = kosong jika h == "," atau h == "}" selain diri._nilai_alir(dalam_ke)
+    }
+
+    _polos_alir() {
+        diri._tolak_awal(benar)
+        kembalikan diri._lanjutan(diri._segmen(benar), kosong, benar)
+    }
+
+    # --- skalar polos
+
+    # Menolak awal yang bukan teks polos di posisi i.
+    _tolak_awal(alir) {
+        variabel h = diri.c[diri.i]
+        jika punya(_AWAL_DITOLAK, h) {
+            diri.galat(_AWAL_DITOLAK[h])
+        }
+        jika h == "" {
+            diri.galat("isi berakhir sebelum waktunya")
+        }
+        jika h == "-" atau h == "?" atau h == ":" {
+            variabel lanjutnya = diri.c[diri.i + 1]
+            jika punya(_HAMPA, lanjutnya) atau (alir dan punya(_ALIR, lanjutnya)) {
+                diri.galat({"-": "'- ' tidak boleh di sini", "?": "kunci eksplisit '? ' tidak didukung",
+                            ":": "harapkan nama kunci sebelum ':'"}[h])
+            }
+        }
+    }
+
+    # Teks polos dari i sampai akhir baris, `: `, ` #`, atau tanda alir.
+    _segmen(alir) {
+        variabel c = diri.c
+        variabel a = diri.i
+        variabel i = a
+        selagi benar {
+            variabel h = c[i]
+            jika punya(_HENTI, h) {
+                jika h == "" atau h == "\n" {
+                    hentikan
+                }
+                jika h == ":" {
+                    jika punya(_HAMPA, c[i + 1]) atau (alir dan punya(_ALIR, c[i + 1])) {
+                        hentikan
+                    }
+                } jika_lain h == "#" {
+                    jika i > a dan punya(_HAMPA, c[i - 1]) {
+                        hentikan
+                    }
+                } jika_lain alir {
+                    hentikan
+                }
+            }
+            i += 1
+        }
+        diri.i = i
+        selagi i > a dan punya(_HAMPA, c[i - 1]) {
+            i -= 1
+        }
+        kembalikan teks_gabung(c[a:i], "")
+    }
+
+    # Baris-baris lanjutan teks polos t, dilipat.
+    _lanjutan(t, induk, alir) {
+        variabel c = diri.c
+        variabel bagian = [t]
+        selagi c[diri.i] == "\n" {
+            variabel jumlah_kosong = diri._lipat()
+            variabel h = c[diri.i]
+            jika h == "" atau h == "#" atau (tidak alir dan tidak diri._menjorok(induk)) {
+                hentikan
+            }
+            jika alir dan (punya(_ALIR, h) atau diri._titik_dua_alir()) {
+                hentikan
+            }
+            _lipatan(bagian, jumlah_kosong)
+            tambah(bagian, diri._segmen(alir))
+            jika c[diri.i] == ":" dan tidak alir {
+                diri.galat("': ' di tengah teks beberapa baris (periksa indentasi, atau beri kutip)")
+            }
+        }
+        kembalikan teks_gabung(bagian, "")
+    }
+
+    # Skema inti: teks polos t -> kosong, logika, bulat, desimal, atau teks.
+    _skalar(t, pos) {
+        variabel h = t[0]
+        jika tidak punya(_AWAL_TIPE, h) {
+            kembalikan t
+        }
+        jika punya(_KATA, t) {
+            kembalikan _KATA[t]
+        }
+        # Angka selalu ASCII; di sini t[i] juga menjadi O(1).
+        variabel n = panjang(t)
+        jika h == "~" atau h >= "A" atau n != panjang_byte(t) {
+            kembalikan t
+        }
+        jika n > 2 dan h == "0" dan punya(_BASIS, t[1]) {
+            kembalikan diri._bulat_basis(t, pos)
+        }
+        variabel a = 1 jika h == "+" atau h == "-" selain 0
+        jika punya(_BUKAN_ANGKA, t) {
+            kembalikan ke_desimal("nan")
+        }
+        jika punya(_TAK_HINGGA, t[a:]) {
+            kembalikan ke_desimal("-inf" jika h == "-" selain "inf")
+        }
+        variabel i = _sesudah_digit(t, a)
+        jika i == n dan i > a {
+            kembalikan diri._bulat(t, a, pos)
+        }
+        variabel ada_digit = i > a
+        jika i < n dan t[i] == "." {
+            variabel j = _sesudah_digit(t, i + 1)
+            ada_digit = ada_digit atau j > i + 1
+            i = j
+        }
+        jika tidak ada_digit {
+            kembalikan t
+        }
+        jika i < n dan (t[i] == "e" atau t[i] == "E") {
+            i += 1
+            jika i < n dan (t[i] == "+" atau t[i] == "-") {
+                i += 1
+            }
+            variabel j = _sesudah_digit(t, i)
+            jika j == i {
+                kembalikan t
+            }
+            i = j
+        }
+        jika i != n {
+            kembalikan t
+        }
+        # Bukan ke_desimal(): di glibc ia juga menolak nilai subnormal (5e-324).
+        variabel d = ke_angka(t)
+        jika d - d != 0 {         # tak hingga: 1e999
+            diri.galat("desimal di luar jangkauan (beri kutip bila ini teks)", pos)
+        }
+        kembalikan d
+    }
+
+    _bulat(t, a, pos) {
+        jika t[a] == "0" dan panjang(t) - a > 1 {
+            diri.galat("bilangan bulat berawalan nol ambigu (beri kutip bila ini teks)", pos)
+        }
+        coba {
+            kembalikan ke_bulat(t)
+        } kecuali Galat {
+            diri.galat(_LUAR_JANGKAUAN, pos)
+        }
+    }
+
+    # `0x1F` / `0o17`; digit yang tidak cocok berarti teks biasa.
+    _bulat_basis(t, pos) {
+        variabel basis = _BASIS[t[1]]
+        variabel hasil = 0
+        variabel meluap = salah
+        untuk c dalam t[2:] {
+            variabel d = ambil(_HEKSA, c, 99)
+            jika d >= basis {
+                kembalikan t
+            }
+            jika meluap atau hasil > (_BULAT_MAKS - d) // basis {
+                meluap = benar
+            } selain {
+                hasil = hasil * basis + d
+            }
+        }
+        jika meluap {
+            diri.galat(_LUAR_JANGKAUAN, pos)
+        }
+        kembalikan hasil
+    }
+
+    # --- teks berkutip; induk kosong = indentasi lanjutan tidak diperiksa
+
+    _teks_kutip(kutip, induk) {
+        variabel c = diri.c
+        variabel pembuka = diri.i
+        variabel bagian = daftar()
+        variabel i = pembuka + 1
+        variabel a = i
+        selagi benar {
+            variabel h = c[i]
+            jika h == kutip {
+                jika kutip == "'" dan c[i + 1] == "'" {
+                    tambah(bagian, teks_gabung(c[a:i + 1], ""))
+                    i += 2
+                    a = i
+                    lanjut
+                }
+                diri.i = i + 1
+                tambah(bagian, teks_gabung(c[a:i], ""))
+                kembalikan teks_gabung(bagian, "")
+            }
+            jika h == "" {
+                diri.galat("teks tanpa kutip penutup", pembuka)
+            }
+            variabel escape = h == "\\" dan kutip == "\""
+            jika h != "\n" dan tidak escape {
+                i += 1
+                lanjut
+            }
+            variabel e = i
+            selagi h == "\n" dan e > a dan punya(_HAMPA, c[e - 1]) {
+                e -= 1
+            }
+            tambah(bagian, teks_gabung(c[a:e], ""))
+            diri.i = i
+            jika escape dan c[i + 1] != "\n" {
+                tambah(bagian, diri._escape())
+            } selain {
+                diri.i = i + 1 jika escape selain i
+                variabel jumlah_kosong = diri._lipat()
+                jika escape {
+                    _baris_baru(bagian, jumlah_kosong)
+                } selain {
+                    _lipatan(bagian, jumlah_kosong)
+                }
+                jika induk != kosong dan diri.i < diri.n dan tidak diri._menjorok(induk) {
+                    diri.galat("baris lanjutan teks berkutip kurang menjorok")
+                }
+            }
+            i = diri.i
+            a = i
+        }
+    }
+
+    # Kode heksadesimal sepanjang n digit mulai di a, atau -1.
+    _heksa(a, n) {
+        variabel kode = 0
+        untuk j dalam rentang(a, a + n) {
+            jika tidak punya(_HEKSA, diri.c[j]) {
+                kembalikan -1
+            }
+            kode = kode * 16 + _HEKSA[diri.c[j]]
+        }
+        kembalikan kode
+    }
+
+    # diri.i di '\'. -> teks pengganti; diri.i maju ke sesudah escape.
+    _escape() {
+        variabel c = diri.c
+        variabel pos = diri.i
+        variabel e = c[pos + 1]
+        jika punya(_ESCAPE, e) {
+            diri.i = pos + 2
+            kembalikan _ESCAPE[e]
+        }
+        jika tidak punya(_PANJANG_ESCAPE, e) {
+            diri.galat("escape tidak sah", pos)
+        }
+        variabel n = _PANJANG_ESCAPE[e]
+        variabel kode = diri._heksa(pos + 2, n)
+        jika kode < 0 {
+            diri.galat("escape '\\" + e + "' butuh " + ke_teks(n) + " digit heksadesimal", pos)
+        }
+        diri.i = pos + 2 + n
+        # Pasangan surrogate, cara JSON menulis karakter di atas U+FFFF.
+        jika e == "u" dan kode >= 55296 dan kode <= 56319 dan c[pos + 6] == "\\" dan c[pos + 7] == "u" {
+            variabel rendah = diri._heksa(pos + 8, 4)
+            jika rendah >= 56320 dan rendah <= 57343 {
+                diri.i = pos + 12
+                kembalikan chr(65536 + (kode - 55296) * 1024 + rendah - 56320)
+            }
+        }
+        jika kode > 1114111 atau (kode >= 55296 dan kode <= 57343) {
+            diri.galat("escape '\\" + e + "' bukan karakter Unicode yang sah", pos)
+        }
+        kembalikan chr(kode)
+    }
+
+    # --- skalar blok `|` (apa adanya) dan `>` (dilipat)
+
+    # Tanda sesudah `|`/`>` -> [penjepit, angka indentasi]; `i` maju ke "\n".
+    _kepala_blok() {
+        variabel c = diri.c
+        variabel jepit = ""
+        variabel angka = 0
+        diri.i = diri.i + 1
+        selagi tidak punya(_HAMPA, c[diri.i]) {
+            variabel h = c[diri.i]
+            jika (h == "-" atau h == "+") dan jepit == "" {
+                jepit = h
+            } jika_lain h >= "1" dan h <= "9" dan angka == 0 {
+                angka = ke_bulat(h)
+            } selain {
+                diri.galat("tanda skalar blok tidak sah (harapkan '-', '+', atau 1-9)")
+            }
+            diri.i = diri.i + 1
+        }
+        diri._akhir_baris()
+        kembalikan [jepit, angka]
+    }
+
+    _skalar_blok(induk) {
+        variabel c = diri.c
+        variabel terlipat = c[diri.i] == ">"
+        variabel kepala = diri._kepala_blok()
+        # Indentasi isi; -1 = ditentukan baris tak-kosong pertama.
+        variabel lebar = max(induk, 0) + kepala[1] jika kepala[1] > 0 selain -1
+        variabel bagian = daftar()
+        variabel jumlah_kosong = 0
+        variabel terlebar = 0
+        variabel ada_isi = salah
+        variabel polos_lalu = salah
+        variabel berakhir_baris = salah
+        jika diri.i < diri.n {
+            diri.i = diri.i + 1
+            diri.awal = diri.i
+        }
+        selagi diri.i < diri.n {
+            variabel j = diri.i
+            selagi c[j] == " " dan (lebar < 0 atau j - diri.i < lebar) {
+                j += 1
+            }
+            variabel spasi = j - diri.i
+            jika c[j] == "\n" atau c[j] == "" {
+                terlebar = max(terlebar, spasi)
+                jika c[j] == "" {
+                    diri.i = j
+                    hentikan
+                }
+                jumlah_kosong += 1
+                diri.i = j + 1
+                diri.awal = diri.i
+                lanjut
+            }
+            jika spasi <= induk atau spasi < lebar {
+                hentikan
+            }
+            jika lebar < 0 {
+                lebar = spasi
+                jika terlebar > lebar {
+                    diri.galat("baris kosong di awal skalar blok lebih menjorok daripada isinya", j)
+                }
+            }
+            variabel polos = c[j] != " " dan c[j] != "\t"
+            jika tidak ada_isi {
+                _baris_baru(bagian, jumlah_kosong)
+            } jika_lain terlipat dan polos dan polos_lalu {
+                _lipatan(bagian, jumlah_kosong)
+            } selain {
+                _baris_baru(bagian, jumlah_kosong + 1)
+            }
+            variabel e = j
+            selagi c[e] != "\n" dan c[e] != "" {
+                e += 1
+            }
+            tambah(bagian, teks_gabung(c[j:e], ""))
+            ada_isi = benar
+            polos_lalu = polos
+            jumlah_kosong = 0
+            berakhir_baris = c[e] == "\n"
+            diri.i = e
+            jika berakhir_baris {
+                diri.i = e + 1
+                diri.awal = diri.i
+            }
+        }
+        jika kepala[0] != "-" dan berakhir_baris {
+            tambah(bagian, "\n")
+        }
+        jika kepala[0] == "+" {
+            _baris_baru(bagian, jumlah_kosong)
+        }
+        kembalikan teks_gabung(bagian, "")
+    }
+}
+
+# urai(teks, sumber, batas_ukuran, batas_kedalaman) -> kamus, daftar, atau
+# skalar; dokumen kosong -> kosong. `sumber` hanya dipakai di pesan galat.
+fungsi urai(isi, sumber = "<teks>", batas_ukuran = BATAS_UKURAN, batas_kedalaman = BATAS_KEDALAMAN) {
+    jika jenis(isi) != "teks" {
+        naikkan GalatTipe("isi YAML harus teks")
+    }
+    jika panjang_byte(isi) > batas_ukuran {
+        naikkan GalatYAML("melebihi batas ukuran " + ke_teks(batas_ukuran) + " bita", sumber)
+    }
+    jika panjang(isi) > 0 dan isi[0] == _BOM {
+        isi = isi[1:]
+    }
+    kembalikan _Pengurai(ganti(ganti(isi, "\r\n", "\n"), "\r", "\n"), sumber, batas_kedalaman).dokumen()
+}
+
+# baca(berkas) -> isi berkas yang sudah diurai; ukuran diperiksa SEBELUM dibaca.
+fungsi baca(berkas, batas_ukuran = BATAS_UKURAN, batas_kedalaman = BATAS_KEDALAMAN) {
+    jika tidak jalur.adalah_berkas(berkas) {
+        naikkan GalatYAML("berkas tidak ditemukan", berkas)
+    }
+    jika jalur.ukuran(berkas) > batas_ukuran {
+        naikkan GalatYAML("melebihi batas ukuran " + ke_teks(batas_ukuran) + " bita", berkas)
+    }
+    kembalikan urai(baca_semua(berkas), berkas, batas_ukuran, batas_kedalaman)
+}
+
+# ---------------------------------------------------------------- serializer
+
+_AWAL_POLOS = _himpunan_huruf(_HURUF)
+_ISI_POLOS = _himpunan_huruf(_HURUF + "0123456789 _-./+@,()'=;!?&%")
+# Teks yang berubah tipe bila ditulis polos, termasuk oleh pembaca YAML 1.1.
+_KATA_TIPE = ["null", "true", "false", "yes", "no", "on", "off", "y", "n"]
+_ESCAPE_BALIK = {chr(0): "\\0", chr(8): "\\b", "\t": "\\t", "\n": "\\n", chr(12): "\\f", "\r": "\\r",
+                 "\"": "\\\"", "\\": "\\\\"}
+_DIGIT_HEKSA = "0123456789ABCDEF"
+
+fungsi _galat_tulis(letak, alasan) {
+    naikkan GalatYAML("tidak bisa ditulis sebagai YAML: " + (letak + ": " jika letak != "" selain "") + alasan)
+}
+
+fungsi _periksa_utf8(huruf, t, letak) {
+    jika panjang_byte(t) == panjang(huruf) {
+        kembalikan kosong
+    }
+    untuk c dalam huruf {
+        jika panjang_byte(c) > 1 dan tidak _utf8_sah(c) {
+            _galat_tulis(letak, "teks bukan UTF-8 yang sah")
+        }
+    }
+}
+
+# benar bila c (bukan ASCII biasa) aman ditulis mentah. U+0085, U+2028, dan
+# U+2029 adalah akhir baris bagi pembaca YAML 1.1.
+fungsi _bisa_mentah(c) {
+    kembalikan _terlarang(c) == kosong dan c > chr(160) dan c != chr(8232) dan c != chr(8233)
+}
+
+fungsi _dikutip(huruf) {
+    variabel keluar = ["\""]
+    untuk c dalam huruf {
+        jika punya(_ESCAPE_BALIK, c) {
+            tambah(keluar, _ESCAPE_BALIK[c])
+        } jika_lain (c >= " " dan c <= "~") atau _bisa_mentah(c) {
+            tambah(keluar, c)
+        } selain {
+            # Semua yang tidak bisa mentah berada di bawah U+10000.
+            variabel kode = ord(c)
+            variabel digit = daftar()
+            untuk pembagi dalam [4096, 256, 16, 1] {
+                tambah(digit, _DIGIT_HEKSA[kode // pembagi % 16])
+            }
+            tambah(keluar, "\\u" + teks_gabung(digit, ""))
+        }
+    }
+    tambah(keluar, "\"")
+    kembalikan teks_gabung(keluar, "")
+}
+
+fungsi _bisa_polos(huruf, t) {
+    variabel n = panjang(huruf)
+    jika n == 0 atau huruf[-1] == " " atau huruf[-1] == ":" atau huruf_kecil(t) dalam _KATA_TIPE {
+        kembalikan salah
+    }
+    jika tidak punya(_AWAL_POLOS, huruf[0]) dan huruf[0] <= "~" {
+        kembalikan salah
+    }
+    untuk i dalam rentang(0, n) {
+        variabel c = huruf[i]
+        jika punya(_ISI_POLOS, c) atau (c == ":" dan huruf[i + 1] != " ") {
+            lanjut
+        }
+        jika c <= "~" atau tidak _bisa_mentah(c) {
+            kembalikan salah
+        }
+    }
+    kembalikan benar
+}
+
+# benar bila t bisa ditulis sebagai `|`: diawali isi, paling banyak satu "\n"
+# di akhir, dan tanpa baris yang hanya berisi spasi.
+fungsi _bisa_blok(huruf) {
+    variabel n = panjang(huruf)
+    jika "\n" tidak dalam huruf atau punya(_HAMPA, huruf[0]) atau (huruf[-1] == "\n" dan huruf[-2] == "\n") {
+        kembalikan salah
+    }
+    variabel awal = 0
+    variabel berisi = salah
+    untuk i dalam rentang(0, n) {
+        variabel c = huruf[i]
+        jika c == "\n" {
+            jika i > awal dan tidak berisi {
+                kembalikan salah
+            }
+            awal = i + 1
+            berisi = salah
+        } jika_lain c != " " dan c != "\t" {
+            berisi = benar
+            jika (c < " " atau c > "~") dan tidak _bisa_mentah(c) {
+                kembalikan salah
+            }
+        }
+    }
+    kembalikan benar
+}
+
+fungsi _teks_angka(v) {
+    jika v - v != 0 {
+        jika v != v {
+            kembalikan ".nan"
+        }
+        kembalikan ".inf" jika v > 0 selain "-.inf"
+    }
+    variabel t = ke_teks(v)
+    # "1e+16": pembaca YAML 1.1 menuntut titik, tanpa itu ia membaca teks.
+    jika "e" dalam t dan "." tidak dalam t {
+        kembalikan ganti(t, "e", ".0e")
+    }
+    kembalikan t
+}
+
+fungsi _teks_kunci(k, letak) {
+    variabel hasil = ""
+    jika jenis(k) == "teks" {
+        variabel huruf = daftar(k)
+        _periksa_utf8(huruf, k, letak)
+        hasil = k jika _bisa_polos(huruf, k) selain _dikutip(huruf)
+    } jika_lain jenis(k) == "logika" {
+        hasil = "true" jika k selain "false"
+    } jika_lain _adalah_bulat(k) {
+        hasil = ke_teks(k)
+    } selain {
+        _galat_tulis(letak, "kunci harus teks, bilangan bulat, atau logika, bukan " + ("desimal" jika jenis(k) == "angka" selain jenis(k)))
+    }
+    jika panjang(hasil) > _BATAS_KUNCI {
+        _galat_tulis(letak, "kunci melebihi " + ke_teks(_BATAS_KUNCI) + " karakter")
+    }
+    kembalikan hasil
+}
+
+# Menulis t sesudah `kepala`; baris `|` memakai indentasi `jorok`.
+fungsi _tulis_teks(t, kepala, jorok, letak, keluar) {
+    variabel huruf = daftar(t)
+    _periksa_utf8(huruf, t, letak)
+    jika _bisa_polos(huruf, t) {
+        tambah(keluar, kepala + t)
+        kembalikan kosong
+    }
+    jika tidak _bisa_blok(huruf) {
+        tambah(keluar, kepala + _dikutip(huruf))
+        kembalikan kosong
+    }
+    variabel berakhir_baris = huruf[-1] == "\n"
+    tambah(keluar, kepala + ("|" jika berakhir_baris selain "|-"))
+    variabel a = 0
+    jika tidak berakhir_baris {
+        tambah(huruf, "\n")
+    }
+    untuk i dalam rentang(0, panjang(huruf)) {
+        jika huruf[i] == "\n" {
+            # Indentasi minimal satu, juga untuk skalar di akar dokumen.
+            tambah(keluar, "" jika i == a selain (jorok jika jorok != "" selain "  ") + teks_gabung(huruf[a:i], ""))
+            a = i + 1
+        }
+    }
+}
+
+# Menulis v. `kepala` = awal baris pertama ("" , "  kunci:" atau "  -"),
+# `jorok` = indentasi baris isi v.
+fungsi _tulis(v, kepala, jorok, dalam_ke, letak, keluar) {
+    variabel j = jenis(v)
+    variabel pisah = " " jika kepala != "" selain ""
+    variabel deret = j == "daftar" atau j == "tupel"
+    # Wadah kosong ikut dihitung, sama seperti saat dibaca.
+    jika (deret atau j == "kamus") dan dalam_ke >= BATAS_KEDALAMAN {
+        naikkan GalatYAML("tidak bisa ditulis sebagai YAML: kedalaman melebihi batas " + ke_teks(BATAS_KEDALAMAN)
+                          + " (atau data memuat dirinya sendiri)")
+    }
+    jika (deret atau j == "kamus") dan panjang(v) > 0 {
+        # Isi pertama menempel pada `- ` induknya, tetapi tidak pada `kunci:`.
+        variabel depan = kepala + pisah
+        jika kepala != "" dan kepala[-1] == ":" {
+            tambah(keluar, kepala)
+            depan = jorok
+        }
+        variabel i = 0
+        untuk e dalam v {
+            variabel kepala_isi = "-" jika deret selain _teks_kunci(e, letak) + ":"
+            variabel letak_isi = f"{letak}[{i}]" jika deret selain (letak + "." jika letak != "" selain "") + ke_teks(e)
+            _tulis(e jika deret selain v[e], depan + kepala_isi, jorok + "  ", dalam_ke + 1, letak_isi, keluar)
+            depan = jorok
+            i += 1
+        }
+        kembalikan kosong
+    }
+    jika j == "teks" {
+        kembalikan _tulis_teks(v, kepala + pisah, jorok, letak, keluar)
+    }
+    variabel hasil = kosong
+    jika deret {
+        hasil = "[]"
+    } jika_lain j == "kamus" {
+        hasil = "{}"
+    } jika_lain v adalah kosong {
+        hasil = "null"
+    } jika_lain j == "logika" {
+        hasil = "true" jika v selain "false"
+    } jika_lain j == "angka" {
+        hasil = _teks_angka(v)
+    } selain {
+        _galat_tulis(letak, "tipe '" + j + "' tidak didukung")
+    }
+    tambah(keluar, kepala + pisah + hasil)
+}
+
+# ke_yaml(nilai) -> teks YAML gaya blok; urai(ke_yaml(x)) == x. Tupel menjadi
+# daftar. GalatYAML bila data memuat tipe atau kunci yang tidak punya padanan.
+fungsi ke_yaml(nilai) {
+    variabel keluar = daftar()
+    _tulis(nilai, "", "", 0, "", keluar)
+    kembalikan teks_gabung(keluar, "\n") + "\n"
+}

@@ -34,9 +34,8 @@ fungsi _json_u4(kode) {
 fungsi json_escape(s) {
     variabel potongan = daftar()
     tambah(potongan, "\"")
-    variabel i = 0
-    selagi i < panjang(s) {
-        variabel c = s[i]
+    # daftar(s) sekali: s[i] pada teks non-ASCII menghitung dari awal lagi.
+    untuk c dalam daftar(s) {
         jika c == "\"" {
             tambah(potongan, "\\\"")
         } jika_lain c == "\\" {
@@ -53,7 +52,6 @@ fungsi json_escape(s) {
         } selain {
             tambah(potongan, c)
         }
-        i = i + 1
     }
     tambah(potongan, "\"")
     kembalikan teks_gabung(potongan, "")
@@ -120,11 +118,18 @@ fungsi json_teks(nilai) {
 
 # ---------------------------------------------------------------------------
 # PARSING: teks JSON -> nilai
-# Memakai kursor global _json_pos di atas string global _json_src.
+# Memakai kursor global _json_pos di atas _json_src, daftar karakter sumbernya.
+# Daftar, bukan teks: teks[i] dan potong() pada teks non-ASCII menghitung dari
+# awal di setiap akses, sehingga penguraian menjadi O(n^2).
 # ---------------------------------------------------------------------------
 
-_json_src = ""
+_json_src = []
 _json_pos = 0
+
+# Paling banyak n karakter mulai dari `awal`, sebagai teks.
+fungsi _json_potong(awal, n) {
+    kembalikan teks_gabung(_json_src[awal:awal + n], "")
+}
 
 fungsi _json_di_akhir() {
     kembalikan _json_pos >= panjang(_json_src)
@@ -205,7 +210,7 @@ fungsi _json_urai_u() {
         naikkan "json_urai: surrogate rendah \\u tanpa pasangan"
     }
     jika kode >= 55296 dan kode < 56320 {
-        jika potong(_json_src, _json_pos, 2) != "\\u" {
+        jika _json_potong(_json_pos, 2) != "\\u" {
             naikkan "json_urai: surrogate tinggi \\u tanpa pasangan"
         }
         _json_pos = _json_pos + 2
@@ -290,13 +295,13 @@ fungsi _json_urai_angka() {
         }
         _json_digit_wajib()
     }
-    kembalikan ke_angka(potong(_json_src, mulai, _json_pos - mulai))
+    kembalikan ke_angka(_json_potong(mulai, _json_pos - mulai))
 }
 
 fungsi _json_cocok_literal(kata) {
     global _json_pos
     variabel n = panjang(kata)
-    jika potong(_json_src, _json_pos, n) == kata {
+    jika _json_potong(_json_pos, n) == kata {
         _json_pos = _json_pos + n
         kembalikan benar
     }
@@ -380,7 +385,13 @@ fungsi _json_urai_larik() {
 
 fungsi json_urai(teks) {
     global _json_pos, _json_src
-    _json_src = teks
+    # daftar() sendiri juga menerima koleksi.
+    jika jenis(teks) != "teks" {
+        variabel g = GalatTipe()
+        g.pesan = "json_urai: harapkan teks, bukan " + jenis(teks)
+        naikkan g
+    }
+    _json_src = daftar(teks)
     _json_pos = 0
     variabel hasil = _json_urai_nilai()
     _json_lewati_spasi()

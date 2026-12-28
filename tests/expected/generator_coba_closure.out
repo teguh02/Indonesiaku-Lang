@@ -1,0 +1,49 @@
+== galat VM tertangkap di dalam generator ==
+bagi nol: Pembagian dengan nol.
+indeks: Indeks list di luar jangkauan (indeks 3, panjang 0).
+7
+== galat VM tertangkap di dalam panggilan balik ==
+[5, "galat: Pembagian dengan nol.", 2]
+["luar: Pembagian dengan nol."]
+teks aman
+== galat VM di badan modul yang diimpor ==
+modul menangkap sendiri: Pembagian dengan nol.
+pengimpor menangkap: Indeks list di luar jangkauan (indeks 5, panjang 0).
+== galat yang tidak ditangkap tetap sampai ke pemanggil ==
+pemanggil: Pembagian dengan nol.
+1
+pemanggil: Variabel tidak terdefinisi 'tidak_ada'.
+== handler generator tertunda tidak menangkap galat pemanggil ==
+dari pemanggil
+Pembagian dengan nol.
+== handler generator hidup lagi setelah dilanjutkan ==
+a
+b
+dalam menangkap: dalam
+c
+luar menangkap: Pembagian dengan nol.
+d
+== dua generator berselang ==
+p0 q0
+ditangkap q galat q
+ditangkap p galat p
+q1 p1
+ditangkap p galat p
+ditangkap q galat q
+habis habis
+== closure dan generator berbagi satu variabel ==
+(2, 100)
+badan melihat 2 100
+(50, 200)
+51
+badan melihat 51 200
+(70, 200) 71
+== closure memegang variabelnya setelah hentikan dan lanjut ==
+[100, 200, 300, 400, 500, "x1"] [100, 200, 300, 400, 500, "x2"] [100, 200, 300, 400, 500, "x2"]
+100 200 300 x
+== closure tetap sah setelah generator gagal atau dibuang ==
+Pembagian dengan nol.
+["akhir"] ["akhir"]
+Pembagian dengan nol.
+["panggilan", 9]
+(1, 100)

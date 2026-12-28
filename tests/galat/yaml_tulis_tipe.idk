@@ -1,0 +1,3 @@
+# Himpunan tidak punya padanan YAML.
+impor yaml
+cetak(yaml.ke_yaml({"db": {"port": himpunan([1])}}))

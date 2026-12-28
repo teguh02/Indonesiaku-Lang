@@ -82,6 +82,7 @@
     "commands": [
       { "command": "indonesiaku.jalankan", "title": "Indonesiaku: Jalankan", "icon": "$(play)" },
       { "command": "indonesiaku.periksa", "title": "Indonesiaku: Periksa (Lint)", "icon": "$(search)" },
+      { "command": "indonesiaku.periksaProduksi", "title": "Indonesiaku: Periksa Produksi (Simbol Tak Terpakai)", "icon": "$(references)" },
       { "command": "indonesiaku.rapikan", "title": "Indonesiaku: Rapikan (Format)", "icon": "$(sparkle)" },
       { "command": "indonesiaku.profil", "title": "Indonesiaku: Profil", "icon": "$(graph-line)" },
       { "command": "indonesiaku.awakutu", "title": "Indonesiaku: Debugger (Awakutu)", "icon": "$(debug)" }
