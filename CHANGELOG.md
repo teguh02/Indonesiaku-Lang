@@ -145,6 +145,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
   berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
   untuk HTTPS, SMTP, dan Redis juga. Diuji `tests/ftp_server.sh`.
+- **`json_urai` dan `json_teks` linear untuk teks non-ASCII.** Teks berisi satu
+  karakter saja di atas U+007F membuat setiap akses karakter menghitung dari
+  awal, jadi biayanya kuadratik: string 32.000 karakter "é" perlu 0,7 detik
+  diurai, sekarang 15 ms. Keluarannya tidak berubah; argumen yang bukan teks kini
+  ditolak dengan pesan yang menyebut sebabnya (tetap `GalatTipe`). Regresi:
+  `tests/pustaka_performa.sh`.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.
