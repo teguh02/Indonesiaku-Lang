@@ -410,6 +410,20 @@ if [ -f tests/builtin_konsisten.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Katalog referensi API di situs harus cocok dengan kode, dan setiap contohnya
+# benar-benar dijalankan. Butuh binary yang baru dibangun di atas.
+if [ -f tests/referensi_api.sh ]; then
+    if bash tests/referensi_api.sh > /tmp/idk_referensi_api.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} referensi_api"
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} referensi_api"
+        sed 's/^/      /' /tmp/idk_referensi_api.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES referensi_api"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Aset ikon pemasang Windows. Berkas .iss tidak pernah dikompilasi di CI
 # Linux/macOS, jadi ikon yang rusak atau terlepas dari .iss baru ketahuan
 # setelah rilis sampai ke pengguna.

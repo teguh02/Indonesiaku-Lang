@@ -64,6 +64,7 @@ README ini sengaja dibuat ringkas.
 | [07_PUSTAKA_STANDAR](website/panduan/07_PUSTAKA_STANDAR.md) | Referensi fungsi bawaan & pustaka standar |
 | [10_MANAJER_PAKET](website/panduan/10_MANAJER_PAKET.md) | `indk paket`: memasang pustaka orang lain |
 | [11_MEMBUAT_PROYEK](website/panduan/11_MEMBUAT_PROYEK.md) | `indk buat`: aplikasi, pustaka, dan plugin siap jalan |
+| [Referensi API](https://idk-lang.web.id/referensi/) | Cari satu fungsi: parameter, galat, contoh (sumber: `website/referensi/katalog.json`) |
 
 - Situs dokumentasi & playground: **[idk-lang.web.id](https://idk-lang.web.id)**
 - Ekstensi VS Code: pasang dari **[Marketplace](https://marketplace.visualstudio.com/items?itemName=teguh02.indonesiaku)** (`code --install-extension teguh02.indonesiaku`) — highlighting, formatter, dan LSP ([detail](editors/vscode-indonesiaku/README.md))

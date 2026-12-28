@@ -12,6 +12,10 @@ Dokumen ini mendaftar semua **fungsi bawaan** (ditulis dalam C, selalu tersedia)
 dan **pustaka standar** (ditulis dalam Indonesiaku, di folder `pustaka/`,
 di-`impor` sesuai kebutuhan).
 
+Mencari satu fungsi? Pakai [Referensi API](https://idk-lang.web.id/referensi/):
+tiap builtin dan modul inti punya halaman sendiri dengan parameter, galat, dan
+contoh. Halaman ini tetap memuat semua modul, termasuk yang belum ada di sana.
+
 Kesalahan pada fungsi bawaan (argumen salah, berkas gagal dibuka, dll.) dapat
 ditangkap dengan `coba/kecuali`, kecuali kesalahan internal seperti indeks di
 luar jangkauan.
