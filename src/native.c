@@ -2228,6 +2228,38 @@ static int bacaSoket(ObjSocket* sock, char* buf, int n) {
     return tugasTungguSoket(sock->fd, POLLIN, sock->batas) ? SOKET_TUNDA : SOKET_HABIS;
 }
 
+// Nasib connect() yang sedang berjalan: 1 = berhasil, -1 = gagal, 0 = belum.
+#ifdef _WIN32
+// WSAPoll() sebelum Windows 10 versi 2004 tidak pernah melaporkan connect()
+// yang gagal; select() melaporkannya lewat himpunan ketiga. Gelung tugas tetap
+// memakai WSAPoll(), jadi tugasnya dibangunkan berkala untuk bertanya di sini.
+#define SAMBUNG_PERIKSA_DETIK 1.0
+static int nasibSambung(indk_socket_t s) {
+    fd_set bisaTulis, gagal;
+    FD_ZERO(&bisaTulis);
+    FD_ZERO(&gagal);
+    FD_SET(s, &bisaTulis);
+    FD_SET(s, &gagal);
+    struct timeval langsung = {0, 0};
+    if (select(0, NULL, &bisaTulis, &gagal, &langsung) <= 0) return 0;
+    return FD_ISSET(s, &gagal) ? -1 : 1;
+}
+#else
+#define SAMBUNG_PERIKSA_DETIK 0      // tanpa batas: poll() melaporkan keduanya
+static int nasibSambung(indk_socket_t s) {
+    struct pollfd p;
+    memset(&p, 0, sizeof(p));
+    p.fd = s;
+    p.events = POLLOUT;
+    if (poll(&p, 1, 0) <= 0) return 0;   // negatif: belum tentu tersambung
+    int galat = 0;
+    socklen_t ukuran = sizeof(galat);
+    bool baik = getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&galat, &ukuran) == 0 &&
+                galat == 0 && (p.revents & (POLLERR | POLLNVAL)) == 0;
+    return baik ? 1 : -1;
+}
+#endif
+
 // connect() untuk soket_sambung() di dalam tugas. Daftar alamat dan soket yang
 // sedang menyambung disimpan di tugas, karena native ini dipanggil lagi dari
 // awal setiap kali tugasnya bangun. Benar = selesai (*hasil soket, atau
@@ -2242,23 +2274,9 @@ static bool sambungTanpaTunggu(indk_socket_t* hasil) {
         bool menunggu = false;
         if (tugas->fdSambung >= 0) {
             s = (indk_socket_t)tugas->fdSambung;
-            struct pollfd p;
-            memset(&p, 0, sizeof(p));
-            p.fd = s;
-            p.events = POLLOUT;
-#ifdef _WIN32
-            int siap = WSAPoll(&p, 1, 0);
-#else
-            int siap = poll(&p, 1, 0);
-#endif
-            if (siap <= 0) {   // negatif: poll gagal, belum tentu tersambung
-                menunggu = true;
-            } else {
-                int galat = 0;
-                socklen_t ukuran = sizeof(galat);
-                tersambung = getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&galat, &ukuran) == 0 &&
-                             galat == 0 && (p.revents & (POLLERR | POLLNVAL)) == 0;
-            }
+            int nasib = nasibSambung(s);
+            tersambung = nasib > 0;
+            menunggu = nasib == 0;
         } else {
             s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
             if (s == INDK_INVALID_SOCKET) {
@@ -2271,7 +2289,8 @@ static bool sambungTanpaTunggu(indk_socket_t* hasil) {
             tugas->fdSambung = (long long)s;
         }
         if (menunggu) {
-            tugasTungguSoket((long long)s, POLLOUT, 0);
+            tugasAdaKemajuan();      // bangun berkala bukan batas waktu
+            tugasTungguSoket((long long)s, POLLOUT, SAMBUNG_PERIKSA_DETIK);
             return false;
         }
         tugas->fdSambung = -1;
