@@ -248,6 +248,9 @@ static bool jalankanGiliran(ObjTugas* tugas) {
     InterpretResult hasil = runPendingCall(tugas->argTertunda);
     if (hasil == INTERPRET_TUNDA) {
         tugas->konteks = vm.konteks;
+        // Consumed here. Left set, a loop that then stops on an error makes
+        // _tugas_jalankan() itself look suspended, and the error is lost.
+        vm.tunda = false;
     } else {
         if (hasil == INTERPRET_OK) {
             tugas->hasil = pop();
