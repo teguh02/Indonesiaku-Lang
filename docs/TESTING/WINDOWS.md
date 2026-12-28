@@ -2929,6 +2929,73 @@ halo lambat
 
 Perlu sekitar 1 detik. Port 127.0.0.1 mulai 18700 dipakai; bila terpakai, port berikutnya dicoba.
 
+#### ASN-03 — Server web serentak: klien diam, dan penutupan yang rapi
+
+Berkas `ASN-03.idk`:
+
+```indonesiaku
+# app.jalankan(serentak=): klien diam tidak menahan, dan penutupan yang rapi
+impor "pustaka/teks.idk"
+impor web
+impor asinkron
+
+app = web.Aplikasi()
+app.rute("GET", "/hai/:nama", fungsi(req) {
+    henti(0.05)
+    kembalikan web.teks(200, "hai " + req["params"]["nama"])
+})
+app.rute("GET", "/matikan", fungsi(req) {
+    app.berhenti()
+    kembalikan web.teks(200, "sampai jumpa ☕")
+})
+
+fungsi sambung() {
+    untuk i dalam rentang(300) {
+        coba { kembalikan soket_sambung("127.0.0.1", 18720) } kecuali GalatOS { henti(0.01) }
+    }
+}
+fungsi minta(jalur) {
+    s = sambung()
+    soket_tulis(s, f"GET {jalur} HTTP/1.1\r\nHost: x\r\n\r\n")
+    balasan = ""
+    potongan = soket_baca(s)
+    selagi potongan != "" {
+        balasan += potongan
+        potongan = soket_baca(s)
+    }
+    soket_tutup(s)
+    kembalikan teks_pisah(balasan, "\r\n\r\n")[1]
+}
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        server = k.mulai(fungsi() {
+            kembalikan app.jalankan(18720, catat = salah, serentak = 10)
+        })
+        diam = sambung()
+        t = [k.mulai(fungsi() { kembalikan minta("/hai/dunia") }) untuk i dalam rentang(3)]
+        cetak([x.tunggu() untuk x dalam t])
+        cetak(minta("/matikan"))
+        cetak("klien diam diputus:", soket_baca(diam) == "")
+        soket_tutup(diam)
+        cetak("dilayani:", server.tunggu())
+    })
+})
+```
+
+Jalankan `indk ASN-03.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+["hai dunia", "hai dunia", "hai dunia"]
+sampai jumpa ☕
+klien diam diputus: benar
+dilayani: 5
+```
+
+Perlu sekitar 5 detik: klien yang diam diputus 5 detik sesudah `berhenti()`. Memakai port 127.0.0.1:18720.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
@@ -3572,6 +3639,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
 | OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
 | OTO-51 | `asinkron_acak.sh` | `asinkron_acak.sh: SEMUA LULUS (60 benih)` — modul `asinkron` dengan urutan giliran dikocok |
+| OTO-52 | `web_serentak_server.sh` | `web_serentak_server: N lulus, 0 gagal` — `app.jalankan(serentak=)`: 1000 koneksi, penutupan, dan (Linux) kebocoran. `N` berbeda per OS |
 
 ## 6. Uji khusus Windows
 

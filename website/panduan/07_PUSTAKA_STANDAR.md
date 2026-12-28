@@ -689,7 +689,7 @@ ditangkap `coba/kecuali`. Untuk server **dan klien** HTTP, gunakan
 
 | Fungsi | Deskripsi |
 |--------|-----------|
-| `soket_dengar(port [, alamat])` | Buat soket server. `alamat` bawaan `"127.0.0.1"`; `"0.0.0.0"` untuk semua antarmuka (wajib di dalam container). Hanya dua nilai itu yang diterima. Satu port hanya untuk satu server: `soket_dengar` kedua pada port yang sedang dipakai gagal, di semua OS |
+| `soket_dengar(port [, alamat [, antrean]])` | Buat soket server. `alamat` bawaan `"127.0.0.1"`; `"0.0.0.0"` untuk semua antarmuka (wajib di dalam container). Hanya dua nilai itu yang diterima. `antrean` (bawaan 16) adalah jumlah koneksi yang boleh menunggu `soket_terima()`; OS bisa memotongnya. Satu port hanya untuk satu server: `soket_dengar` kedua pada port yang sedang dipakai gagal, di semua OS |
 | `soket_terima(server)` | Blocking (di dalam tugas `asinkron`: hanya menunda tugas itu): terima koneksi → soket klien |
 | `soket_baca(klien)` | Baca data yang diterima (satu recv) → string |
 | `soket_tulis(klien, teks)` | Kirim teks → jumlah byte |
@@ -1217,7 +1217,7 @@ gelung soket yang sudah ada tetap dipakai.
 | `app.gunakan(mw)` | Middleware `mw(req, teruskan)` |
 | `app.galat(penangan)` | Timpa respons 500 bawaan dengan `penangan(req, e)` |
 | `app.tangani(mentah)` | Teks request → teks respons |
-| `app.jalankan(port, batas_waktu, maks_permintaan, catat, alamat, tenggat)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
+| `app.jalankan(port, batas_waktu, maks_permintaan, catat, alamat, tenggat, serentak)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
 | `app.berhenti()` | Hentikan gelung **setelah** balasan saat ini terkirim |
 | `app.pantau(kesehatan, kesiapan, periksa_siap, metrik)` | Rute `/health`, `/ready`, `/metrics` (Prometheus) dan header `X-Request-ID`; lihat *Observability* di bawah |
 | `app.metrik_teks()` | Teks metrics format Prometheus (setelah `pantau()`) |
@@ -1258,11 +1258,12 @@ Parameternya:
 | `catat` | `benar` | Tulis satu baris log per permintaan |
 | `alamat` | `"127.0.0.1"` | Alamat dengar; `"0.0.0.0"` untuk container |
 | `tenggat` | `30` | Detik untuk membaca satu permintaan utuh; `0` berarti tanpa batas |
+| `serentak` | `1` | Jumlah koneksi yang dilayani sekaligus; lihat di bawah. Tulis dengan namanya: `serentak = 100` |
 
 `batas_waktu` memutus klien yang **diam**, `tenggat` memutus klien yang terus
 mengirim tetapi terlalu lambat. Keduanya perlu: selama satu permintaan dibaca,
-klien lain menunggu. `tenggat` diperiksa di antara dua baca, jadi koneksi bisa
-bertahan paling lama `tenggat` + `batas_waktu`. Naikkan `tenggat` bila aplikasi menerima unggahan besar
+klien lain menunggu (kecuali dengan `serentak`). `tenggat` diperiksa di antara
+dua baca, jadi koneksi bisa bertahan paling lama `tenggat` + `batas_waktu`. Naikkan `tenggat` bila aplikasi menerima unggahan besar
 lewat jaringan lambat; 1 MB dalam 30 detik berarti sekitar 35 KB per detik.
 
 Berhenti dari dalam penangan:
@@ -1285,9 +1286,45 @@ log.atur(berkas = "server.log")          # alihkan ke berkas
 log.ambil_pencatat("web").atur_ambang(log.PERINGATAN)   # hanya 4xx/5xx
 ```
 
-> **Batas yang jujur:** `jalankan()` melayani **satu permintaan pada satu
-> waktu**. VM Indonesiaku satu utas dan belum punya thread, jadi belum ada
-> worker paralel. Untuk beban publik, taruh reverse proxy (Nginx, Caddy) di
+**Melayani banyak koneksi: `serentak`.** Bawaannya satu permintaan pada satu
+waktu: klien yang lambat menahan semua yang lain. Dengan `serentak = 100`, tiap
+koneksi menjadi tugas [`asinkron`](#247-pustakaasinkronidk--tugas-serentak-dalam-satu-utas),
+paling banyak 100 sekaligus, dan sisanya mengantre di sistem operasi:
+
+```indonesiaku-takjalan
+app.rute("GET", "/cuaca", fungsi(req) {
+    # Permintaan lain tetap dilayani selama menunggu layanan ini.
+    r = http_ambil("http://layanan.dalam/cuaca")
+    kembalikan web.json(200, r.badan)
+})
+app.jalankan(8080, serentak = 100)
+```
+
+Ini menolong bila permintaan banyak **menunggu jaringan**: klien lambat,
+`http_ambil()` tanpa TLS, Redis, atau PostgreSQL. Tetap satu utas dan satu inti,
+jadi penangan yang menghitung, membaca berkas, memakai SQLite, membuka TLS, atau
+memanggil `hash_sandi()` masih menahan semua permintaan.
+
+Periksa tiga hal sebelum menyalakannya:
+
+- **Data bersama.** Permintaan lain bisa berjalan setiap kali penangan menunggu.
+  Pola "baca, tunggu, tulis" bisa menimpa perubahan permintaan lain; contohnya
+  ada di §2.47.
+- **Koneksi bersama.** Satu koneksi `pg`, `my`, atau `redis` tidak boleh dipakai
+  dua permintaan sekaligus, karena jawabannya bisa tertukar. Buka koneksi di
+  dalam penangan. Untuk `db` (SQLite), jangan menunggu di antara `db_mulai()` dan
+  `db_komit()`.
+- **Kedalaman panggilan.** Penangan berjalan di dalam tugas yang batasnya 256
+  panggilan bersarang, bukan 1000.
+
+`berhenti()` lalu menutup port, menyelesaikan semua permintaan yang sudah
+diterima utuh, dan memutus klien yang permintaannya belum lengkap setelah 5
+detik. Penangan yang tidak pernah selesai menahan penutupan; batasi dengan
+`asinkron.batas_waktu()`. Bila berkas terbuka (fd) habis, koneksi baru ditunda
+sampai koneksi lain selesai.
+
+> **Batas yang jujur:** satu proses ini hanya memakai satu inti CPU, dengan atau
+> tanpa `serentak`. Untuk beban publik, taruh reverse proxy (Nginx, Caddy) di
 > depannya dan jangan perlakukan ini sebagai server produksi mandiri.
 
 ```indonesiaku-takjalan
@@ -1595,8 +1632,8 @@ akan mengunci semua pengguna lama di luar. Garam 16 byte diambil dari
 Bawaannya **600.000 iterasi**, mengikuti rekomendasi OWASP untuk
 PBKDF2-HMAC-SHA256. Terukur: 100k ≈ 0,14 s, 210k ≈ 0,32 s, 600k ≈ 0,79 s.
 
-> **Biaya itu disengaja — itulah pertahanannya.** Tapi server ini melayani
-> satu permintaan pada satu waktu, jadi **setiap login memblokir server
+> **Biaya itu disengaja — itulah pertahanannya.** Tapi server ini hanya punya
+> satu utas, juga dengan `serentak`, jadi **setiap login memblokir server
 > ~0,8 detik**. Turunkan lewat argumen `iterasi` bila beban menuntut, sadar
 > bahwa itu memperlemah pertahanan terhadap pemecahan offline.
 
@@ -1761,6 +1798,7 @@ ditolak dengan `GalatWeb`.
 |---|---|---|
 | `indk_http_permintaan_total{metode,status}` | counter | Permintaan yang dijawab. Metode di luar GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS digabung jadi `LAIN` |
 | `indk_http_durasi_detik` | histogram | Durasi nyata `tangani()`, termasuk waktu menunggu, bucket bawaan Prometheus (5 ms – 10 s); p50/p95 lewat `histogram_quantile()` |
+| `indk_http_koneksi_aktif` | gauge | Koneksi yang sedang dilayani. Hanya ada selama `app.jalankan()` berjalan dengan `serentak` lebih dari 1 |
 | `indk_mulai_detik` | gauge | Waktu `pantau()` dipanggil — tanda proses baru restart |
 
 Path **tidak** dijadikan label: tiap `/todos/123` akan menjadi deret waktu
@@ -5133,8 +5171,8 @@ membaca dan menulis.
   generator, atau badan modul yang sedang diimpor. Hasilnya tetap benar, hanya
   tidak serentak. `kelompok()` dan `tunggu()` di sana menaikkan galat.
 
-`app.jalankan()` milik modul `web` belum melayani permintaan secara serentak.
-Debugger `indk awakutu` belum mengenal tugas: langkah dan tumpukan hanya
+Server web memakainya lewat `app.jalankan(port, serentak = N)`; lihat §*Menjalankan
+server* pada modul `web`. Debugger `indk awakutu` belum mengenal tugas: langkah dan tumpukan hanya
 memperlihatkan tugas yang sedang berjalan.
 
 **Kapan memakainya?** Bila program menghabiskan waktu untuk **menunggu** beberapa

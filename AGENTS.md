@@ -693,7 +693,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   f-string:** f-strings call `ke_teks`, which that module redefines as its
   UTF-8 decoder. A script named `berkas.idk` in `examples/` shadows the module,
   which is why the `aliran` golden does not import it.
-- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`diri._id_terakhir`, also `req["id"]`), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method. Measure elapsed time with the internal `_jam_monoton()`, not `jam()`, which is CPU time and stands still while a handler waits.
+- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`req["id"]`; `diri._id_terakhir` is written right before `tangani()` returns and is only valid until the caller suspends, since with `jalankan(serentak=)` another request may then run), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method. The server loop must call `diri.tangani()`, never `_tangani()`: subclasses override it, e.g. for access checks. Measure elapsed time with the internal `_jam_monoton()`, not `jam()`, which is CPU time and stands still while a handler waits.
 - **File transfer (Fase 17) lives in `pustaka/berkas.idk` + `pustaka/jaringan.idk`
   over internal natives in `src/sistem.c`** (`_info_lengkap`, `_ganti_nama`,
   `_salin_berkas`, `_buat_eksklusif`, `_hapus_tautan`, `_sha256_berkas`) and
@@ -740,6 +740,14 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   Read sockets through `bacaSoket()`. `GalatDibatalkan` is not a `Galat` on
   purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
   (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
+- **`app.jalankan(serentak=N)` (`_jalankan_serentak` in `pustaka/web.idk`)** runs
+  each connection as a task; `serentak=1` must keep the old loop. Both share
+  `_layani()`, so per-connection behaviour goes there. Wait for a free slot
+  BEFORE `soket_terima()`, so the excess stays in the kernel backlog. Loop state
+  is in `g`, one per call (an app may serve two ports), and `g["aktif"]` counts
+  a connection before its task first runs. `berhenti()` must wake the loop both
+  from the accept (closes the listening socket) and from the slot wait.
+  Anything kept on `diri` during a request is shared by concurrent requests.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
   (MIME, no network).** Every header value goes through `_satu_baris` and every
   command through `_perintah`, which both reject CR/LF -- never write to the

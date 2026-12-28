@@ -84,7 +84,7 @@ Daftar lengkap fungsi bawaan dan pustaka standar.
 
 ### 8. [Deployment](08_DEPLOYMENT.md)
 Menaruh server Indonesiaku di internet tanpa membuat lubang.
-- Batas yang harus disadari: satu permintaan pada satu waktu
+- Batas yang harus disadari: satu utas, dan bawaannya satu permintaan pada satu waktu
 - Risiko membuka port, termasuk Docker yang menembus `ufw`
 - Dockerfile dua tahap, pengguna non-root, mengikat `0.0.0.0` di container
 - Compose dengan isolasi proses dan batas resource

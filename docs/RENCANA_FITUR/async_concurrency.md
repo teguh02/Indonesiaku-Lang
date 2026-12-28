@@ -380,7 +380,7 @@ Setiap baris satu PR. **V1 berhenti di langkah 3.**
 | 0 ✅ | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
 | 1 ✅ | `KonteksVm` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
 | 2 ✅ | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
-| 3 | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
+| 3 ✅ | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
 | V2 | TLS menunda; kolam utas C untuk DNS, PBKDF2, proses; kolam koneksi DB | `src/tls.c`, `src/sistem.c` |
 | V3 | Beberapa proses worker untuk banyak inti, bila ada kebutuhan terukur | `src/sistem.c` |
 
@@ -464,6 +464,21 @@ bisa diubah sebelum langkah 2 dirilis.
 - Semua tugas yang saling menunggu dilaporkan sebagai `GalatNilai` ("jalan
   buntu"), bukan menggantung.
 - Yang membatasi pembersihan saat pembatalan adalah `asinkron.lindungi()`.
+
+**Penyesuaian saat langkah 3 dikerjakan** (kode: `_jalankan_serentak()` di
+`pustaka/web.idk`):
+
+- Tempat kosong ditunggu **sebelum** `soket_terima()`, jadi kelebihan koneksi mengantre di kernel dan tidak memakai fd.
+- Backlog menjadi argumen ketiga `soket_dengar()`, bukan angka baru untuk semua
+  server: tanpa `serentak` tetap 16.
+- Penutupan: port ditutup dulu, permintaan yang sudah utuh diselesaikan, dan
+  klien yang masih mengirim ditunggu paling lama 5 detik. Tidak ada batas untuk
+  penangan yang sedang berjalan.
+- `soket_terima()` yang gagal (misalnya fd habis) dicoba lagi selama masih ada
+  koneksi aktif.
+- Satu koneksi database yang dipakai bersama oleh dua permintaan serentak belum
+  dicegah, hanya didokumentasikan. Pencegahannya menyusul bersama kolam koneksi
+  di V2.
 
 ## 12. Risiko
 

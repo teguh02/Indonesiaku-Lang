@@ -17,6 +17,17 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Server web serentak: `app.jalankan(port, serentak = N)` (Fase 20 langkah
+  3).** Tiap koneksi menjadi tugas `asinkron`, paling banyak `N` sekaligus, jadi
+  klien atau layanan yang lambat tidak lagi menahan permintaan lain. Bawaannya
+  tetap `1` dengan gelung lama. `berhenti()` menyelesaikan permintaan yang sudah
+  diterima utuh dan memutus klien yang masih diam setelah 5 detik; kehabisan fd
+  menunda koneksi baru alih-alih mematikan server. ID permintaan kini milik
+  permintaannya sendiri, dan `pantau()` menambah gauge `indk_http_koneksi_aktif`.
+  Tetap satu utas: TLS, SQLite, berkas, dan `hash_sandi()` menahan semua
+  permintaan. Juga baru: argumen ketiga `soket_dengar(port, alamat, antrean)`.
+  Diuji golden `web_serentak` dan
+  `tests/web_serentak_server.sh` (1000 koneksi, kebocoran, penutupan).
 - **Tugas serentak: modul `asinkron` (Fase 20 langkah 2).** `jalankan`,
   `kelompok` (dengan `batas`), `Tugas.tunggu`/`batalkan`, `batas_waktu`,
   `lindungi`, dan `tidur`, tanpa kata kunci baru. Di dalam tugas, `henti()` dan
@@ -24,7 +35,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `soket_tulis`, `soket_sambung`) hanya menunda tugas itu; di luar `asinkron`
   perilakunya tidak berubah. Kelas galat bawaan baru `GalatDibatalkan` bukan
   turunan `Galat`. Tetap menahan semua tugas: TLS, DNS, SQLite, berkas, proses,
-  dan hitungan panjang. `app.jalankan()` belum serentak. Diuji golden
+  dan hitungan panjang. Diuji golden
   `tugas_dasar`/`tugas_soket` dan `tests/asinkron_acak.sh`, yang mengocok urutan
   giliran. Panduan: `07_PUSTAKA_STANDAR.md` §2.47.
 
