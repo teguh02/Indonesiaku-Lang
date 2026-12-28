@@ -104,6 +104,18 @@ fungsi utama() {
         })
     })
 
+    # Dibatalkan pada giliran yang sama dengan lepasnya kunci: tidak ditulis.
+    pemegang = buka(5000)
+    asinkron.kelompok(fungsi(k) {
+        db_eksekusi(pemegang, "BEGIN IMMEDIATE")
+        t = k.mulai(fungsi() { db_eksekusi(d, "INSERT INTO t VALUES ('terlambat')") })
+        henti(0.05)
+        db_komit(pemegang)
+        t.batalkan()
+    })
+    db_tutup(pemegang)
+    cetak("terlambat" dalam isi(d))
+
     # Transaksi milik tugas lain tidak bisa ditutup dari sini.
     asinkron.kelompok(fungsi(k) {
         k.mulai(fungsi() {
