@@ -22,3 +22,5 @@ salah ["DISCONNECT"]
 == tutup() selagi menyambung ulang
 tersambung: salah
 klien MQTT ditutup selagi menyambung salah
+== broker mati terdeteksi walau terima() terus dibatalkan
+broker MQTT tidak menjawab PINGREQ
