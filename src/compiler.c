@@ -3146,23 +3146,26 @@ static void assertStatement() {
     patchJump(doneJump);
 }
 
-// `impor a.b.c` / `dari a.b impor x` -- reads a dotted module name into `out`.
-// Returns the constant index of the name string.
-static uint8_t moduleNameConstant() {
-    char name[256];
+#define MODULE_NAME_SIZE 256
+
+// `impor a.b.c` / `dari a.b impor x` -- reads a dotted module name into `name`
+// (MODULE_NAME_SIZE bytes). Returns its length, or -1 after reporting an error.
+// Callers take the name from this buffer, never back out of the constant
+// table: after an error, constant 0 may not exist or may not be a string.
+static int parseModuleName(char* name) {
     int len = 0;
     do {
         consume(TOKEN_IDENTIFIER, "Harapkan nama modul.");
-        if (len + parser.previous.length + 1 >= (int)sizeof name) {
+        if (len + parser.previous.length + 1 >= MODULE_NAME_SIZE) {
             error("Nama modul terlalu panjang.");
-            return 0;
+            return -1;
         }
         if (len > 0) name[len++] = '.';
         memcpy(name + len, parser.previous.start, parser.previous.length);
         len += parser.previous.length;
     } while (match(TOKEN_DOT));
     name[len] = '\0';
-    return makeConstant(OBJ_VAL(copyString(name, len)));
+    return len;
 }
 
 // The name a module is bound to: last component of a dotted path, so
@@ -3187,15 +3190,17 @@ static void importStatement() {
     }
 
     // impor nama[.sub] [sebagai alias]
-    uint8_t nameConst = moduleNameConstant();
-    ObjString* dotted = AS_STRING(currentChunk()->constants.values[nameConst]);
+    char name[MODULE_NAME_SIZE];
+    int len = parseModuleName(name);
+    if (len < 0) return;
+    uint8_t nameConst = makeConstant(OBJ_VAL(copyString(name, len)));
 
     uint8_t binding;
     if (match(TOKEN_SEBAGAI)) {
         consume(TOKEN_IDENTIFIER, "Harapkan nama alias setelah 'sebagai'.");
         binding = identifierConstant(&parser.previous);
     } else {
-        binding = defaultBindingName(dotted->chars, dotted->length);
+        binding = defaultBindingName(name, len);
     }
 
     emitBytes(OP_IMPORT_MODULE, nameConst);
@@ -3204,7 +3209,10 @@ static void importStatement() {
 
 // dari modul impor a [sebagai x] [, b [sebagai y]]...
 static void fromImportStatement() {
-    uint8_t nameConst = moduleNameConstant();
+    char name[MODULE_NAME_SIZE];
+    int len = parseModuleName(name);
+    if (len < 0) return;
+    uint8_t nameConst = makeConstant(OBJ_VAL(copyString(name, len)));
     consume(TOKEN_IMPOR, "Harapkan 'impor' setelah nama modul.");
 
     emitBytes(OP_IMPORT_MODULE, nameConst);   // module stays on the stack
