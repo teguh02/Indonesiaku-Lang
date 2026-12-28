@@ -23,6 +23,11 @@ app.pantau(periksa_siap = fungsi() { kembalikan siap[0] })
 app.rute("GET", "/halo", fungsi(req) {
     kembalikan web.teks(200, "halo")
 })
+# Menunggu tanpa memakai CPU, seperti penangan yang menunggu database.
+app.rute("GET", "/lambat", fungsi(req) {
+    henti(0.3)
+    kembalikan web.teks(200, "lambat")
+})
 app.rute("GET", "/meledak", fungsi(req) {
     naikkan web.GalatWeb("sengaja meledak")
 })

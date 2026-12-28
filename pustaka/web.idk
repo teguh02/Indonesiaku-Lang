@@ -880,13 +880,15 @@ kelas Aplikasi {
     # supaya pemanggil lama -- termasuk contoh di panduan yang memanggil
     # app.tangani(mentah) langsung -- tetap bekerja.
     tangani(mentah, peer = kosong) {
-        variabel mulai = jam()
+        # Waktu nyata, bukan jam(): menunggu database atau layanan lain tidak
+        # memakai CPU, tetapi klien tetap menunggunya.
+        variabel mulai = _jam_monoton()
         # ID dibuat SEBELUM mengurai: permintaan rusak (400) pun mendapat ID
         # yang bisa dicocokkan dengan baris lognya.
         diri._id_terakhir = _web_bita_ke_heks(acak_bita(8))
         variabel res = diri._tangani(mentah, peer)
         jika diri.pantau_aktif {
-            diri._rekam(_web_metode_dari(mentah), _web_status_dari(res), jam() - mulai)
+            diri._rekam(_web_metode_dari(mentah), _web_status_dari(res), _jam_monoton() - mulai)
             res = _web_sisip_header(res, [["X-Request-ID", diri._id_terakhir]])
         }
         kembalikan res
@@ -1079,7 +1081,7 @@ kelas Aplikasi {
     # Field terstruktur (`data`) hanya tampil bila log.atur(format="json");
     # baris teks tetap "GET /x 200 1.2ms" seperti sebelumnya.
     _catat(metode, path, status, mulai) {
-        variabel ms = bulatkan((jam() - mulai) * 1000, 1)
+        variabel ms = bulatkan((_jam_monoton() - mulai) * 1000, 1)
         variabel pesan = metode + " " + path + " " + ke_teks(status)
         pesan = pesan + " " + ke_teks(ms) + "ms"
         variabel data = {"request_id": diri._id_terakhir, "metode": metode,
@@ -1160,7 +1162,7 @@ kelas Aplikasi {
                 }
                 variabel klien = soket_terima(server)
                 dilayani = dilayani + 1
-                variabel mulai = jam()
+                variabel mulai = _jam_monoton()
                 coba {
                     soket_batas_waktu(klien, batas_waktu)
                     variabel mentah = baca_permintaan(klien, diri.maks_badan, tenggat)

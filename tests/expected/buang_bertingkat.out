@@ -1,0 +1,14 @@
+{"a": 1} [20, 30]
+{} [20]
+{"b": 2} [10, 30] {"a": 1, "b": 2} [10, 20, 30]
+salah benar benar
+{"z": 2} [[1, 2], [4]] salah ["x", "l", "o"]
+[[1, 2], [4]]
+[10, 30] {"b": 2}
+[2, 3]
+kunci: Kunci 'z' tidak ada di kamus.
+indeks: Indeks list di luar jangkauan (indeks 9, panjang 3).
+atribut: Hanya objek yang memiliki properti.
+atribut: Properti tidak terdefinisi 'tiada'.
+tipe: Tupel tidak dapat diubah.
+{"a": 1, "b": 2} (1, 2)

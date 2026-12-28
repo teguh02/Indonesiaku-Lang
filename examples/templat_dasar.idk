@@ -55,6 +55,8 @@ variabel tolak = [
     ["operator", "{{ a + b }}", "'+' tidak diizinkan"],
     ["variabel tidak ada", "{{ tidakada }}", "tidak ada di data"],
     ["untuk tanpa penutup", "{% untuk x dalam xs %}y", "akhiruntuk"],
+    ["jika tanpa penutup", "{% jika a %}y", "'akhirjika' tidak ditemukan"],
+    ["jika-selain tanpa penutup", "{% jika a %}y{% selain %}z", "'akhirjika' tidak ditemukan"],
     ["kurung tidak ditutup", "<p>{{ a", "tanpa '}}'"],
     ["tag tidak dikenal", "{% jalankan os %}", "tidak dikenal"],
     ["impor modul, bukan berkas templat", "{% impor os %}", "tanda kutip"]

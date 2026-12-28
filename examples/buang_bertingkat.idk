@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# 'buang' dengan sasaran bertingkat: seperti `del` Python, hanya bagian TERAKHIR
+# yang dihapus dan semua bagian sebelumnya hanya dibaca. Dulu bagian pertama yang
+# dihapus, jadi `buang o.k["b"]` membuang seluruh atribut `k`.
+
+kelas K {
+    init() {
+        diri.k = {"a": 1, "b": 2}
+        diri.d = [10, 20, 30]
+        diri.anak = kosong
+    }
+    buang_kunci() { buang diri.k["b"] }
+    buang_urutan(i) { buang diri.d[i] }
+    buang_cucu() { buang diri.anak.k["a"] }
+    daftarnya() { kembalikan diri.d }
+    pilih(nama) { kembalikan diri.k jika nama == "k" selain diri.d }
+}
+
+fungsi atribut_berindeks() {
+    o = K()
+    o.buang_kunci()
+    o.buang_urutan(0)
+    cetak(o.k, o.d)
+    buang o.k["a"]
+    buang o.d[-1]
+    cetak(o.k, o.d)
+}
+
+fungsi atribut_bertingkat() {
+    o = K()
+    o.anak = K()
+    o.buang_cucu()
+    buang o.anak.d[1]
+    cetak(o.anak.k, o.anak.d, o.k, o.d)
+    buang o.anak.d
+    cetak(punya_atribut(o.anak, "d"), punya_atribut(o.anak, "k"), punya_atribut(o, "d"))
+}
+
+fungsi wadah_bertingkat() {
+    d = {"x": {"y": 1, "z": 2}, "l": [[1, 2], [3, 4]], "o": K()}
+    buang d["x"]["y"]
+    buang d["l"][1][0]
+    buang d["o"].k
+    cetak(d["x"], d["l"], punya_atribut(d["o"], "k"), kunci(d))
+    buang d["l"][0:1][0]        # yang berubah salinan irisannya, bukan d
+    cetak(d["l"])
+}
+
+fungsi lewat_panggilan() {
+    o = K()
+    buang o.daftarnya()[1]
+    buang o.pilih(nama = "k")["a"]
+    cetak(o.d, o.k)
+    isi = [1, 2, 3]
+    fungsi beri() { kembalikan isi }
+    buang beri()[0]             # dulu menghapus nama `beri`
+    cetak(beri())
+}
+
+fungsi galat() {
+    o = K()
+    coba { buang o.k["z"] } kecuali GalatKunci sebagai e { cetak("kunci:", e.pesan) }
+    coba { buang o.d[9] } kecuali GalatIndeks sebagai e { cetak("indeks:", e.pesan) }
+    coba { buang o.k.z } kecuali GalatAtribut sebagai e { cetak("atribut:", e.pesan) }
+    coba { buang o.tiada["a"] } kecuali GalatAtribut sebagai e { cetak("atribut:", e.pesan) }
+    o.d = (1, 2)
+    coba { buang o.d[0] } kecuali GalatTipe sebagai e { cetak("tipe:", e.pesan) }
+    cetak(o.k, o.d)
+}
+
+atribut_berindeks()
+atribut_bertingkat()
+wadah_bertingkat()
+lewat_panggilan()
+galat()

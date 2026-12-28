@@ -734,6 +734,7 @@ void initVM() {
     defineNative("db_batal", nativeFnDbBatal);
 
     defineNative("jam", clockNative);
+    defineNative("_jam_monoton", nativeFnJamMonoton);  // internal: durasi di pustaka/web.idk
     defineNative("min", nativeFnMin);
     defineNative("max", nativeFnMax);
     defineNative("abs", nativeFnAbs);

@@ -1,0 +1,3 @@
+[baris 3, kolom 11] Kesalahan di ')': Hasil panggilan tidak dapat di-'buang'.
+    buang o.m()
+              ^

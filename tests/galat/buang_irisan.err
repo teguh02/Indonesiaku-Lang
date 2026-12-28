@@ -1,0 +1,3 @@
+[baris 2, kolom 15] Kesalahan di ']': Irisan tidak dapat di-'buang'.
+    buang o[0][0:2]
+                  ^

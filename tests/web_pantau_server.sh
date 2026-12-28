@@ -150,6 +150,23 @@ periksa "histogram count naik 5" "$((HITUNG_SEBELUM + 5))" "$(metrik indk_http_d
 periksa "bucket +Inf sama dengan count" "$(metrik indk_http_durasi_detik_count)" \
     "$(metrik 'indk_http_durasi_detik_bucket{le="+Inf"}')"
 
+# Durasi adalah waktu nyata: 0,3 detik menunggu harus tercatat di histogram
+# dan di log. Dulu yang diukur waktu CPU, sehingga tercatat sekitar 0.
+JUMLAH_SEBELUM="$(metrik indk_http_durasi_detik_sum)"
+CEPAT_SEBELUM="$(metrik 'indk_http_durasi_detik_bucket{le="0.25"}')"
+kirim GET /lambat
+sleep 0.2
+kirim GET /metrics
+periksa "histogram sum memuat waktu menunggu" "ya" \
+    "$(awk -v a="$JUMLAH_SEBELUM" -v b="$(metrik indk_http_durasi_detik_sum)" \
+        'BEGIN { print (b - a > 0.25 ? "ya" : "tidak: " b - a) }')"
+# Hanya /metrics sebelumnya yang masuk bucket 0.25; /lambat di atasnya.
+periksa "/lambat tidak masuk bucket 0.25" "$((CEPAT_SEBELUM + 1))" \
+    "$(metrik 'indk_http_durasi_detik_bucket{le="0.25"}')"
+periksa "log durasi_ms memuat waktu menunggu" "ya" \
+    "$(grep '"path":"/lambat"' "$LOG" | sed 's/.*"durasi_ms":\([0-9.]*\).*/\1/' \
+        | awk '{ v = $1 } END { print (v > 250 ? "ya" : "tidak: " v) }')"
+
 # Galat penangan di stderr membawa ID yang dilihat klien.
 if grep -q "(id $RID_500): sengaja meledak" "$LOG"; then
     periksa "galat 500 di log membawa X-Request-ID" "ya" "ya"

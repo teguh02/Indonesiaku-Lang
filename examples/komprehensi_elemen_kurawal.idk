@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Elemen komprehensi yang diakhiri '}' (literal kamus, fungsi anonim): `untuk`
+# sesudahnya milik komprehensi, jadi variabelnya tidak bocor ke fungsi. Dulu ia
+# dianggap pernyataan `untuk` dan membayangi nama global yang sama.
+
+e = "global"
+
+fungsi kamus_di_daftar(x) {
+    hasil = [{"a": e} untuk e dalam x]
+    kembalikan [hasil, e]
+}
+
+fungsi kamus_tersaring(x) {
+    hasil = [{"a": e} untuk e dalam x jika e > 1]
+    kembalikan [hasil, e]
+}
+
+fungsi kamus_di_kamus(x) {
+    hasil = {e: {"kuadrat": e * e} untuk e dalam x}
+    kembalikan [hasil, e]
+}
+
+fungsi fungsi_di_kamus(x) {
+    hasil = {e: fungsi() { kembalikan 7 } untuk e dalam x}
+    kembalikan [hasil[1](), e]
+}
+
+fungsi banyak_baris(x) {
+    hasil = [{
+        "a": e,
+        "b": {"c": [e]}
+    } untuk e dalam x]
+    kembalikan [hasil, e]
+}
+
+fungsi di_argumen(x) {
+    hasil = daftar({"a": e} untuk e dalam x)
+    kembalikan [hasil, e]
+}
+
+fungsi sesudah_selain(x, c) {
+    hasil = kosong jika c selain {e: {"a": 1} untuk e dalam x}
+    kembalikan [hasil, e]
+}
+
+fungsi bawaan_kamus(x) {
+    hasil = [fungsi(o = {}) { kembalikan o } untuk e dalam x]
+    kembalikan [hasil[0](), e]
+}
+
+cetak(kamus_di_daftar([1, 2]))
+cetak(kamus_tersaring([1, 2]))
+cetak(kamus_di_kamus([1, 2]))
+cetak(fungsi_di_kamus([1]))
+cetak(banyak_baris([1]))
+cetak(di_argumen([1, 2]))
+cetak(sesudah_selain([1], salah))
+cetak(bawaan_kamus([1]))
+
+# Pernyataan `untuk` sesudah penutup blok tetap mengisi variabel fungsi (K21).
+fungsi pernyataan(x) {
+    jika panjang(x) > 0 { e = "awal" } untuk e dalam x { }
+    kembalikan e
+}
+
+fungsi di_dalam_blok(x) {
+    selagi benar {
+        opsi = {"a": 1}
+        untuk e dalam x { opsi["a"] = e }
+        hentikan
+    }
+    kembalikan [opsi, e]
+}
+
+fungsi di_blok_selain(x) {
+    jika panjang(x) == 0 { cetak("kosong") } selain { cetak("isi"); untuk e dalam x { } }
+    kembalikan e
+}
+
+cetak(di_blok_selain([5]))
+cetak(pernyataan([1, 2]), di_dalam_blok([3, 4]), e)

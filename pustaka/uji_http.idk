@@ -361,11 +361,7 @@ kelas KlienUji {
         variabel r = ResponsUji(metode, jalur, balasan)
         untuk k dalam r._kuki_baris {
             jika k[2] {
-                # hapus_kunci, bukan `buang diri.kuki[...]`: bentuk itu saat ini
-                # menghapus atribut `kuki` itu sendiri (bug kompilator).
-                jika k[0] dalam diri.kuki {
-                    hapus_kunci(diri.kuki, k[0])
-                }
+                jika k[0] dalam diri.kuki { buang diri.kuki[k[0]] }
             } selain {
                 diri.kuki[k[0]] = k[1]
             }

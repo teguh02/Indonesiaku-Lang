@@ -93,6 +93,28 @@ double sistemWaktuCpu(void) {
 #endif
 }
 
+double sistemJamMonoton(void) {
+#ifdef _WIN32
+    // Neither call can fail on Windows XP and later (Microsoft documentation).
+    LARGE_INTEGER frekuensi, hitungan;
+    QueryPerformanceFrequency(&frekuensi);
+    QueryPerformanceCounter(&hitungan);
+    return (double)hitungan.QuadPart / (double)frekuensi.QuadPart;
+#else
+    struct timespec kini;
+    clock_gettime(CLOCK_MONOTONIC, &kini);
+    return (double)kini.tv_sec + (double)kini.tv_nsec / 1e9;
+#endif
+}
+
+// _jam_monoton() -> detik. Selisih dua panggilan = waktu nyata yang berlalu;
+// jam() mengukur waktu CPU dan berhenti selama menunggu.
+Value nativeFnJamMonoton(int argCount, Value* args) {
+    (void)argCount;
+    (void)args;
+    return NUMBER_VAL(sistemJamMonoton());
+}
+
 // Refuse `nama` under --sandbox. Returns true (and leaves a GalatIzin
 // pending) when refused.
 static bool ditolakSandbox(const char* nama) {

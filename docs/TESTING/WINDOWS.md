@@ -448,6 +448,36 @@ stdout yang diharapkan:
 ```
 
 
+#### ULG-04 — Komprehensi dengan elemen berakhiran `}` tidak membocorkan variabelnya
+
+Berkas `ULG-04.idk`:
+
+```indonesiaku
+# Elemen komprehensi yang diakhiri '}': variabelnya tidak bocor
+e = "global"
+fungsi f(x) {
+    hasil = [{"a": e} untuk e dalam x jika e > 1]
+    kembalikan [hasil, e]
+}
+fungsi g(x) {
+    hasil = {e: {"kuadrat": e * e} untuk e dalam x}
+    kembalikan [hasil, e]
+}
+cetak(f([1, 2]))
+cetak(g([1, 2]))
+```
+
+Jalankan `indk ULG-04.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+[[{"a": 2}], "global"]
+[{1: {"kuadrat": 1}, 2: {"kuadrat": 4}}, "global"]
+```
+
+Di versi lama kedua baris berakhir dengan `kosong`. (belum dirilis)
+
 ### FNG — Fungsi
 
 #### FNG-01 — Fungsi: parameter bawaan, argumen bernama, rekursi, nilai kembali ganda
@@ -574,6 +604,44 @@ stdout yang diharapkan:
 [1, 2, 3] [1, 2, 3, 4] [2]
 1 2
 ```
+
+
+#### KOL-02 — `buang` pada sasaran bertingkat hanya menghapus bagian terakhir
+
+Berkas `KOL-02.idk`:
+
+```indonesiaku
+# buang pada sasaran bertingkat: hanya bagian terakhir yang dihapus
+kelas K {
+    init() {
+        diri.k = {"a": 1, "b": 2}
+        diri.d = [10, 20, 30]
+    }
+    buang_kunci(n) { buang diri.k[n] }
+    daftarnya() { kembalikan diri.d }
+}
+o = K()
+o.buang_kunci("b")
+buang o.d[0]
+buang o.daftarnya()[-1]
+cetak(o.k, o.d)
+d = {"x": {"y": 1, "z": 2}, "o": o}
+buang d["x"]["y"]
+buang d["o"].k
+cetak(d["x"], punya_atribut(o, "k"), punya_atribut(o, "d"))
+```
+
+Jalankan `indk KOL-02.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+{"a": 1} [20]
+{"z": 2} salah benar
+```
+
+Di v1.8.0 program ini ditolak dengan galat sintaks, dan `buang diri.k[n]`
+saja menghapus atribut `k` itu sendiri. (belum dirilis)
 
 
 ### KLS — Kelas dan OOP
@@ -1318,6 +1386,35 @@ meng-escape argumennya, `sertakan … hanya` menyembunyikan data pemanggil
 (`pemilik` menjadi `-`), dan tidak ada filter yang bisa mematikan escaping
 dari dalam templat.
 
+#### SSR-TPL-04 — Templat: tag tanpa penutup menyebut penutup yang kurang
+
+Berkas `SSR-TPL-04.idk`:
+
+```indonesiaku
+# Tag templat tanpa penutup: pesan menyebut penutup yang kurang
+impor templat
+untuk t dalam ["{% jika a %}y", "{% jika a %}y{% selain %}z", "{% untuk x dalam a %}y"] {
+    coba {
+        templat.urai(t)
+        cetak("GAGAL: seharusnya ditolak")
+    } kecuali Galat sebagai e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk SSR-TPL-04.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+tag 'akhirjika' tidak ditemukan sampai akhir berkas
+tag 'akhirjika' tidak ditemukan sampai akhir berkas
+tag 'akhiruntuk' tidak ditemukan sampai akhir berkas
+```
+
+Di v1.8.0 baris pertama menyebut `selain`. (belum dirilis)
+
 #### PUS-07 — `ambil()`: nilai bawaan pada kamus
 
 `PUS-07.idk`:
@@ -1546,6 +1643,42 @@ benar
 ```
 
 Yang diperiksa: `/health` menjawab 200 `{"status":"ok"}` dengan header `X-Request-ID`, `/ready` menjadi 503 saat `periksa_siap()` salah, dan counter/histogram `/metrics` naik sesuai permintaan. Perilaku yang sama lewat soket sungguhan diuji `tests/web_pantau_server.sh` (bagian 5).
+
+#### OBS-03 — Durasi di `/metrics` adalah waktu nyata
+
+Berkas `OBS-03.idk`:
+
+```indonesiaku
+# Durasi di /metrics adalah waktu nyata, termasuk waktu menunggu
+impor web
+impor "pustaka/teks.idk"
+app = web.Aplikasi()
+app.pantau()
+app.rute("GET", "/lambat", fungsi(req) {
+    henti(0.3)
+    kembalikan web.teks(200, "selesai")
+})
+cetak(teks_pisah(app.tangani("GET /lambat HTTP/1.1\r\nHost: x\r\n\r\n"), "\r\n")[0])
+untuk baris dalam teks_pisah(app.metrik_teks(), "\n") {
+    jika teks_mulai_dengan(baris, "indk_http_durasi_detik_sum ") {
+        detik = ke_angka(teks_pisah(baris, " ")[1])
+        cetak(detik > 0.25, detik < 5)
+    }
+    jika "le=\"0.25\"" dalam baris { cetak(baris) }
+}
+```
+
+Jalankan `indk OBS-03.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+HTTP/1.1 200 OK
+indk_http_durasi_detik_bucket{le="0.25"} 0
+benar benar
+```
+
+Di versi lama durasinya waktu CPU: `/lambat` masuk bucket 0.25 dan baris terakhir `salah benar`. (belum dirilis)
 
 #### PUS-10 — Modul `kripto`: vektor uji resmi
 

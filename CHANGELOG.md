@@ -161,16 +161,28 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   mendadak (segfault) alih-alih memberi pesan galat. Kini selalu "Nama modul
   terlalu panjang". Ditemukan fuzzer CI; diuji
   `tests/galat/impor_nama_terlalu_panjang*.idk`.
+- **Komprehensi yang elemennya berakhiran `}`**, mis.
+  `[{"a": e} untuk e dalam x]`, membuat variabel lokal `e` di fungsi yang
+  memuatnya. `indk periksa` melaporkannya tidak pernah dipakai, dan nama global
+  yang sama terbaca `kosong` di fungsi itu.
 - **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
   diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
   berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
   untuk HTTPS, SMTP, dan Redis juga. Diuji `tests/ftp_server.sh`.
+- **`buang` pada sasaran bertingkat menghapus bagian yang salah.**
+  `buang o.k["b"]` membuang seluruh atribut `k`, `buang d["x"]["y"]` membuang
+  `d["x"]`, dan `buang f()` membuang nama `f`, semuanya tanpa galat. Kini hanya
+  bagian terakhir yang dihapus, seperti `del` Python, dan sasaran seperti
+  `o.a.b[i]` serta `o.f()[i]` didukung. Irisan dan hasil panggilan ditolak saat
+  kompilasi.
 - **`json_urai` dan `json_teks` linear untuk teks non-ASCII.** Teks berisi satu
   karakter saja di atas U+007F membuat setiap akses karakter menghitung dari
   awal, jadi biayanya kuadratik: string 32.000 karakter "é" perlu 0,7 detik
   diurai, sekarang 15 ms. Keluarannya tidak berubah; argumen yang bukan teks kini
   ditolak dengan pesan yang menyebut sebabnya (tetap `GalatTipe`). Regresi:
   `tests/pustaka_performa.sh`.
+- **Templat `{% jika %}` tanpa penutup** kini melaporkan bahwa `akhirjika` yang
+  tidak ditemukan, bukan `selain` yang memang opsional.
 - **`migrasi` bisa dipakai di PostgreSQL.** `naikkan_semua()` selalu gagal
   (`syntax error at or near ","`) dan `turunkan_satu()` juga, karena kueri
   tabel catatannya memakai penanda `?`, sedangkan PostgreSQL memakai `$1`.
@@ -187,6 +199,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   berubah, dan semua pemakai `db_*` ikut mendapat manfaatnya. `antrean.Pekerja`
   menunggu sampai 60 detik dan berhenti 10 ms sesudah setiap tugas supaya
   proses lain kebagian; `masukkan()` tetap 5 detik.
+- **Durasi permintaan di log dan `/metrics` modul `web`** kini waktu nyata.
+  Dulu yang diukur waktu CPU, sehingga penangan yang menunggu 300 ms (database,
+  layanan lain, `henti`) tercatat mendekati 0. Angka di dasbor bisa naik setelah
+  memperbarui; `jam()` sendiri tidak berubah.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.
