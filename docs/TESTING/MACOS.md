@@ -3142,6 +3142,56 @@ Klien surel sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
 
 Memakai port 127.0.0.1:18722.
 
+#### ASN-07 — Satu `mqtt.Klien` hanya untuk satu tugas
+
+Berkas `ASN-07.idk`:
+
+```indonesiaku
+# Satu mqtt.Klien hanya untuk satu tugas pada satu waktu. Brokernya tiruan.
+impor asinkron
+impor mqtt
+
+fungsi broker(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_baca_bita(s)
+        soket_tulis(s, [32, 2, 0, 0])
+        henti(0.1)
+        soket_tulis(s, [48, 7, 0, 1, 116] + [104, 97, 108, 111])     # topik "t", isi "halo"
+        selagi benar {
+            b = soket_baca_bita(s)
+            jika b == [] { hentikan }
+            jika b[0] == 192 { soket_tulis(s, [208, 0]) }
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18723)
+        k.mulai(fungsi() { broker(dengar) })
+        klien = mqtt.sambung({"port": 18723, "batas_waktu": 2})
+        a = k.mulai(fungsi() { kembalikan klien.terima(2).teks() })
+        henti(0.02)
+        coba { klien.ping() } kecuali Galat sebagai e { cetak(e.pesan) }
+        cetak(a.tunggu(), klien.hidup())
+        cetak(klien.ping())
+        klien.tutup()
+    })
+})
+```
+
+Jalankan `indk ASN-07.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+klien MQTT sedang dipakai tugas lain; buat satu klien untuk tiap tugas
+halo benar
+benar
+```
+
+Memakai port 127.0.0.1:18723.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400

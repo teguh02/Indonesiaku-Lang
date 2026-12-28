@@ -1072,6 +1072,14 @@ selagi klien itu bekerja menerima `GalatSurel`, dan tidak ada yang terkirim. Bua
 satu `Klien` untuk tiap tugas. Pengiriman yang dibatalkan di tengah menutup
 koneksinya; pesannya bisa saja sudah diterima server.
 
+**MQTT.** Selagi satu tugas menunggu di `terima()`, tugas lain yang memakai
+`mqtt.Klien` yang sama, termasuk untuk `terbit()` dan `ping()`, menerima
+`GalatMqtt`, dan koneksinya tetap utuh. Pakai satu klien untuk menerima dan satu
+lagi untuk menerbitkan, dengan `id_klien` yang berbeda (bawaannya memang acak).
+`terima()` boleh dibatalkan tanpa memutus koneksi; permintaan lain yang dibatalkan
+di tengah menutupnya. `tutup()` boleh dipanggil tugas mana pun: tugas yang sedang
+memakai klien itu menerima galat.
+
 **SQLite.** Panggilan `db_*` tidak pernah disela, jadi satu pegangan boleh
 dipakai bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
 dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai

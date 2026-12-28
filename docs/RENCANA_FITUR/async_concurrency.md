@@ -481,6 +481,8 @@ bisa diubah sebelum langkah 2 dirilis.
   permintaan berebut satu koneksi, dan transaksi tetap harus milik satu tugas.
   Pertukaran yang terputus di tengah menutup koneksinya. Kolam koneksi menyusul
   di V2.
+- `mqtt.Klien` memakai penjaga yang sama, tetapi `terima()` yang dibatalkan
+  tidak menutup koneksi: ia hanya menunggu, tidak ada jawaban yang tertinggal.
 - `surel.Klien` memakai penjaga yang sama: dialog SMTP dua tugas yang bercampur
   bisa mengirim isi email ke penerima tugas lain.
 - Transaksi SQLite dijaga di `src/db.c`, bukan di pustaka, supaya `BEGIN` dan

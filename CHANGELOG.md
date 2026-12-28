@@ -17,6 +17,11 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Satu `mqtt.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase 20).**
+  Tugas `asinkron` lain menerima `GalatMqtt`. Tanpa ini, `ping()` selagi tugas
+  lain menunggu di `terima()` tidak pernah melihat jawabannya dan memutus koneksi
+  yang sehat. `terima()` yang dibatalkan tidak memutus koneksi, dan `tutup()` dari
+  tugas lain menghentikan `sambung_ulang()`. Diuji golden `mqtt_satu_tugas`.
 - **Satu `surel.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase
   20).** Tugas `asinkron` kedua yang mengirim lewat klien yang sedang bekerja
   menerima `GalatSurel`; tanpa ini dialog SMTP-nya bercampur pada koneksi tanpa
