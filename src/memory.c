@@ -328,16 +328,25 @@ static void freeObject(Obj* object) {
     }
 }
 
-static void markRoots() {
-    // The value stack.
-    for (Value* slot = vm.stack; slot < vm.stackTop; slot++) {
+// Everything an execution context keeps alive.
+static void markKonteks(const KonteksVm* konteks) {
+    for (Value* slot = konteks->stack; slot < konteks->stackTop; slot++) {
         markValue(*slot);
     }
-
     // Call frames (closures currently executing).
-    for (int i = 0; i < vm.frameCount; i++) {
-        markObject((Obj*)vm.frames[i].closure);
+    for (int i = 0; i < konteks->frameCount; i++) {
+        markObject((Obj*)konteks->frames[i].closure);
     }
+    // Open upvalues (still pointing at live stack slots).
+    for (ObjUpvalue* upvalue = konteks->openUpvalues;
+         upvalue != NULL;
+         upvalue = upvalue->next) {
+        markObject((Obj*)upvalue);
+    }
+}
+
+static void markRoots() {
+    markKonteks(&vm.konteks);
 
     // Global variables.
     markTable(&vm.globals);
@@ -348,13 +357,6 @@ static void markRoots() {
     // closure — marked explicitly anyway so the invariant doesn't depend on
     // that indirection surviving future changes.
     markObject((Obj*)vm.nativeArgNames);
-
-    // Open upvalues (still pointing at live stack slots).
-    for (ObjUpvalue* upvalue = vm.openUpvalues;
-         upvalue != NULL;
-         upvalue = upvalue->next) {
-        markObject((Obj*)upvalue);
-    }
 
     // Anything the compiler is holding onto right now.
     markCompilerRoots();

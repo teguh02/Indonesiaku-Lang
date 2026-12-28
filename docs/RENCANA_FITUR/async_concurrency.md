@@ -252,8 +252,8 @@ sinkron dan asinkron.
 ### 6.1 Penundaan dan pelanjutan
 
 - Field eksekusi `VM` (frame, stack, handler `coba`, `nativeCallDepth`,
-  `currentGenerator`, `exitFrame`, `openUpvalues`) dipindah ke `Konteks`.
-  `vm` memegang konteks aktif; menukar tugas berarti menukar isinya.
+  `currentGenerator`, `exitFrame`, `openUpvalues`) dipindah ke `KonteksVm`.
+  `vm.konteks` memegang konteks aktif; menukar tugas berarti menukar isinya.
 - Tugas adalah objek heap `OBJ_TUGAS` dengan stack berukuran **tetap**
   (usulan 128 frame dan 8192 slot). Ukuran tetap menjaga penunjuk di §2.1.
   Melampauinya menaikkan `GalatRekursi`.
@@ -378,7 +378,7 @@ Setiap baris satu PR. **V1 berhenti di langkah 3.**
 | Langkah | Isi | Berkas utama |
 |---|---|---|
 | 0 ✅ | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
-| 1 | `Konteks` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
+| 1 ✅ | `KonteksVm` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
 | 2 | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
 | 3 | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
 | V2 | TLS menunda; kolam utas C untuk DNS, PBKDF2, proses; kolam koneksi DB | `src/tls.c`, `src/sistem.c` |
@@ -436,8 +436,7 @@ percobaan. ThreadSanitizer baru berguna di V2 untuk kolam utas C.
 
 ## 11. Keputusan yang dibutuhkan
 
-Belum dicatat di `docs/ANALISIS/03_KEPUTUSAN_DESAIN.md`; dipindah ke sana
-setelah disetujui. Label P dipakai supaya tidak tertukar dengan nomor K.
+P1, P2, dan P4 tercatat sebagai K23 di `docs/ANALISIS/03_KEPUTUSAN_DESAIN.md`. Label P dipakai supaya tidak tertukar dengan nomor K.
 
 | # | Pertanyaan | Pilihan | Saran |
 |---|---|---|---|

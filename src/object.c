@@ -480,7 +480,7 @@ static bool formatDict(TextBuf* out, ObjDict* dict, bool callMagic) {
             textAppend(out, ": ", 2);
             ok = formatValue(out, entryValue, true, callMagic);
         }
-        if (callMagic) vm.stackTop -= 2;
+        if (callMagic) vm.konteks.stackTop -= 2;
         if (!ok) return false;
     }
     textAppend(out, "}", 1);

@@ -31,32 +31,6 @@
 // Biaya memorinya 24 B x 1000 = 23 KB, sepele dibanding VM yang sudah 4 MB.
 #define TRY_MAX FRAMES_MAX
 
-// Stack protection checks
-#define STACK_UNDERFLOW_CHECK(count) \
-    do { \
-        if (vm.stackTop - vm.stack < (count)) { \
-            fatalError("Stack underflow: attempted to pop %d values but only %td available", \
-                        (count), (vm.stackTop - vm.stack)); \
-            return INTERPRET_RUNTIME_ERROR; \
-        } \
-    } while (false)
-
-#define STACK_OVERFLOW_CHECK() \
-    do { \
-        if (vm.stackTop >= vm.stack + STACK_MAX) { \
-            runtimeError("Stack overflow: maximum stack depth %d exceeded", STACK_MAX); \
-            return INTERPRET_RUNTIME_ERROR; \
-        } \
-    } while (false)
-
-#define FRAME_OVERFLOW_CHECK() \
-    do { \
-        if (vm.frameCount >= FRAMES_MAX) { \
-            runtimeError("Frame overflow: maximum call depth %d exceeded", FRAMES_MAX); \
-            return INTERPRET_RUNTIME_ERROR; \
-        } \
-    } while (false)
-
 typedef struct {
     ObjClosure* closure;
     uint8_t* ip;
@@ -71,22 +45,35 @@ typedef struct {
     Value* stackTop;      // stack top when the try block was entered
 } TryHandler;
 
+// One execution context: everything run() needs to know where it is, and
+// nothing that is shared (globals, heap, pending error). Switching contexts
+// means copying this struct, so it holds pointers to its arrays, never the
+// arrays. The arrays must not move: frames, open upvalues and 'coba' handlers
+// point into them.
 typedef struct {
-    CallFrame frames[FRAMES_MAX];
-    Value stack[STACK_MAX];
-    Value* stackTop;
+    CallFrame* frames;
+    int framesMax;
     int frameCount;
-    TryHandler tryHandlers[TRY_MAX];
+    Value* stack;
+    Value* stackLimit;     // one past the last slot
+    Value* stackTop;
+    TryHandler* tryHandlers;
+    int tryMax;
     int tryCount;
     int nativeCallDepth;   // >0 while a native is running an Indonesiaku callback
-    // The generator whose frame is currently executing, or NULL. OP_YIELD
-    // suspends into it; saved/restored around every resume so a generator
-    // iterating another generator cannot suspend the wrong one.
-    ObjGenerator* currentGenerator;
     // Frame depth at which run() must stop and return instead of continuing.
     // 0 at top level; raised by callFromNative() so a callback invoked from C
     // returns to its C caller instead of running the rest of the program.
     int exitFrame;
+    // The generator whose frame is currently executing, or NULL. OP_YIELD
+    // suspends into it; saved/restored around every resume so a generator
+    // iterating another generator cannot suspend the wrong one.
+    ObjGenerator* currentGenerator;
+    ObjUpvalue* openUpvalues;
+} KonteksVm;
+
+typedef struct {
+    KonteksVm konteks;     // the active context, by value: no extra indirection
     Table globals;
     Table strings;
     Table loadedModules;   // resolved path -> ObjModule
@@ -114,7 +101,6 @@ typedef struct {
     // Only natives that opt in (see keywordNatives in vm.c) ever see these;
     // every other native still rejects keywords exactly as before.
     ObjList* nativeArgNames;
-    ObjUpvalue* openUpvalues;
     Obj* objects;
     bool hadError;
 

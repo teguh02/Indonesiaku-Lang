@@ -451,6 +451,13 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   `kembalikan`/`hentikan`/`lanjut` inside `dengan` were correct without
   touching any of those three statements -- `exitTryBlocks()` already handles
   them.
+- **Execution state lives in `vm.konteks` (`KonteksVm`), shared state in `vm`**
+  (K23). Anything describing WHERE code is running (stack, frames, handlers,
+  open upvalues, `exitFrame`) belongs in `KonteksVm`; switching contexts copies
+  that struct, so a field left in `VM` leaks between tasks. Check limits against
+  `framesMax`/`stackLimit`/`tryMax`, never `FRAMES_MAX`/`STACK_MAX`, which only
+  size the main context. `markKonteks()` in `memory.c` must mark every field
+  that owns an object.
 - **Every entry into `run()` goes through `runWithHandlers()`, and every failed
   C-entered call leaves through `abortNested()`** (`vm.c`). `runtimeError()`
   inside `coba` only records a message and stops `run()`; a caller that does
