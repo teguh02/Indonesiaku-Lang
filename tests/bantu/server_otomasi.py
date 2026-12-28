@@ -92,11 +92,14 @@ class Http(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.close_connection = True
-        j = os.path.join(self.dir_, "jauh", os.path.basename(self.path))
+        jauh = os.path.join(self.dir_, "jauh")
         if self.headers.get("Authorization") != "Bearer " + TOKEN:
             return self.balas(401, b"")
-        if not self.path.startswith("/toko/") or not os.path.isfile(j):
+        # Nama diambil dari isi direktori, jadi permintaan tidak bisa menunjuk ke luar.
+        nama = next((n for n in os.listdir(jauh) if self.path == "/toko/" + n), None)
+        if nama is None:
             return self.balas(404, b"")
+        j = os.path.join(jauh, nama)
         with open(j, "rb") as f:
             isi = f.read()
         etag = '"' + hashlib.sha256(isi).hexdigest() + '"'
@@ -139,6 +142,7 @@ def utama(dir_):
 
     Http.dir_ = dir_
     k = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    k.minimum_version = ssl.TLSVersion.TLSv1_2
     k.load_cert_chain(os.path.join(dir_, "sertifikat.pem"), os.path.join(dir_, "kunci.pem"))
     http_ = dengar(lambda kel, h, p: socket.create_server((h, p), family=kel))
     port = f"{pendengar[0].getsockname()[1]} {http_[0].getsockname()[1]}\n"

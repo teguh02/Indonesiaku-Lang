@@ -154,7 +154,7 @@ const salahRilis = [];
 const baru = katalog.entri.filter((e) => e.sejak === null).map((e) => slug(katalog, e));
 for (const p of pelajaran) {
     const kode = p.blok.filter((b) => b.jenis === "indonesiaku").map((b) => b.isi).join("\n") + p.md;
-    const dipakai = baru.filter((s) => new RegExp(`(?<![\\w.])${s.replace(/\./g, "\\.")}\\b`).test(kode));
+    const dipakai = baru.filter((s) => new RegExp(`(?<![\\w.])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(kode));
     if (dipakai.length && !p.md.includes(BELUM_RILIS)) salahRilis.push(`${p.id}: memakai ${dipakai.join(", ")} tanpa penanda "${BELUM_RILIS}"`);
 }
 lapor(salahRilis, "fitur yang belum dirilis ditandai");
