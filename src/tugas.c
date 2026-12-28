@@ -190,6 +190,21 @@ bool tugasTungguSoket(long long fd, short minat, double batas) {
     return true;
 }
 
+bool tugasTungguKunci(double batas, double jeda) {
+    ObjTugas* tugas = vm.tugas;
+    if (dibatalkan(tugas)) {
+        nativeRaiseKelas(vm.galatDibatalkan, "tugas dibatalkan");
+        return true;
+    }
+    double kini = jamMonoton();
+    if (tugas->tenggatSoket == 0) tugas->tenggatSoket = kini + batas;
+    double sisa = tugas->tenggatSoket - kini;
+    if (sisa <= 0) return false;
+    tugas->bangun = false;           // from the previous try
+    tugasTidur(jeda < sisa ? jeda : sisa);
+    return true;
+}
+
 void tugasAdaKemajuan(void) {
     vm.tugas->habis = false;
     vm.tugas->tenggatSoket = 0;
@@ -248,6 +263,9 @@ static bool jalankanGiliran(ObjTugas* tugas) {
     InterpretResult hasil = runPendingCall(tugas->argTertunda);
     if (hasil == INTERPRET_TUNDA) {
         tugas->konteks = vm.konteks;
+        // Consumed here. Left set, a loop that then stops on an error makes
+        // _tugas_jalankan() itself look suspended, and the error is lost.
+        vm.tunda = false;
     } else {
         if (hasil == INTERPRET_OK) {
             tugas->hasil = pop();

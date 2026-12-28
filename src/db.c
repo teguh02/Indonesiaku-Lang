@@ -20,21 +20,27 @@ static Value dbError(sqlite3* db) {
     return KOSONG_VAL;
 }
 
-// A transaction belongs to the asinkron task that opened it. No db_* call
-// suspends, but its task may wait in the middle of the transaction; another
-// task writing through the same handle would silently join it and lose its work
-// on ROLLBACK. SQLite itself knows whether one is open, so a plain "BEGIN" or
+// A transaction belongs to the asinkron task that opened it. That task may wait
+// in the middle of it; another task writing through the same handle would
+// silently join it and lose its work on ROLLBACK, and closing the handle would
+// roll it back. SQLite itself knows whether one is open, so a plain "BEGIN" or
 // "SAVEPOINT" counts too. Outside tasks nobody can interleave: no owner.
-static bool dbMilikTugasIni(ObjDb* db) {
+static bool dbTransaksiTugasLain(ObjDb* db) {
     // Used outside tasks: whoever does that has taken the transaction over.
     if (vm.tugas == NULL || sqlite3_get_autocommit(db->db)) db->pemilik = NULL;
-    if (db->pemilik == NULL || db->pemilik == vm.tugas) return true;
-    if (db->pemilik->status != TUGAS_SELESAI) {
-        nativeRaiseKelas(vm.galatNilai,
-                         "db: handle sedang dipakai transaksi tugas lain; "
-                         "buka satu handle untuk tiap tugas");
+    if (db->pemilik == NULL || db->pemilik == vm.tugas ||
+        db->pemilik->status == TUGAS_SELESAI) {
         return false;
     }
+    nativeRaiseKelas(vm.galatNilai,
+                     "db: handle sedang dipakai transaksi tugas lain; "
+                     "buka satu handle untuk tiap tugas");
+    return true;
+}
+
+static bool dbMilikTugasIni(ObjDb* db) {
+    if (dbTransaksiTugasLain(db)) return false;
+    if (db->pemilik == NULL || db->pemilik == vm.tugas) return true;
     // Nobody is left to end it. Undo it as closing the handle would, but say so.
     if (sqlite3_exec(db->db, "ROLLBACK", NULL, NULL, NULL) != SQLITE_OK) {
         dbError(db->db);
@@ -63,6 +69,7 @@ static ObjDb* dbHandle(int count, Value* args, int min, int max) {
         return NULL;
     }
     if (!dbMilikTugasIni(db)) return NULL;
+    db->terkunci = false;
     return db;
 }
 
@@ -107,6 +114,7 @@ Value nativeFnDbTutup(int count, Value* args) {
     }
     ObjDb* db = AS_DB(args[0]);
     if (db->db != NULL) {
+        if (dbTransaksiTugasLain(db)) return KOSONG_VAL;
         int rc = sqlite3_close_v2(db->db);
         if (rc != SQLITE_OK) return dbError(db->db);
         db->db = NULL;
@@ -130,14 +138,24 @@ static sqlite3_int64 dbClockMs(void) {
     return now;
 }
 
+static int dbNap(void) {
+    unsigned char random;
+    sqlite3_randomness(1, &random);
+    return 1 + random % DB_POLL_MAX_MS;
+}
+
 static int dbBusyHandler(void* data, int tries) {
     ObjDb* db = (ObjDb*)data;
+    // Sleeping here would stop every task, among them the one that holds the
+    // lock. Give up instead and let dbWaitLock() suspend this task only.
+    if (db->waitLimit > 0 && tugasBisaTunda()) {
+        db->terkunci = true;
+        return 0;
+    }
     if (tries == 0) db->waited = 0;
     int left = db->waitLimit - db->waited;
     if (left <= 0) return 0;
-    unsigned char random;
-    sqlite3_randomness(1, &random);
-    int nap = 1 + random % DB_POLL_MAX_MS;
+    int nap = dbNap();
     if (nap > left) nap = left;
     // Measured, because Windows rounds a short sleep up to about 15 ms. The clock
     // is wall time, so clamp each step: setting it must not end or extend a wait.
@@ -148,6 +166,25 @@ static int dbBusyHandler(void* data, int tries) {
     if (slept > DB_POLL_COUNTED_MAX_MS) slept = DB_POLL_COUNTED_MAX_MS;
     db->waited = slept < left ? db->waited + (int)slept : db->waitLimit;
     return 1;
+}
+
+// Called last by a native that ran SQL. If the lock is what stopped it, drop the
+// error and suspend: the native then runs again with the same arguments, until
+// db_batas_tunggu() has passed. Repeating is safe because a statement that ends
+// in SQLITE_BUSY has changed nothing: SQLite asks for the lock before the first
+// change, or at commit, and then rolls an autocommit statement back (a COMMIT
+// leaves its transaction open). A lock that waiting cannot free, such as two
+// readers that both want to write, never reaches the busy handler and still
+// fails at once.
+static void dbWaitLock(ObjDb* db) {
+    if (!vm.nativeErrorPending || !db->terkunci) return;
+    if ((sqlite3_errcode(db->db) & 0xff) != SQLITE_BUSY) return;
+    vm.nativeErrorPending = false;
+    if (!tugasTungguKunci(db->waitLimit / 1000.0, dbNap() / 1000.0)) {
+        vm.nativeErrorPending = true;        // still the "database is locked"
+    } else if (!vm.nativeErrorPending) {
+        vm.nativeErrorValue = KOSONG_VAL;
+    }
 }
 
 // SQLite's default busy timeout is 0: a lock held by another connection for
@@ -373,7 +410,10 @@ static Value dbQuery(int count, Value* args, int mode) {
         return KOSONG_VAL;
     }
     sqlite3_stmt* stmt = dbPrepare(db->db, args[1], count == 3 ? args[2] : KOSONG_VAL);
-    if (stmt == NULL) return KOSONG_VAL;
+    if (stmt == NULL) {
+        dbWaitLock(db);
+        return KOSONG_VAL;
+    }
     bool terbuka = !sqlite3_get_autocommit(db->db);
     Value result = mode == 2 ? OBJ_VAL(newList()) : KOSONG_VAL;
     push(result);
@@ -416,7 +456,9 @@ done:
     if (rc != SQLITE_OK && !vm.nativeErrorPending) dbError(db->db);
     dbCatatPemilik(db, terbuka);
     pop();
-    return vm.nativeErrorPending ? KOSONG_VAL : result;
+    if (!vm.nativeErrorPending) return result;
+    dbWaitLock(db);
+    return KOSONG_VAL;
 }
 
 Value nativeFnDbEksekusi(int n, Value* a) { return dbQuery(n, a, 0); }
@@ -443,6 +485,7 @@ static Value dbTransaction(int n, Value* a, const char* sql) {
     int finish = sqlite3_finalize(stmt);
     if (finish != SQLITE_OK && !vm.nativeErrorPending) dbError(db->db);
     dbCatatPemilik(db, terbuka);
+    dbWaitLock(db);
     return KOSONG_VAL;
 }
 Value nativeFnDbMulai(int n, Value* a) { return dbTransaction(n, a, "BEGIN"); }
