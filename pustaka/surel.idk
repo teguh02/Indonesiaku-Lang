@@ -50,6 +50,18 @@ kelas GalatSmtp < GalatSurel {
 
 kelas GalatAutentikasiSurel < GalatSmtp {}
 
+# Penerima pesan pengganti f(klien, pesan, data) yang dipasang
+# uji_http.tiru_surel(); kosong = SMTP sungguhan.
+_kotak_tiruan = kosong
+
+# _ganti_kotak(f) -> kotak tiruan sebelumnya, untuk dipasang kembali.
+fungsi _ganti_kotak(f) {
+    global _kotak_tiruan
+    variabel lama = _kotak_tiruan
+    _kotak_tiruan = f
+    kembalikan lama
+}
+
 _MAKS_BALASAN = 16384
 _PORT = {"starttls": 587, "tls": 465, "tanpa": 25}
 
@@ -300,7 +312,7 @@ kelas Klien {
     }
 
     _buka() {
-        jika diri._soket != kosong {
+        jika diri._soket != kosong atau _kotak_tiruan != kosong {
             kembalikan diri
         }
         coba {
@@ -371,6 +383,9 @@ kelas Klien {
     }
 
     _transaksi(pesan, data) {
+        jika _kotak_tiruan != kosong {
+            kembalikan _kotak_tiruan(diri, pesan, data)
+        }
         variabel opsi = ""
         jika "SIZE" dalam diri._kemampuan {
             variabel batas = (diri._kemampuan["SIZE"] + ["0"])[0]

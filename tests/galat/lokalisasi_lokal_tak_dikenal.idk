@@ -1,0 +1,3 @@
+# Locale yang tidak terdaftar tidak ditebak.
+impor lokalisasi
+cetak(lokalisasi.format_angka(1500, "en-GB"))

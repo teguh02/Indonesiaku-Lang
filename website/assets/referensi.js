@@ -209,7 +209,8 @@
       h.push(el("h2", { kelas: K.h2 }, t("ref_modul_ada")),
         el("ul", { kelas: "mt-3 flex flex-wrap gap-x-5 gap-y-1" }, katalog.modul.map(function (m) {
           return el("li", {}, tautan("modul/" + m.nama, m.nama, K.nama + " " + K.tautan));
-        })),
+        })));
+      if (katalog.belum_tercakup.length) h.push(
         el("h2", { kelas: K.h2 }, t("ref_belum")),
         el("p", { kelas: "mt-2 max-w-prose2 text-sm " + K.redup }, t("ref_belum_ket") + " ",
           el("a", { href: "../docs.html#panduan/07_PUSTAKA_STANDAR.md", kelas: K.tautan }, t("ref_panduan")), "."),
@@ -273,6 +274,9 @@
 
     function bagianContoh(e) {
       var c = e.contoh, h = [el("h2", { kelas: K.h2 }, t("ref_contoh")), kode("contoh.idk", c.kode.join("\n"), true)];
+      // Contoh yang butuh server luar ditandai, bukan diberi keluaran karangan.
+      if (c.tidak_dijalankan) return h.concat(el("p", { kelas: "mt-3 border-l-2 border-amber-500 pl-3 text-sm leading-relaxed text-ink-2 dark:text-paper/75" },
+        t("ref_tak_dijalankan") + " " + b(c.tidak_dijalankan) + "."));
       if (c.masukan) h.push(kode(t("ref_masukan"), c.masukan.join("\n")));
       h.push(kode(t("ref_keluaran"), c.keluaran.join("\n")));
       if (c.stderr) h.push(kode("stderr", c.stderr.join("\n")));
@@ -302,7 +306,7 @@
     function tetangga(e) {
       var isi = katalog.entri.filter(function (x) { return x.kategori === e.kategori; });
       var i = isi.indexOf(e), sebelum = isi[i - 1], sesudah = isi[i + 1];
-      return el("nav", { "aria-label": judulKategori(e.kategori), kelas: "mt-12 flex justify-between gap-4 border-t pt-5 text-sm " + K.garis },
+      return el("nav", { "aria-label": judulKategori(e.kategori), kelas: "mt-12 flex justify-between gap-4 border-t pt-5 text-sm [overflow-wrap:anywhere] " + K.garis },
         sebelum ? tautan(S(sebelum), "← " + S(sebelum)) : el("span"),
         sesudah ? tautan(S(sesudah), S(sesudah) + " →", K.tautan + " text-right") : null);
     }

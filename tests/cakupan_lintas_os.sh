@@ -63,6 +63,7 @@ done
 WAJIB_WINDOWS="
 tests/builtin_konsisten.sh
 tests/referensi_api.sh
+tests/lokalisasi_cldr.sh
 tests/acak_aman.sh
 tests/test_stdin_bom.sh
 tests/test_format.sh
@@ -80,6 +81,7 @@ tests/administrasi_mahasiswa.sh
 tests/api_perpustakaan.sh
 tests/versi_konsisten.sh
 tests/http_pengalihan_server.sh
+tests/mqtt_broker.sh
 tests/antrean_pekerja.sh
 tests/aliran_besar.sh
 "

@@ -12,10 +12,33 @@ on:
       - 'v*.*.*'  # Trigger on version tags like v0.1.1
   workflow_dispatch:
 
+# Token bawaan tidak punya izin apa pun kecuali yang disebut per job, dan setiap
+# action dipatok ke SHA commit. Diperiksa tools/rantai_pasok.py; cara menaikkan
+# versinya ada di docs/MEMPERBARUI_DEPENDENSI.md.
+permissions: {}
+
 jobs:
+  # Tag tidak memicu test.yml, jadi kode vendor dan pin action diperiksa di sini
+  # sebelum apa pun dibangun.
+  periksa-sumber:
+    name: Periksa kode vendor dan pin action
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Periksa rantai pasok
+        run: python3 tools/rantai_pasok.py periksa
+
   build-artifacts:
     name: Build Release Artifacts
+    needs: [periksa-sumber]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       # Satu OS gagal TIDAK boleh membatalkan build OS lain: rilis v1.0.0
       # kehilangan seluruh binari karena macOS merah lalu Linux/Windows
@@ -45,8 +68,9 @@ jobs:
             artifact_name: indk-windows.exe
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup MinGW (Windows)
@@ -152,9 +176,11 @@ jobs:
         if: matrix.artifact_name == 'indk-linux'
         run: |
           # Tag "v1.4.0" -> versi paket "1.4.0"; dpkg menolak awalan huruf.
-          VERSI="${GITHUB_REF#refs/tags/}"
-          VERSI="${VERSI#v}"
-          if [ -z "$VERSI" ]; then VERSI="$(./indk -v | tr -d '[:space:]')"; fi
+          # Tanpa tag (workflow_dispatch) versinya diambil dari biner.
+          case "$GITHUB_REF" in
+            refs/tags/v*) VERSI="${GITHUB_REF#refs/tags/v}" ;;
+            *) VERSI="$(./indk -v | tr -d '[:space:]')" ;;
+          esac
           bash packaging/deb/bangun.sh "$VERSI" amd64 indk "dist/indonesiaku_${VERSI}_amd64.deb"
           # Paket harus benar-benar dapat dipasang, bukan sekadar terbentuk.
           sudo dpkg -i "dist/indonesiaku_${VERSI}_amd64.deb"
@@ -188,8 +214,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          $versi = "$env:GITHUB_REF" -replace '^refs/tags/v?', ''
-          if (-not $versi) { $versi = (& ./indk.exe -v).Trim() }
+          # Tanpa tag (workflow_dispatch) versinya diambil dari biner.
+          if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') { $versi = $Matches[1] }
+          else { $versi = "$(& ./indk.exe -v)".Trim() }
           # Inno Setup tidak terpasang di runner windows-latest.
           choco install innosetup --no-progress -y | Out-Null
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -198,7 +225,7 @@ jobs:
           Get-Item "dist/Indonesiaku-Setup-$versi.exe"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact_name }}
           path: |
@@ -210,20 +237,34 @@ jobs:
 
   docker-build-push:
     name: Build & Push Docker Image
+    needs: [periksa-sumber]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     continue-on-error: true  # Don't fail release if Docker push fails
-    env:
-      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-    
     steps:
-      - uses: actions/checkout@v4
+      # Rahasia hanya diberikan ke langkah ini dan login. Sesudah login,
+      # kredensialnya ada di konfigurasi Docker runner untuk langkah push.
+      - name: Apakah rahasia Docker Hub tersedia
+        id: docker
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          if [ -n "$DOCKER_USERNAME" ] && [ -n "$DOCKER_PASSWORD" ]; then
+            echo "siap=ya" >> "$GITHUB_OUTPUT"
+          else
+            echo "siap=tidak" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@885d1462b80bc1c1c7f0b00334ad271f09369c55 # v2.10.0
 
       - name: Extract version from tag
         id: meta
@@ -237,16 +278,16 @@ jobs:
           echo "Building Docker image for version: ${VERSION}"
 
       - name: Login to Docker Hub
-        if: env.DOCKER_USERNAME != '' && env.DOCKER_PASSWORD != ''
-        uses: docker/login-action@v2
+        if: steps.docker.outputs.siap == 'ya'
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
         with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_PASSWORD }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
         continue-on-error: true
 
       - name: Build and Push Docker image
-        if: env.DOCKER_USERNAME != '' && env.DOCKER_PASSWORD != ''
-        uses: docker/build-push-action@v4
+        if: steps.docker.outputs.siap == 'ya'
+        uses: docker/build-push-action@0a97817b6ade9f46837855d676c4cca3a2471fc9 # v4.2.1
         with:
           context: .
           file: ./docker/images/Dockerfile
@@ -259,8 +300,8 @@ jobs:
         continue-on-error: true
 
       - name: Build Docker image (no push - no secrets)
-        if: env.DOCKER_USERNAME == '' || env.DOCKER_PASSWORD == ''
-        uses: docker/build-push-action@v4
+        if: steps.docker.outputs.siap != 'ya'
+        uses: docker/build-push-action@0a97817b6ade9f46837855d676c4cca3a2471fc9 # v4.2.1
         with:
           context: .
           file: ./docker/images/Dockerfile
@@ -272,55 +313,86 @@ jobs:
           cache-to: type=gha,mode=max
         continue-on-error: true
 
+  # Tidak ada langkah di sini yang bisa menulis ke repo. Job terpisah supaya
+  # izin id-token tidak ikut ke mesin yang memasang paket choco/brew.
+  kumpulkan:
+    name: SBOM, checksum, attestation
+    runs-on: ubuntu-latest
+    needs: [build-artifacts]
+    permissions:
+      contents: read
+      id-token: write      # identitas workflow untuk menandatangani attestation
+      attestations: write  # menyimpan attestation di repo ini
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          # Hanya hasil build-artifacts; saat job ini diulang, artefak 'rilis'
+          # dari percobaan sebelumnya tidak ikut terunduh.
+          pattern: indk-*
+          path: artifacts
+
+      # Gagal bila ada paket yang hilang, ganda, kosong, atau tak dikenal:
+      # rilis tanpa binari adalah kegagalan diam-diam, dan nama paket dijanjikan
+      # panduan instalasi serta `indk --periksa-pembaruan`.
+      - name: Kumpulkan berkas rilis
+        run: |
+          python3 tools/rantai_pasok.py rilis artifacts rilis
+          cd rilis && sha256sum --strict -c SHA256SUMS.txt
+
+      # Hanya untuk tag: attestation bersifat publik dan permanen.
+      - name: Attestation asal build
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: rilis/SHA256SUMS.txt
+
+      - name: Upload berkas rilis
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rilis
+          path: rilis/
+          if-no-files-found: error
+          overwrite: true
+
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    needs: [build-artifacts]
+    needs: [kumpulkan]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
 
+    # Satu-satunya job yang boleh menulis, jadi sengaja tidak men-checkout dan
+    # tidak menjalankan kode repo.
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Extract version
         id: version
         run: |
           VERSION=${GITHUB_REF#refs/tags/}
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
 
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
+      - name: Download berkas rilis
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          path: artifacts
+          name: rilis
+          path: rilis
 
-      - name: Kumpulkan berkas rilis
-        run: |
-          mkdir -p rilis
-          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name 'Indonesiaku-Setup-*.exe' \) -exec cp {} rilis/ \;
-          cd rilis
-          sha256sum * > SHA256SUMS.txt
-          ls -lh
-          # Rilis tanpa binari adalah kegagalan diam-diam: hentikan di sini.
-          test "$(ls *.tar.gz *.zip 2>/dev/null | wc -l)" -ge 3 \
-            || { echo "::error::Kurang dari 3 paket OS; rilis dibatalkan."; exit 1; }
-          # Paket native dijanjikan di panduan instalasi dan disarankan oleh
-          # `indk --periksa-pembaruan`; bila hilang, pengguna diarahkan ke
-          # URL 404. Periksa keduanya secara terpisah.
-          ls indonesiaku_*_amd64.deb >/dev/null 2>&1 \
-            || { echo "::error::Paket .deb tidak ada; rilis dibatalkan."; exit 1; }
-          ls Indonesiaku-Setup-*.exe >/dev/null 2>&1 \
-            || { echo "::error::Installer Windows tidak ada; rilis dibatalkan."; exit 1; }
+      - name: Periksa checksum
+        run: cd rilis && sha256sum --strict -c SHA256SUMS.txt
 
       - name: Create Release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           tag: ${{ steps.version.outputs.version }}
           name: "Indonesiaku ${{ steps.version.outputs.version }}"
           artifacts: "rilis/*"
+          artifactErrorsFailBuild: true
           allowUpdates: true
           # Tag bersufiks (-rc.N, -alpha.N, -beta.N) adalah PRARILIS dan tidak
           # boleh menjadi "Latest release": pengunjung halaman rilis, installer,

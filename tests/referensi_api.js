@@ -10,7 +10,8 @@
 //   2. signature sama dengan kode; batas argumen builtin dibuktikan indk
 //   3. slug, tautan, kategori, dan teks dua bahasa utuh
 //   4. "sejak" sama dengan tag rilis pertama yang memuatnya
-//   5. setiap contoh dijalankan dan keluarannya sama persis
+//   5. setiap contoh dijalankan dan keluarannya sama persis; yang butuh
+//      server luar bertanda "tidak_dijalankan" dan hanya dikompilasi
 "use strict";
 
 const { execFile, execFileSync } = require("child_process");
@@ -77,7 +78,7 @@ function deklarasi(modul) {
         hasil[m[1]] = { sig: init ? `${m[1]}(${init[1]})` : m[1],
             metode: isi.filter((x) => !x[0].startsWith("_") && x[0] !== "init").map((x) => `${x[0]}(${x[1]})`) };
     }
-    for (const m of teks.matchAll(/^(?:variabel )?([A-Z][A-Z_]*)\s*=/gm)) hasil[m[1]] = { sig: m[1], metode: [] };
+    for (const m of teks.matchAll(/^(?:variabel )?([A-Za-z]\w*)\s*=(?!=)/gm)) hasil[m[1]] = { sig: m[1], metode: [] };
     return Object.fromEntries(Object.entries(hasil).filter(([n]) => !n.startsWith("_")));
 }
 const salahSig = [];
@@ -224,7 +225,7 @@ function periksaSejak() {
     if (!tag.length) return console.log("  LEWAT sejak versi: riwayat tag git tidak lengkap");
     const angka = (t) => t.replace("v", "").split(".").map(Number);
     tag.sort((a, b) => { const x = angka(a), y = angka(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
-    const POLA = 'defineNative\\("|defineErrorClass\\("|"argumen"|^(fungsi|kelas|variabel) |^[A-Z][A-Z_]* *=';
+    const POLA = 'defineNative\\("|defineErrorClass\\("|"argumen"|^(fungsi|kelas|variabel) |^[A-Za-z][A-Za-z0-9_]* *=';
     const isi = tag.map((t) => {
         const h = {};
         let keluaran = "";
@@ -264,13 +265,13 @@ if (!indk) {
 }
 const kerja = fs.mkdtempSync(path.join(os.tmpdir(), "indk_ref_"));
 let urut = 0;
-function jalankan(kode, masukan) {
+function jalankan(kode, masukan, opsi = []) {
     const dir = path.join(kerja, String(urut++));
     fs.mkdirSync(path.join(dir, "kerja"), { recursive: true });
     fs.writeFileSync(path.join(dir, "contoh.idk"), kode);
     return new Promise((selesai) => {
         // cwd sendiri: contoh menulis berkas dengan nama yang sama.
-        const p = execFile(indk, [path.join(dir, "contoh.idk")], { cwd: path.join(dir, "kerja"), timeout: 30000 }, (g, out, err) => {
+        const p = execFile(indk, [...opsi, path.join(dir, "contoh.idk")], { cwd: path.join(dir, "kerja"), timeout: 30000 }, (g, out, err) => {
             const teks = (x) => x.replace(/\r\n/g, "\n");
             selesai({ keluaran: teks(out), stderr: teks(err), kode: g ? (typeof g.code === "number" ? g.code : `mati (${g.signal || g.code})`) : 0 });
         });
@@ -291,6 +292,14 @@ async function periksaContoh() {
         const kode = c.kode.join("\n") + "\n";
         const dipakai = c.kode.some((b) => new RegExp(`\\b${e.nama}\\b`).test(b));
         if (!dipakai) salah.push(`${s}: contohnya tidak memakai ${e.nama}`);
+        if (c.tidak_dijalankan) {
+            // Butuh server luar: hanya dikompilasi, dan tidak boleh mengaku punya keluaran.
+            if (!["id", "en"].every((b) => (c.tidak_dijalankan[b] || "").trim())) salah.push(`${s}: alasan tidak_dijalankan harus dua bahasa`);
+            if (c.keluaran || c.stderr || c.kode_keluar || c.masukan) salah.push(`${s}: contoh yang tidak dijalankan tidak boleh memuat keluaran`);
+            const k = await jalankan(kode, "", ["--dis"]);
+            if (k.kode !== 0) salah.push(`${s}: contohnya tidak bisa dikompilasi: ${k.stderr}`);
+            return;
+        }
         const h = await jalankan(kode, (c.masukan || []).map((x) => x + "\n").join(""));
         const harap = { keluaran: c.keluaran.join("\n"), stderr: (c.stderr || []).join("\n"), kode: c.kode_keluar || 0 };
         for (const k of Object.keys(harap)) {
@@ -298,7 +307,8 @@ async function periksaContoh() {
             if (nyata !== harap[k]) salah.push(`${s} (${k}): harap ${JSON.stringify(harap[k])}, dapat ${JSON.stringify(nyata)}`);
         }
     });
-    lapor(salah, `setiap contoh dijalankan dan keluarannya sama persis (${katalog.entri.length})`);
+    const lewat = katalog.entri.filter((e) => e.contoh.tidak_dijalankan).length;
+    lapor(salah, `setiap contoh dijalankan dan keluarannya sama persis (${katalog.entri.length - lewat}; ${lewat} butuh server luar, hanya dikompilasi)`);
 }
 
 // jam() (clockNative) mengabaikan argumennya; perilaku lama, bukan kesalahan katalog.

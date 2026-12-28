@@ -1,0 +1,117 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul lokalisasi: angka, persen, uang, waktu, dan bentuk jamak.
+# Spasi tak-putus (U+00A0) dicetak sebagai "·" supaya terlihat.
+impor lokalisasi
+impor tanggal_waktu
+dari lokalisasi impor GalatLokalisasi
+
+fungsi t(x) {
+    kembalikan ganti(x, chr(160), "·")
+}
+
+# dua(f) -> hasil f untuk id-ID dan en-US pada satu baris.
+fungsi dua(f) {
+    cetak(t(f("id-ID")), "|", t(f("en-US")))
+}
+
+fungsi galat(nama, f) {
+    coba {
+        cetak(nama, "->", f())
+    } kecuali GalatLokalisasi sebagai e {
+        cetak(nama, "->", e.pesan)
+    }
+}
+
+fungsi bagian_angka() {
+    cetak("== angka ==")
+    untuk v dalam [0, -7, 999, 1000, -1234567, 1234.5678, 0.1 + 0.2, 1e21, -0.0001,
+                   9223372036854775807, -9223372036854775807 - 1,
+                   "-0", "007.50", "1234567890123456789012345678901234567890.5"] {
+        dua(fungsi(l) { kembalikan lokalisasi.format_angka(v, l) })
+    }
+    dua(fungsi(l) { kembalikan lokalisasi.format_angka(2, l, desimal = 2) })
+    cetak(lokalisasi.format_angka(1500, "ID_id"), lokalisasi.format_angka(1500, "en"))
+}
+
+fungsi bagian_pembulatan() {
+    cetak("== pembulatan ==")
+    untuk v dalam ["0.5", "1.5", "2.5", "-2.5", "2.500001", "1.005", "999.995", "-0.004"] {
+        variabel n = 0 jika panjang(v) == 3 atau v == "-2.5" atau v == "2.500001" selain 2
+        cetak(v, n, lokalisasi.format_angka(v, "en-US", n), lokalisasi.format_angka(v, "en-US", n, "genap"))
+    }
+    cetak(lokalisasi.format_angka("1.500", "en-US", 1, "tolak"))
+    galat("tolak", fungsi() { kembalikan lokalisasi.format_uang("19.999", "USD", "en-US", pembulatan = "tolak") })
+}
+
+fungsi bagian_persen_uang() {
+    cetak("== persen ==")
+    dua(fungsi(l) { kembalikan lokalisasi.format_persen(0.256, l) })
+    dua(fungsi(l) { kembalikan lokalisasi.format_persen("-12.34567", l, desimal = 2) })
+    dua(fungsi(l) { kembalikan lokalisasi.format_persen(1, l) })
+    cetak("== uang ==")
+    untuk k dalam ["IDR", "USD", "JPY"] {
+        dua(fungsi(l) { kembalikan lokalisasi.format_uang(1234567, k, l) })
+        dua(fungsi(l) { kembalikan lokalisasi.format_uang("-1234.5", k, l) })
+        dua(fungsi(l) { kembalikan lokalisasi.format_uang(0, k, l) })
+    }
+    cetak(t(lokalisasi.format_uang(5, "USD", "en-US")), t(lokalisasi.format_uang(-5, "USD", "en-US")))
+    cetak(t(lokalisasi.format_uang("15000.75", "IDR", "id-ID", desimal = 2)))
+    cetak(t(lokalisasi.format_uang(9223372036854775807, "USD", "en-US")))
+}
+
+fungsi bagian_waktu() {
+    cetak("== waktu ==")
+    variabel w = tanggal_waktu.dari_iso("2024-03-05T00:07:09+07:00")
+    untuk g dalam ["lengkap", "panjang", "sedang", "pendek"] {
+        dua(fungsi(l) { kembalikan lokalisasi.format_tanggal(w, l, g) })
+        dua(fungsi(l) { kembalikan lokalisasi.format_tanggal_jam(w, l, g) })
+    }
+    dua(fungsi(l) { kembalikan lokalisasi.format_jam(w, l, "sedang") })
+    dua(fungsi(l) { kembalikan lokalisasi.format_jam(w.tambah(jam = 12), l) })
+    dua(fungsi(l) { kembalikan lokalisasi.format_pola(w, "EEE, d MMM 'jam' H 'o''clock' – hh", l) })
+}
+
+fungsi bagian_jamak() {
+    cetak("== jamak ==")
+    untuk v dalam [0, 1, 2, -1, 1.0, "1.0", 1.5, "1.0001", "10000000000000000000000001"] {
+        dua(fungsi(l) { kembalikan repr(v) + " " + lokalisasi.bentuk_jamak(v, l) })
+    }
+}
+
+fungsi bagian_galat() {
+    cetak("== galat ==")
+    variabel f = lokalisasi.format_angka
+    galat("locale", fungsi() { kembalikan f(1, "en-GB") })
+    galat("tag", fungsi() { kembalikan f(1, "../etc") })
+    galat("tag panjang", fungsi() { kembalikan f(1, "id-" + "aa-" * 5000) })
+    galat("tag angka", fungsi() { kembalikan f(1, 7) })
+    galat("nan", fungsi() { kembalikan f(ke_angka("nan"), "id") })
+    galat("koma", fungsi() { kembalikan f("1.234,5", "id") })
+    galat("eksponen", fungsi() { kembalikan f("1e9999999", "id") })
+    galat("titik", fungsi() { kembalikan f("5.", "id") })
+    galat("kosong", fungsi() { kembalikan f("", "id") })
+    galat("logika", fungsi() { kembalikan f(benar, "id") })
+    cetak(panjang(f("1" * 999 + ".5", "id")))
+    galat("raksasa", fungsi() { kembalikan f("9" * 1001, "id") })
+    galat("desimal", fungsi() { kembalikan f(1, "id", 21) })
+    galat("cara", fungsi() { kembalikan f(1, "id", 0, "atas") })
+    galat("uang desimal", fungsi() { kembalikan lokalisasi.format_uang(19.99, "USD", "id") })
+    galat("uang 15000.0", fungsi() { kembalikan lokalisasi.format_uang(15000.0, "IDR", "id") })
+    galat("mata uang", fungsi() { kembalikan lokalisasi.format_uang(1, "XYZ", "id") })
+    galat("gaya", fungsi() { kembalikan lokalisasi.format_tanggal(tanggal_waktu.buat(2024, 1, 1), "id", "full") })
+    galat("waktu", fungsi() { kembalikan lokalisasi.format_tanggal("2024-01-01", "id") })
+    galat("pola", fungsi() { kembalikan lokalisasi.format_pola(tanggal_waktu.buat(2024, 1, 1), "d QQ", "id") })
+    galat("petik", fungsi() { kembalikan lokalisasi.format_pola(tanggal_waktu.buat(2024, 1, 1), "d 'x", "id") })
+}
+
+bagian_angka()
+bagian_pembulatan()
+bagian_persen_uang()
+bagian_waktu()
+bagian_jamak()
+bagian_galat()

@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Skrip autocomplete `cli` untuk zsh, fish, dan PowerShell (Bash ada di
+# pustaka_cli.idk). Dengan argumen, hanya skrip shell itu yang dicetak:
+#
+#     indk cli_lengkapi.idk zsh > _toko && source _toko
+#
+# tests/lengkapi_shell.sh menjalankan hasilnya di shell aslinya.
+
+impor cli
+dari cli impor GalatCli
+
+variabel app = cli.Perintah("toko-uji", "Contoh autocomplete.", versi = "1.0")
+app.argumen("--rinci", pendek = "-r", aksi = "benar")
+variabel barang = app.sub("barang", "kelola barang")
+barang.sub("tambah").argumen("nama").argumen("--harga", jenis_nilai = "bulat")
+barang.sub("tampil")
+app.sub("Barang", "beda huruf besar, beda perintah").argumen("--semua", aksi = "benar")
+
+PEMBUAT = {
+    "bash": fungsi(p) { kembalikan p.skrip_lengkapi_bash() },
+    "zsh": fungsi(p) { kembalikan p.skrip_lengkapi_zsh() },
+    "fish": fungsi(p) { kembalikan p.skrip_lengkapi_fish() },
+    "powershell": fungsi(p) { kembalikan p.skrip_lengkapi_powershell() }
+}
+
+# Nama yang bisa menjadi perintah shell ditolak saat skrip dibuat. "’" menutup
+# kutip tunggal di PowerShell, jadi hanya ASCII yang diizinkan.
+fungsi nama_berbahaya() {
+    variabel nama = ["--x$(touch bocor)", "--x`touch bocor`", "--x;touch bocor", "--x' ; touch bocor '",
+                     "--x\" ; touch bocor \"", "--x\ntouch bocor", "--x*", "--x’;touch bocor;’"]
+    untuk shell dalam PEMBUAT {
+        variabel ditolak = 0
+        untuk n dalam nama {
+            variabel p = cli.Perintah("alat")
+            p.sub("dalam_sekali").argumen(n, aksi = "benar")
+            coba {
+                PEMBUAT[shell](p)
+                cetak("TIDAK DITOLAK:", shell, repr(n))
+            } kecuali GalatCli sebagai e {
+                ditolak += 1
+            }
+        }
+        variabel p = cli.Perintah("alat")
+        p.nama = "alat; touch bocor"
+        coba {
+            PEMBUAT[shell](p)
+            cetak("TIDAK DITOLAK: nama program")
+        } kecuali GalatCli sebagai e {
+            ditolak += 1
+            jika shell == "zsh" { cetak(e.pesan) }
+        }
+        cetak(f"{shell}: {ditolak} dari {panjang(nama) + 1} nama berbahaya ditolak")
+    }
+}
+
+jika panjang(argumen) == 1 {
+    cetak(PEMBUAT[argumen[0]](app))
+} selain {
+    untuk shell dalam ["zsh", "fish", "powershell"] {
+        cetak(f"--- {shell} ---")
+        cetak(PEMBUAT[shell](app))
+    }
+    nama_berbahaya()
+}

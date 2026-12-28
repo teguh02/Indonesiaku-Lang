@@ -17,6 +17,36 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Modul `lokalisasi`: format dan pesan menurut bahasa (Fase 24 langkah 3
+  dan 8, V1).** `format_angka`, `format_persen`, `format_uang` (IDR, USD, JPY),
+  `format_tanggal`, `format_jam`, `format_pola`, dan `bentuk_jamak` untuk
+  `id-ID` dan `en-US`, tanpa membaca locale OS. Uang hanya menerima bulat dalam
+  satuan terkecil atau teks desimal, dan pembulatannya dikerjakan pada digit
+  dengan aturan yang bisa dipilih. `Katalog` memuat pesan dengan parameter
+  bernama, bentuk jamak, cadangan `id-ID` → `id` → bahasa bawaan, dan
+  `periksa()` untuk terjemahan yang tertinggal. Locale dan mata uang lain
+  ditambahkan lewat `daftarkan()` dan `daftarkan_mata_uang()`. Formatnya
+  dicocokkan dengan CLDR 47 oleh `tests/lokalisasi_cldr.sh`. Contoh:
+  `examples/web_dwibahasa.idk`. Belum ada: `Accept-Language`, nama zona waktu,
+  bentuk ringkas. Panduan: `07_PUSTAKA_STANDAR.md` §2.45. ⚠️ `lokalisasi`
+  menjadi nama modul standar, jadi paket bernama `lokalisasi` ditolak.
+- **`uji_http` lengkap untuk aplikasi nyata (Fase 25 langkah 3-4).**
+  `pakai_bearer()`/`pakai_basic()`, `masuk()` untuk formulir ber-CSRF, unggah
+  multipart berisi byte apa pun (`berkas=`), `r.bita()`, `r.csrf()`, dan
+  `r.pastikan_snapshot()` yang hanya menulis bila diminta
+  (`INDK_PERBARUI_SNAPSHOT=1`). Peniru `tiru_waktu()`, `tiru_surel()`, dan
+  `tiru_basis_data()` dipakai dengan `dengan` dan selalu dipulihkan, juga saat
+  tesnya gagal. Builtin `waktu()` tidak tertiru. Contoh:
+  `examples/administrasi_mahasiswa/uji_aplikasi.idk`. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.29.
+- **`cli`: nilai opsi dari lingkungan dan berkas, autocomplete zsh, fish, dan
+  PowerShell (Fase 25 langkah 2).** `argumen(lingkungan=, kunci=)` dan
+  `konfigurasi(berkas)` dengan prioritas argumen > lingkungan > berkas >
+  bawaan; `rahasia=benar` menyamarkan nilai di galat dan saat dicetak.
+  `skrip_lengkapi_bash()` kini **menolak** nama program, sub-perintah, atau
+  opsi selain huruf ASCII, angka, `-`, `_`, `.`: sebelumnya opsi bernama
+  `--x$(perintah)` dijalankan shell saat Tab ditekan. Skrip untuk nama biasa
+  tidak berubah. Panduan: `07_PUSTAKA_STANDAR.md` §2.28.
 - **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
   (Fase 17 langkah 3).** Koneksi yang putus menyisakan
   `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
@@ -36,14 +66,14 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   **Belum ada:** FTPS implisit, mode aktif, resume, hapus direktori, SFTP.
   Diuji `tests/ftp_server.sh`. Panduan: `07_PUSTAKA_STANDAR.md` §2.40.
 - **Portal referensi API di situs (Fase 19 V1):** halaman `/referensi/` untuk
-  setiap builtin publik, kelas galat, dan sembilan modul (`teks`, `daftar`,
-  `kamus`, `matematika`, `json`, `berkas`, `http`, `web`, `db`): signature,
-  parameter, nilai kembali, galat, sejak versi, dan contoh beserta
+  setiap builtin publik, kelas galat, dan semua modul pustaka standar:
+  signature, parameter, nilai kembali, galat, sejak versi, dan contoh beserta
   keluarannya. Ada kategori, pencarian menurut nama, sinonim dan uraian,
   indeks A-Z, serta tautan permanen (`/referensi/#terurut`), dalam bahasa
-  Indonesia dan Inggris. Modul lain didaftar sebagai belum tercakup.
-  `tests/referensi_api.sh` mencocokkan katalognya dengan kode dan menjalankan
-  setiap contoh.
+  Indonesia dan Inggris. `tests/referensi_api.sh` mencocokkan katalognya
+  dengan kode dan menjalankan setiap contoh; contoh yang butuh server luar
+  (PostgreSQL, SMTP, Redis, FTP, ...) hanya dikompilasi dan ditandai di
+  halamannya.
 - **Baca/tulis biner bertahap: modul `aliran` (Fase 23 langkah 1–4, V1).**
   `aliran.buka()` membaca dan menulis berkas sepotong demi sepotong, dengan
   posisi, `potongan()`, `baris()` yang panjangnya dibatasi, dan penutupan
@@ -62,6 +92,16 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   header dan alamat ditolak; galat bertipe tidak pernah memuat sandi. Belum
   ada: OAuth2, gambar sebaris, DKIM, antrean. Panduan:
   `07_PUSTAKA_STANDAR.md` §2.35.
+- **Klien MQTT 3.1.1: modul `mqtt` (Fase 25 langkah 5–7, V1).** Terbit dan
+  langgan QoS 0 dan 1, pesan tersimpan, wasiat, sesi menetap, keep-alive, dan
+  `sambung_ulang()` dengan jeda berlipat yang memasang lagi langganan serta
+  mengirim ulang pesan yang belum diakui. QoS 1 berarti minimal sekali: pesan
+  bisa ganda. TLS terverifikasi menyala sendiri untuk host bukan lokal, dan
+  sandi tanpa TLS ke sana ditolak kecuali diminta. Isi pesan berupa daftar bita
+  yang utuh; paket rusak, macet, atau melebihi batas menjadi `GalatMqtt`.
+  **Belum ada:** QoS 2, MQTT 5, WebSocket, AMQP. Diuji `tests/mqtt_broker.sh`
+  terhadap broker tiruan; belum dengan broker sungguhan. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.44.
 - **Klien Redis V1: modul `redis` (Fase 21).** Indonesiaku murni di atas
   soket, tanpa hiredis: `redis.sambung()` (AUTH, SELECT, TLS terverifikasi,
   batas waktu baca/tulis), teks/TTL/penghitung/hash/daftar, `perintah()` untuk
@@ -255,6 +295,14 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Keamanan
 
+- **Rantai pasok diperketat (Fase 18 langkah 9, V1).** Mulai rilis berikutnya
+  halaman rilis juga memuat SBOM (`indonesiaku-<versi>.spdx.json`) dan
+  attestation asal build GitHub. `SECURITY.md` menjelaskan pelaporan kerentanan
+  secara privat dan versi yang didukung; cara memeriksa unduhan di tiga OS ada
+  di `02_INSTALASI.md`. Di CI, setiap action GitHub dipatok ke SHA commit,
+  token bawaan dibatasi per job, dan kode SQLite, mbedTLS, serta miniz
+  dibandingkan dengan hash rilis resminya (`tools/rantai_pasok.py`). **Belum
+  ada:** tanda tangan kode Windows dan macOS.
 - **Header rahasia tidak lagi ikut ke asal lain saat pengalihan.**
   `http_ambil` dan `jaringan.unduh` meneruskan `Authorization`, `Cookie`, dan
   `Proxy-Authorization` dari `kepala=` ke server mana pun yang dituju

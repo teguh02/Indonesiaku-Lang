@@ -1,0 +1,7 @@
+id.salam: parameter "nama" tidak diberikan
+[baris 45, kolom 34] dalam _gagal()
+        naikkan GalatLokalisasi(pesan)
+                                     ^
+[baris 726, kolom 74] dalam _isi_pesan()
+[baris 852, kolom 81] dalam pesan()
+[baris 4, kolom 34] dalam skrip

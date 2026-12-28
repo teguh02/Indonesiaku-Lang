@@ -20,7 +20,9 @@ on:
       - 'Makefile'
       - 'examples/**'
       - 'tests/**'
-      - '.github/workflows/test.yml'
+      - 'tools/**'
+      - 'REUSE.toml'
+      - '.github/workflows/**'
   pull_request:
     branches:
       - main
@@ -33,17 +35,25 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# Token bawaan tidak punya izin apa pun kecuali yang disebut per job, dan setiap
+# action dipatok ke SHA commit. Diperiksa tools/rantai_pasok.py; cara menaikkan
+# versinya ada di docs/MEMPERBARUI_DEPENDENSI.md.
+permissions: {}
+
 jobs:
   test-linux:
     name: Test on Linux
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       matrix:
         gcc-version: ['11', '12']  # Reduced from 3 to 2 for faster builds
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install GCC
@@ -76,9 +86,13 @@ jobs:
   test-musl:
     name: Build on musl (Alpine)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     container: alpine:3.20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install build tools
         # python3: dibutuhkan tests/test_templat_playground.sh. Tanpa itu
@@ -96,9 +110,12 @@ jobs:
   todo-crud:
     name: Todo-list JSON DB (CLI CRUD)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install GCC
@@ -117,9 +134,12 @@ jobs:
   todo-http:
     name: Todo-list REST API (HTTP server)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install GCC + curl
@@ -141,17 +161,20 @@ jobs:
   editor-lsp:
     name: VS Code LSP (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         # macOS diuji di dalam job test-macos.
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
@@ -187,9 +210,12 @@ jobs:
   sanitizers:
     name: ASan + UBSan (stress GC)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install GCC
@@ -230,9 +256,12 @@ jobs:
   valgrind:
     name: Valgrind leak check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install deps
@@ -260,9 +289,12 @@ jobs:
   coverage:
     name: Code coverage
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install deps
@@ -299,7 +331,7 @@ jobs:
           lcov --list coverage.info || true
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-report
           path: coverage.info
@@ -307,9 +339,12 @@ jobs:
   fuzz:
     name: Fuzz scanner/compiler
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install clang
@@ -337,7 +372,7 @@ jobs:
 
       - name: Upload crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fuzz-crashes
           path: |
@@ -350,10 +385,13 @@ jobs:
     # SATU job macOS per PR: runner macOS GitHub sering penuh dan job yang antre
     # terlalu lama dibatalkan, jadi uji VS Code digabung ke sini, bukan job kedua.
     runs-on: macos-latest
+    permissions:
+      contents: read
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Install dependencies
@@ -376,7 +414,7 @@ jobs:
           chmod +x tests/test_all.sh
           bash tests/test_all.sh
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: ${{ !cancelled() }}
         with:
           node-version: 22
@@ -392,10 +430,13 @@ jobs:
   test-windows:
     name: Test on Windows
     runs-on: windows-latest
+    permissions:
+      contents: read
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup MinGW (Chocolatey)
@@ -474,6 +515,7 @@ jobs:
           gagal=0
           for t in tests/builtin_konsisten.sh \
                    tests/referensi_api.sh \
+                   tests/lokalisasi_cldr.sh \
                    tests/acak_aman.sh \
                    tests/test_anotasi_bytecode.sh \
                    tests/test_baris_panjang.sh \
@@ -486,6 +528,7 @@ jobs:
                    tests/test_lint.sh \
                    tests/test_profil.sh \
                    tests/test_uji.sh \
+                   tests/lengkapi_shell.sh \
                    tests/test_panduan.sh \
                    tests/templat_cache.sh \
                    tests/templat_diagnosis.sh \
@@ -508,6 +551,7 @@ jobs:
                    tests/surel_server.sh \
                    tests/ftp_server.sh \
                    tests/redis_driver.sh \
+                   tests/mqtt_broker.sh \
                    tests/berkas_tautan.sh \
                    tests/antrean_pekerja.sh \
                    tests/aliran_besar.sh \
@@ -535,11 +579,14 @@ jobs:
   code-quality:
     name: Code Quality Checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     continue-on-error: true  # Don't fail the build if quality checks fail
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check critical files
@@ -553,10 +600,13 @@ jobs:
   build-documentation:
     name: Verify Documentation
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check documentation files
@@ -583,6 +633,29 @@ jobs:
           find examples -name "*.idk" -type f | wc -l
           test -f examples/hello.idk && echo "[OK] hello.idk" || exit 1
           test -f examples/fibonacci.idk && echo "[OK] fibonacci.idk" || exit 1
+
+  rantai-pasok:
+    name: Rantai pasok (vendor, pin action, SBOM)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Kode vendor sama dengan hash tercatat, action dipatok ke SHA
+        run: python3 tools/rantai_pasok.py periksa
+
+      # SHA bisa menunjuk commit milik fork; hanya API yang bisa membuktikan
+      # bahwa SHA itu memang commit tag di komentarnya.
+      - name: SHA action sama dengan tag resminya
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/rantai_pasok.py aksi --daring
+
+      - name: Pemeriksanya sendiri menolak berkas yang diubah
+        run: python3 tests/rantai_pasok.py
 
   report-results:
     name: Test Results Report

@@ -271,7 +271,9 @@ Prioritas berdasarkan "apa yang dibutuhkan pemula dan aplikasi umum".
 | `socket` | `soket` | ✅ (TCP, localhost) | — |
 | `http.server` / `urllib` | `http` | 🟡 server (parse/build) + klien `http_ambil` (`http://`); HTTPS belum | 6 |
 | `urllib.request.urlretrieve` | `jaringan.unduh` | 🟨 streaming ke disk, TLS terverifikasi, SHA-256, batas ukuran/waktu, rename atomik, resume `Range`; batas waktu connect belum (Fase 17 V1) | 17 |
+| `gettext` / `locale` | `lokalisasi` | 🟨 format angka/uang/tanggal, jamak, dan katalog pesan `id-ID`/`en-US`; tidak membaca locale OS atau berkas `.mo` (Fase 24 V1) | 24 |
 | `redis` (redis-py) | `redis` | 🟨 RESP2, TLS/AUTH, TTL, hash, daftar, `pipa`, cache-aside `Tembolok`; pool dan pub/sub belum (Fase 21 V1) | 21 |
+| `paho.mqtt.client` | `mqtt` | 🟨 MQTT 3.1.1, QoS 0/1, TLS, wasiat, sesi menetap; QoS 2 dan MQTT 5 belum (Fase 25 V1) | 25 |
 | `hashlib` / `base64` / `secrets` / `uuid` | `hash` / `base64` / `rahasia` / `uuid` | 🟡 `md5`/`sha*` builtin, `base64` ✅; `rahasia`/`uuid` belum | 6 |
 | `sqlite3` | `sqlite` (`db_*`) | ✅ | 3 — selesai; 10 fungsi, SQLite 3.50.4 vendored, parameter `?` wajib |
 | `threading` / `asyncio` | `utas` / `asinkron` | ❌ | 7 |

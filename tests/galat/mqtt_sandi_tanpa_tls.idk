@@ -1,0 +1,4 @@
+# Sandi tidak pernah dikirim tanpa TLS ke host bukan lokal tanpa diminta.
+impor mqtt
+mqtt.sambung({"host": "192.0.2.1", "tls": salah, "pengguna": "u", "sandi": "RAHASIA"})
+cetak("TIDAK BOLEH TERCETAK")

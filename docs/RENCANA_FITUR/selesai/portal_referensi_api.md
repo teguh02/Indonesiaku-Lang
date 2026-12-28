@@ -41,6 +41,12 @@ langsung oleh halaman. Tidak ada langkah build. Per entri: `nama`, `jenis`,
 modul: `teks`, `daftar`, `kamus`, `matematika`, `json`, `berkas`, `http`,
 `web`, `db`. Modul lain didaftar di `belum_tercakup` dan ditampilkan apa adanya.
 
+**Cakupan sekarang:** semua modul publik di `pustaka/`; `belum_tercakup`
+kosong dan bagiannya di beranda tidak ditampilkan. Daftar itu tetap dipakai
+untuk modul baru yang referensinya menyusul. Ukuran katalog sekitar 680 KB
+(115 KB dengan gzip) untuk 573 entri; di peramban, membangun beranda
+23 ms dan indeks A–Z 77 ms, jadi berkasnya belum dipecah per kategori.
+
 **Tautan permanen:** `/referensi/#<slug>`; slug builtin dan pustaka berawalan
 sama dengan namanya (`#panjang`, `#teks_pisah`), anggota modul bernamespace
 memakai `modul.nama` (`#web.Aplikasi`). Slug tidak berubah saat entri pindah
@@ -63,10 +69,12 @@ Isi katalog dirender lewat `textContent`, tidak pernah `innerHTML`.
 3. slug unik, tautan `terkait` dan berkas `sumber` ada, teks dua bahasa lengkap;
 4. `sejak` dicocokkan dengan tag git bila tag tersedia;
 5. setiap contoh dijalankan; stdout, stderr, dan kode keluar harus sama persis.
+   Contoh yang butuh server luar memakai `contoh.tidak_dijalankan`
+   (`{id, en}`, alasannya) sebagai ganti keluaran: hanya dikompilasi dengan
+   `indk --dis`, dan halamannya menyebut bahwa contoh itu tidak dijalankan.
 
 ## 5. Di luar V1
 
-- Modul yang tercantum di `belum_tercakup`.
 - Halaman HTML terpisah per API (untuk mesin pencari). Rute `#` cukup untuk
   pembaca, tetapi mesin pencari hanya melihat satu halaman.
 - `Kembali` dari halaman lain ke `/referensi/#entri` memuat ulang halaman penuh:

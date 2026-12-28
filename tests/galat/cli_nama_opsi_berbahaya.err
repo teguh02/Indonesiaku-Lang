@@ -1,0 +1,9 @@
+nama "--nama$(id)" tidak bisa masuk skrip autocomplete: hanya huruf ASCII, angka, '-', '_' dan '.'
+[baris 119, kolom 130] dalam _wajib_aman_shell()
+    …ya huruf ASCII, angka, '-', '_' dan '.'")
+                                             ^
+[baris 833, kolom 53] dalam listcomp()
+[baris 833, kolom 69] dalam _kumpulkan_lengkapi()
+[baris 816, kolom 43] dalam _tingkat()
+[baris 725, kolom 42] dalam skrip_lengkapi_zsh()
+[baris 5, kolom 30] dalam skrip

@@ -1,0 +1,6 @@
+# Paket raksasa ditolak dari kepalanya, sebelum isinya ditampung.
+impor mqtt
+p = mqtt.Pengurai()
+p.isi([48, 255, 255, 255, 127])
+p.ambil()
+cetak("TIDAK BOLEH TERCETAK")

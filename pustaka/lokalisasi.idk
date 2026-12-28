@@ -1,0 +1,914 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/lokalisasi.idk - Format dan pesan menurut bahasa (modul `lokalisasi`, Fase 24).
+#
+#     impor lokalisasi
+#     lokalisasi.format_uang(15000, "IDR", "id-ID")          # Rp 15.000
+#     lokalisasi.format_uang("1234.5", "USD", "en-US")       # $1,234.50
+#     lokalisasi.format_tanggal(waktu, "id-ID", "lengkap")
+#     katalog = lokalisasi.Katalog({"id": {...}, "en": {...}}, "id")
+#     katalog.pesan("salam", "en-US", {"nama": "Budi"})
+#
+# Aturan yang tidak boleh dilonggarkan:
+#   - Locale OS tidak pernah dibaca; hasil harus sama di semua OS.
+#   - Pembulatan dikerjakan pada digit teks, bukan lewat aritmetika desimal.
+#     Uang bertipe desimal ditolak karena nilainya bisa sudah bergeser.
+#   - Pesan katalog dan parameternya adalah data: disalin sekali, tidak pernah
+#     dievaluasi atau diurai ulang. Hasilnya BUKAN HTML aman.
+#
+# Data id-ID dan en-US dicocokkan dengan CLDR oleh tests/lokalisasi_cldr.sh.
+# Rencana dan perbedaan yang disengaja: docs/RENCANA_FITUR/selesai/lokalisasi.md.
+
+impor tanggal_waktu
+
+kelas GalatLokalisasi < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+_NBSP = chr(160)
+_MAKS_DIGIT = 1000
+_MAKS_TAG = 35
+_MAKS_PECAHAN = 20
+_PECAHAN_BAWAAN = 3
+_GAYA_TANGGAL = ["lengkap", "panjang", "sedang", "pendek"]
+_GAYA_JAM = ["sedang", "pendek"]
+_BENTUK = ["nol", "satu", "dua", "sedikit", "banyak", "lain"]
+_PEMBULATAN = ["menjauhi_nol", "genap", "tolak"]
+
+fungsi _gagal(pesan) {
+    naikkan GalatLokalisasi(pesan)
+}
+
+fungsi _pisah(t, pemisah) {
+    kembalikan _teks_pisah(t, pemisah, -1)
+}
+
+# ---------------------------------------------------------------- tag bahasa
+
+fungsi _hanya(t, boleh) {
+    untuk c dalam t {
+        jika tidak (c dalam boleh) {
+            kembalikan salah
+        }
+    }
+    kembalikan t != ""
+}
+
+_HURUF = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_DIGIT = "0123456789"
+
+# _tag(t) -> bentuk baku: "id_id" -> "id-ID", "ZH-hant-tw" -> "zh-Hant-TW".
+fungsi _tag(t) {
+    jika jenis(t) != "teks" {
+        _gagal("tag bahasa harus teks seperti \"id-ID\", bukan " + jenis(t))
+    }
+    jika panjang(t) > _MAKS_TAG {
+        _gagal(f"tag bahasa lebih dari {_MAKS_TAG} karakter")
+    }
+    variabel bagian = _pisah(ganti(t, "_", "-"), "-")
+    variabel hasil = []
+    untuk i dalam rentang(panjang(bagian)) {
+        variabel b = bagian[i]
+        variabel n = panjang(b)
+        variabel sah = _hanya(b, _HURUF) dan (n == 2 atau n == 3) jika i == 0 selain _hanya(b, _HURUF + _DIGIT) dan n >= 2 dan n <= 8
+        jika tidak sah {
+            _gagal("tag bahasa tidak sah: " + repr(t))
+        }
+        jika i > 0 dan n == 2 {
+            tambah(hasil, huruf_besar(b))
+        } jika_lain i > 0 dan n == 4 {
+            tambah(hasil, huruf_besar(b[0]) + huruf_kecil(b[1:n]))
+        } selain {
+            tambah(hasil, huruf_kecil(b))
+        }
+    }
+    kembalikan teks_gabung(hasil, "-")
+}
+
+# _rantai("zh-Hant-TW") -> ["zh-Hant-TW", "zh-Hant", "zh"].
+fungsi _rantai(tag) {
+    variabel bagian = _pisah(tag, "-")
+    variabel hasil = []
+    variabel n = panjang(bagian)
+    selagi n > 0 {
+        tambah(hasil, teks_gabung(bagian[0:n], "-"))
+        n -= 1
+    }
+    kembalikan hasil
+}
+
+# ---------------------------------------------------------------- data locale
+
+# Aturan jamak menerima (bulat, pecahan): bagian bulat mutlak sebagai bulat dan
+# digit pecahan sebagai teks ("" bila tidak ada), yaitu operand i dan f CLDR.
+fungsi _jamak_id(bulat, pecahan) {
+    kembalikan "lain"
+}
+
+fungsi _jamak_en(bulat, pecahan) {
+    kembalikan "satu" jika bulat == 1 dan pecahan == "" selain "lain"
+}
+
+fungsi _data_id() {
+    kembalikan {
+        "desimal": ",",
+        "ribuan": ".",
+        "pola_persen": "{angka}%",
+        "pola_uang": "{simbol}{angka}",
+        "simbol_uang": {"IDR": "Rp", "USD": "US$", "JPY": "JP¥"},
+        "hari": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+        "hari_singkat": ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
+        "bulan": ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
+                  "Agustus", "September", "Oktober", "November", "Desember"],
+        "bulan_singkat": ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu",
+                          "Sep", "Okt", "Nov", "Des"],
+        "penanda_jam": ["AM", "PM"],
+        "tanggal": {"lengkap": "EEEE, dd MMMM y", "panjang": "d MMMM y",
+                    "sedang": "d MMM y", "pendek": "dd/MM/yy"},
+        "jam": {"sedang": "HH.mm.ss", "pendek": "HH.mm"},
+        "tanggal_jam": {"lengkap": "{tanggal} pukul {jam}", "panjang": "{tanggal} pukul {jam}",
+                        "sedang": "{tanggal}, {jam}", "pendek": "{tanggal}, {jam}"},
+        "jamak": _jamak_id
+    }
+}
+
+fungsi _data_en() {
+    kembalikan {
+        "desimal": ".",
+        "ribuan": ",",
+        "pola_persen": "{angka}%",
+        "pola_uang": "{simbol}{angka}",
+        "simbol_uang": {"USD": "$", "JPY": "¥"},
+        "hari": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+        "hari_singkat": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "bulan": ["January", "February", "March", "April", "May", "June", "July",
+                  "August", "September", "October", "November", "December"],
+        "bulan_singkat": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                          "Sep", "Oct", "Nov", "Dec"],
+        "penanda_jam": ["AM", "PM"],
+        "tanggal": {"lengkap": "EEEE, MMMM d, y", "panjang": "MMMM d, y",
+                    "sedang": "MMM d, y", "pendek": "M/d/yy"},
+        "jam": {"sedang": "h:mm:ss a", "pendek": "h:mm a"},
+        "tanggal_jam": {"lengkap": "{tanggal} at {jam}", "panjang": "{tanggal} at {jam}",
+                        "sedang": "{tanggal}, {jam}", "pendek": "{tanggal}, {jam}"},
+        "jamak": _jamak_en
+    }
+}
+
+_LOKAL = {"id-ID": _data_id(), "en-US": _data_en()}
+# Bahasa tanpa wilayah -> locale pertama yang terdaftar untuknya.
+_BAHASA = {"id": "id-ID", "en": "en-US"}
+
+# Digit satuan terkecil. IDR sengaja 0 (rupiah utuh), bukan 2 seperti ISO 4217.
+_MATA_UANG = {"IDR": 0, "USD": 2, "JPY": 0}
+
+# daftar_lokal() -> tag semua locale yang bisa dipakai fungsi format_*.
+fungsi daftar_lokal() {
+    kembalikan terurut(kunci(_LOKAL))
+}
+
+# _tag_terdaftar(tag baku) -> tag locale yang datanya dipakai, atau kosong.
+fungsi _tag_terdaftar(tag) {
+    jika tag dalam _LOKAL {
+        kembalikan tag
+    }
+    kembalikan _BAHASA[tag] jika tag dalam _BAHASA selain kosong
+}
+
+fungsi _data(lokal) {
+    variabel tag = _tag(lokal)
+    variabel terdaftar = _tag_terdaftar(tag)
+    jika terdaftar == kosong {
+        _gagal("locale tidak dikenal: " + repr(tag) + "; yang tersedia: " + teks_gabung(daftar_lokal(), ", "))
+    }
+    kembalikan _LOKAL[terdaftar]
+}
+
+fungsi _periksa_teks(tempat, nilai) {
+    jika jenis(nilai) != "teks" {
+        _gagal(tempat + " harus teks")
+    }
+}
+
+fungsi _periksa_nama(tempat, nilai, n) {
+    jika jenis(nilai) != "daftar" atau panjang(nilai) != n {
+        _gagal(f"{tempat} harus daftar berisi {n} teks")
+    }
+    untuk x dalam nilai {
+        _periksa_teks("setiap isi " + tempat, x)
+    }
+}
+
+fungsi _periksa_wadah(tempat, nilai, wajib) {
+    _periksa_teks(tempat, nilai)
+    untuk w dalam wajib {
+        jika tidak (w dalam nilai) {
+            _gagal(tempat + " harus memuat " + w)
+        }
+    }
+}
+
+fungsi _periksa_gaya(tempat, nilai, gaya) {
+    jika jenis(nilai) != "kamus" {
+        _gagal(tempat + " harus kamus")
+    }
+    untuk g dalam gaya {
+        jika tidak punya(nilai, g) {
+            _gagal(tempat + " harus memuat gaya " + repr(g))
+        }
+        _periksa_teks(tempat + "." + g, nilai[g])
+    }
+    untuk g dalam kunci(nilai) {
+        jika tidak (g dalam gaya) {
+            _gagal(tempat + ": gaya tidak dikenal: " + repr(g))
+        }
+    }
+}
+
+# Memeriksa seluruh data saat didaftarkan, supaya data yang salah gagal saat
+# aplikasi mulai dan bukan pada permintaan pertama yang memakainya.
+fungsi _periksa_data(d) {
+    untuk k dalam ["desimal", "ribuan"] {
+        _periksa_teks(k, d[k])
+    }
+    jika d["desimal"] == "" atau d["desimal"] == d["ribuan"] {
+        _gagal("desimal tidak boleh kosong atau sama dengan ribuan")
+    }
+    _periksa_wadah("pola_persen", d["pola_persen"], ["{angka}"])
+    _periksa_wadah("pola_uang", d["pola_uang"], ["{simbol}", "{angka}"])
+    jika jenis(d["simbol_uang"]) != "kamus" {
+        _gagal("simbol_uang harus kamus")
+    }
+    untuk k dalam kunci(d["simbol_uang"]) {
+        _periksa_teks("simbol_uang." + ke_teks(k), d["simbol_uang"][k])
+    }
+    untuk pasangan dalam [["hari", 7], ["hari_singkat", 7], ["bulan", 12], ["bulan_singkat", 12], ["penanda_jam", 2]] {
+        _periksa_nama(pasangan[0], d[pasangan[0]], pasangan[1])
+    }
+    variabel contoh = tanggal_waktu.buat(2024, 3, 5, 13, 7, 9)
+    _periksa_gaya("tanggal", d["tanggal"], _GAYA_TANGGAL)
+    _periksa_gaya("jam", d["jam"], _GAYA_JAM)
+    _periksa_gaya("tanggal_jam", d["tanggal_jam"], _GAYA_TANGGAL)
+    untuk g dalam _GAYA_TANGGAL {
+        _pola(contoh, d["tanggal"][g], d)
+        _periksa_wadah("tanggal_jam." + g, d["tanggal_jam"][g], ["{tanggal}", "{jam}"])
+    }
+    untuk g dalam _GAYA_JAM {
+        _pola(contoh, d["jam"][g], d)
+    }
+    jika tidak bisa_dipanggil(d["jamak"]) {
+        _gagal("jamak harus fungsi(bulat, pecahan)")
+    }
+    _bentuk(d, "1", "")
+}
+
+# Salinan daftar/kamus berisi teks: data terdaftar tidak boleh berubah lewat
+# objek yang masih dipegang pemanggil.
+fungsi _salin(v) {
+    jika jenis(v) == "daftar" {
+        kembalikan v[:]
+    }
+    jika jenis(v) != "kamus" {
+        kembalikan v
+    }
+    variabel hasil = kamus()
+    untuk k dalam kunci(v) {
+        hasil[k] = v[k]
+    }
+    kembalikan hasil
+}
+
+# daftarkan(lokal, data, dasar) -> menambah locale. Kunci yang tidak ditulis di
+# `data` diambil dari locale `dasar`; tanpa `dasar`, semua kunci wajib ada.
+fungsi daftarkan(lokal, data, dasar = kosong) {
+    variabel tag = _tag(lokal)
+    # "id" sudah berarti id-ID; mendaftarkannya akan mengubah arti tag itu.
+    jika _tag_terdaftar(tag) != kosong {
+        _gagal("locale " + repr(tag) + " sudah terdaftar")
+    }
+    jika jenis(data) != "kamus" {
+        _gagal("data locale harus kamus")
+    }
+    variabel acuan = _LOKAL["id-ID"]
+    variabel d = kamus()
+    jika dasar != kosong {
+        variabel asal = _data(dasar)
+        untuk k dalam kunci(asal) {
+            d[k] = _salin(asal[k])
+        }
+    }
+    untuk k dalam kunci(data) {
+        jika tidak punya(acuan, k) {
+            _gagal("kunci data locale tidak dikenal: " + repr(k))
+        }
+        d[k] = _salin(data[k])
+    }
+    untuk k dalam kunci(acuan) {
+        jika tidak punya(d, k) {
+            _gagal("data locale " + repr(tag) + " belum memuat " + repr(k) + " (atau isi dasar = \"id-ID\")")
+        }
+    }
+    _periksa_data(d)
+    _LOKAL[tag] = d
+    variabel bahasa = _pisah(tag, "-")[0]
+    jika tidak punya(_BAHASA, bahasa) {
+        _BAHASA[bahasa] = tag
+    }
+}
+
+# daftarkan_mata_uang("EUR", 2, "€"): `digit` = angka di belakang koma satuan
+# terkecil. Tanpa simbol, kode ditampilkan apa adanya ("EUR 12.50").
+fungsi daftarkan_mata_uang(kode, digit, simbol = kosong) {
+    jika jenis(kode) != "teks" atau panjang(kode) != 3 atau tidak _hanya(kode, _HURUF[0:26]) {
+        _gagal("kode mata uang harus tiga huruf besar ISO 4217")
+    }
+    jika kode dalam _MATA_UANG {
+        _gagal("mata uang " + kode + " sudah terdaftar")
+    }
+    _periksa_pecahan("digit", digit)
+    jika simbol != kosong {
+        _periksa_teks("simbol", simbol)
+        _SIMBOL_TAMBAHAN[kode] = simbol
+    }
+    _MATA_UANG[kode] = digit
+}
+
+_SIMBOL_TAMBAHAN = kamus()
+
+# ---------------------------------------------------------------- bilangan
+
+fungsi _adalah_bulat(v) {
+    # v - v != 0 menyaring nan dan takhingga sebelum ke_bulat() sempat gagal.
+    # Batas 2^63 mencegah ke_bulat() meluap; desimal sebesar itu pasti bukan bulat.
+    jika jenis(v) != "angka" atau v - v != 0 {
+        kembalikan salah
+    }
+    jika v >= 9.2e18 atau v <= -9.2e18 {
+        kembalikan tidak ("e" dalam ke_teks(v)) dan tidak ("." dalam ke_teks(v))
+    }
+    kembalikan ke_bulat(v) adalah v
+}
+
+fungsi _periksa_pecahan(nama, n) {
+    jika tidak _adalah_bulat(n) atau n < 0 atau n > _MAKS_PECAHAN {
+        _gagal(f"{nama} harus bulat 0 sampai {_MAKS_PECAHAN}")
+    }
+}
+
+fungsi _nol(n) {
+    kembalikan "0" * n
+}
+
+fungsi _buang_nol_kiri(t) {
+    variabel i = 0
+    selagi i < panjang(t) - 1 dan t[i] == "0" {
+        i += 1
+    }
+    kembalikan t[i:panjang(t)]
+}
+
+fungsi _buang_nol_kanan(t) {
+    variabel n = panjang(t)
+    selagi n > 0 dan t[n - 1] == "0" {
+        n -= 1
+    }
+    kembalikan t[0:n]
+}
+
+# _geser(bulat, pecahan, n) -> nilai dikali 10^n, pada digit teks.
+fungsi _geser(bulat, pecahan, n) {
+    jika n >= 0 {
+        variabel p = pecahan + _nol(max(0, n - panjang(pecahan)))
+        kembalikan [_buang_nol_kiri(bulat + p[0:n]), p[n:panjang(p)]]
+    }
+    variabel b = _nol(max(0, 1 - n - panjang(bulat))) + bulat
+    variabel batas = panjang(b) + n
+    kembalikan [_buang_nol_kiri(b[0:batas]), b[batas:panjang(b)] + pecahan]
+}
+
+# _urai(nilai) -> [negatif, digit bulat, digit pecahan], semuanya eksak.
+fungsi _urai(nilai) {
+    variabel j = jenis(nilai)
+    variabel dari_angka = j == "angka"
+    jika dari_angka dan nilai - nilai != 0 {
+        _gagal("nan dan takhingga tidak bisa diformat")
+    }
+    jika tidak dari_angka dan j != "teks" {
+        _gagal("nilai harus angka atau teks desimal, bukan " + j)
+    }
+    variabel t = ke_teks(nilai)
+    variabel tampil = repr(t[0:40])
+    variabel negatif = t != "" dan t[0] == "-"
+    jika negatif {
+        t = t[1:panjang(t)]
+    }
+    variabel eksponen = 0
+    jika dari_angka dan "e" dalam t {
+        variabel potong_e = _pisah(t, "e")
+        t = potong_e[0]
+        eksponen = ke_bulat(ganti(potong_e[1], "+", ""))
+    }
+    jika panjang(ganti(t, ".", "")) > _MAKS_DIGIT {
+        _gagal(f"bilangan lebih dari {_MAKS_DIGIT} digit")
+    }
+    variabel bagian = _pisah(t, ".")
+    variabel pecahan = bagian[1] jika panjang(bagian) == 2 selain ""
+    jika panjang(bagian) > 2 atau tidak _hanya(bagian[0], _DIGIT) atau (panjang(bagian) == 2 dan tidak _hanya(pecahan, _DIGIT)) {
+        _gagal("bukan teks desimal seperti \"-1234.50\": " + tampil)
+    }
+    variabel digit = _geser(bagian[0], pecahan, eksponen)
+    kembalikan [negatif, _buang_nol_kiri(digit[0]), digit[1]]
+}
+
+fungsi _tambah_satu(digit) {
+    variabel i = panjang(digit) - 1
+    selagi i >= 0 dan digit[i] == "9" {
+        i -= 1
+    }
+    variabel ekor = _nol(panjang(digit) - 1 - i)
+    jika i < 0 {
+        kembalikan "1" + ekor
+    }
+    kembalikan digit[0:i] + ke_teks(ke_bulat(digit[i]) + 1) + ekor
+}
+
+# _bulatkan(bulat, pecahan, n, cara) -> [bulat, pecahan] dengan tepat n digit.
+fungsi _bulatkan(bulat, pecahan, n, cara) {
+    jika tidak (cara dalam _PEMBULATAN) {
+        _gagal("pembulatan harus salah satu dari: " + teks_gabung(_PEMBULATAN, ", "))
+    }
+    jika panjang(pecahan) <= n {
+        kembalikan [bulat, pecahan + _nol(n - panjang(pecahan))]
+    }
+    variabel sisa = _buang_nol_kanan(pecahan[n:panjang(pecahan)])
+    variabel digit = bulat + pecahan[0:n]
+    jika sisa != "" dan cara == "tolak" {
+        _gagal(f"nilai punya lebih dari {n} angka di belakang koma dan pembulatan = \"tolak\"")
+    }
+    variabel naik = sisa != "" dan sisa[0] >= "5"
+    jika sisa == "5" dan cara == "genap" {
+        naik = digit[panjang(digit) - 1] dalam "13579"
+    }
+    jika naik {
+        digit = _tambah_satu(digit)
+    }
+    variabel batas = panjang(digit) - n
+    kembalikan [digit[0:batas], digit[batas:panjang(digit)]]
+}
+
+fungsi _kelompokkan(bulat, pemisah) {
+    variabel hasil = []
+    variabel akhir = panjang(bulat)
+    selagi akhir > 0 {
+        sisip(hasil, 0, bulat[max(0, akhir - 3):akhir])
+        akhir -= 3
+    }
+    kembalikan teks_gabung(hasil, pemisah)
+}
+
+# _tampilan(d, urai, desimal, cara) -> [tanda, digit berpemisah]. `desimal`
+# kosong berarti paling banyak tiga angka pecahan tanpa nol di ekor.
+fungsi _tampilan(d, urai, desimal, cara) {
+    variabel r = kosong
+    jika desimal == kosong {
+        r = _bulatkan(urai[1], urai[2], _PECAHAN_BAWAAN, cara)
+        r = [r[0], _buang_nol_kanan(r[1])]
+    } selain {
+        _periksa_pecahan("desimal", desimal)
+        r = _bulatkan(urai[1], urai[2], desimal, cara)
+    }
+    variabel adalah_nol = _hanya(r[0] + r[1], "0")
+    variabel angka = _kelompokkan(r[0], d["ribuan"])
+    jika r[1] != "" {
+        angka += d["desimal"] + r[1]
+    }
+    kembalikan ["-" jika urai[0] dan tidak adalah_nol selain "", angka]
+}
+
+# format_angka(1234567.891, "id-ID") -> "1.234.567,891".
+fungsi format_angka(nilai, lokal, desimal = kosong, pembulatan = "menjauhi_nol") {
+    variabel hasil = _tampilan(_data(lokal), _urai(nilai), desimal, pembulatan)
+    kembalikan hasil[0] + hasil[1]
+}
+
+# format_persen(0.256, "id-ID") -> "26%"; 1 berarti 100%.
+fungsi format_persen(nilai, lokal, desimal = 0, pembulatan = "menjauhi_nol") {
+    variabel d = _data(lokal)
+    variabel u = _urai(nilai)
+    variabel digit = _geser(u[1], u[2], 2)
+    variabel hasil = _tampilan(d, [u[0], digit[0], digit[1]], desimal, pembulatan)
+    kembalikan hasil[0] + ganti(d["pola_persen"], "{angka}", hasil[1])
+}
+
+fungsi _simbol(d, kode) {
+    jika kode dalam d["simbol_uang"] {
+        kembalikan d["simbol_uang"][kode]
+    }
+    kembalikan _SIMBOL_TAMBAHAN[kode] jika kode dalam _SIMBOL_TAMBAHAN selain kode
+}
+
+# format_uang(jumlah, kode, lokal): `jumlah` bulat = satuan terkecil
+# (150050, "USD" -> $1,500.50); teks = satuan utama ("1500.50").
+fungsi format_uang(jumlah, kode, lokal, desimal = kosong, pembulatan = "menjauhi_nol") {
+    variabel d = _data(lokal)
+    jika jenis(kode) != "teks" atau tidak (kode dalam _MATA_UANG) {
+        _gagal("mata uang tidak dikenal: " + repr(kode) + "; tambahkan dengan daftarkan_mata_uang()")
+    }
+    variabel digit = _MATA_UANG[kode]
+    variabel utama = jenis(jumlah) == "teks"
+    jika tidak utama dan tidak _adalah_bulat(jumlah) {
+        _gagal("jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti \"19.99\", bukan "
+               + ("desimal" jika jenis(jumlah) == "angka" selain jenis(jumlah)))
+    }
+    variabel u = _urai(jumlah)
+    jika tidak utama {
+        variabel geser = _geser(u[1], u[2], -digit)
+        u = [u[0], geser[0], geser[1]]
+    }
+    variabel hasil = _tampilan(d, u, digit jika desimal == kosong selain desimal, pembulatan)
+    variabel simbol = _simbol(d, kode)
+    variabel pola = d["pola_uang"]
+    # Aturan currencySpacing CLDR: simbol yang berakhir huruf tidak menempel
+    # pada digit ("Rp 5", tetapi "US$5").
+    jika simbol != "" dan simbol[panjang(simbol) - 1] dalam _HURUF {
+        pola = ganti(pola, "{simbol}{angka}", "{simbol}" + _NBSP + "{angka}")
+    }
+    kembalikan hasil[0] + ganti(ganti(pola, "{angka}", hasil[1]), "{simbol}", simbol)
+}
+
+# ---------------------------------------------------------------- waktu
+
+fungsi _dua(n) {
+    kembalikan "0" + ke_teks(n) jika n < 10 selain ke_teks(n)
+}
+
+fungsi _bagian_pola(w, p, d) {
+    jika p == "d" { kembalikan ke_teks(w.hari) }
+    jika p == "dd" { kembalikan _dua(w.hari) }
+    jika p == "EEE" { kembalikan d["hari_singkat"][w.hari_minggu() - 1] }
+    jika p == "EEEE" { kembalikan d["hari"][w.hari_minggu() - 1] }
+    jika p == "M" { kembalikan ke_teks(w.bulan) }
+    jika p == "MM" { kembalikan _dua(w.bulan) }
+    jika p == "MMM" { kembalikan d["bulan_singkat"][w.bulan - 1] }
+    jika p == "MMMM" { kembalikan d["bulan"][w.bulan - 1] }
+    jika p == "y" { kembalikan ke_teks(w.tahun) }
+    jika p == "yy" { kembalikan _dua(w.tahun % 100) }
+    jika p == "H" { kembalikan ke_teks(w.jam) }
+    jika p == "HH" { kembalikan _dua(w.jam) }
+    jika p == "h" { kembalikan ke_teks((w.jam + 11) % 12 + 1) }
+    jika p == "hh" { kembalikan _dua((w.jam + 11) % 12 + 1) }
+    jika p == "mm" { kembalikan _dua(w.menit) }
+    jika p == "ss" { kembalikan _dua(w.detik) }
+    jika p == "a" { kembalikan d["penanda_jam"][w.jam // 12] }
+    _gagal("bagian pola tidak dikenal: " + repr(p) + "; tulis teks biasa di antara tanda '")
+}
+
+# _pola(w, pola, d): huruf ASCII adalah bagian pola, teks biasa di antara
+# tanda ' ('' = satu tanda petik), karakter lain disalin.
+fungsi _pola(w, pola, d) {
+    variabel hasil = []
+    variabel i = 0
+    variabel n = panjang(pola)
+    selagi i < n {
+        variabel c = pola[i]
+        variabel j = i + 1
+        jika c == "'" {
+            jika j < n dan pola[j] == "'" {
+                tambah(hasil, "'")
+                i = j + 1
+                lanjut
+            }
+            selagi j < n dan (pola[j] != "'" atau pola[j + 1:j + 2] == "'") {
+                tambah(hasil, pola[j])
+                j += 2 jika pola[j] == "'" selain 1
+            }
+            jika j >= n {
+                _gagal("tanda ' di pola tidak ditutup: " + repr(pola))
+            }
+            i = j + 1
+            lanjut
+        }
+        jika c dalam _HURUF {
+            selagi j < n dan pola[j] == c {
+                j += 1
+            }
+            tambah(hasil, _bagian_pola(w, pola[i:j], d))
+        } selain {
+            tambah(hasil, c)
+        }
+        i = j
+    }
+    kembalikan teks_gabung(hasil, "")
+}
+
+fungsi _wajib_waktu(w) {
+    jika tidak adalah_instansi(w, tanggal_waktu.TanggalWaktu) {
+        _gagal("waktu harus TanggalWaktu dari modul tanggal_waktu, bukan " + jenis(w))
+    }
+}
+
+fungsi _gaya(pola, gaya) {
+    jika jenis(gaya) != "teks" atau tidak punya(pola, gaya) {
+        _gagal("gaya tidak dikenal: " + repr(gaya) + "; pilih: " + teks_gabung(kunci(pola), ", "))
+    }
+    kembalikan pola[gaya]
+}
+
+# format_pola(w, "EEEE, d MMMM", "id-ID") -> "Selasa, 5 Maret".
+fungsi format_pola(waktu, pola, lokal) {
+    _wajib_waktu(waktu)
+    _periksa_teks("pola", pola)
+    kembalikan _pola(waktu, pola, _data(lokal))
+}
+
+# Waktu ditampilkan pada jam dindingnya sendiri; ubah zonanya lebih dulu.
+fungsi format_tanggal(waktu, lokal, gaya = "panjang") {
+    _wajib_waktu(waktu)
+    variabel d = _data(lokal)
+    kembalikan _pola(waktu, _gaya(d["tanggal"], gaya), d)
+}
+
+fungsi format_jam(waktu, lokal, gaya = "pendek") {
+    _wajib_waktu(waktu)
+    variabel d = _data(lokal)
+    kembalikan _pola(waktu, _gaya(d["jam"], gaya), d)
+}
+
+fungsi format_tanggal_jam(waktu, lokal, gaya = "panjang", gaya_jam = "pendek") {
+    variabel t = format_tanggal(waktu, lokal, gaya)
+    variabel j = format_jam(waktu, lokal, gaya_jam)
+    kembalikan ganti(ganti(_data(lokal)["tanggal_jam"][gaya], "{jam}", j), "{tanggal}", t)
+}
+
+# ---------------------------------------------------------------- jamak
+
+# Digit bulat yang tidak muat di int64 diringkas: aturan jamak CLDR hanya
+# melihat sisa bagi pangkat sepuluh kecil dan kesamaan dengan bilangan kecil.
+fungsi _bentuk(d, bulat, pecahan) {
+    variabel n = panjang(bulat)
+    variabel i = ke_bulat(bulat) jika n <= 15 selain ke_bulat("1" + bulat[n - 15:n])
+    variabel bentuk = d["jamak"](i, pecahan)
+    jika tidak (bentuk dalam _BENTUK) {
+        _gagal("aturan jamak harus mengembalikan salah satu dari: " + teks_gabung(_BENTUK, ", "))
+    }
+    kembalikan bentuk
+}
+
+fungsi _bentuk_nilai(d, u) {
+    # Dinilai sebagaimana ditampilkan format_angka: 1.0 tampil "1".
+    variabel r = _bulatkan(u[1], u[2], _PECAHAN_BAWAAN, "menjauhi_nol")
+    kembalikan _bentuk(d, r[0], _buang_nol_kanan(r[1]))
+}
+
+# bentuk_jamak(1, "en-US") -> "satu"; bahasa Indonesia selalu "lain".
+fungsi bentuk_jamak(nilai, lokal) {
+    kembalikan _bentuk_nilai(_data(lokal), _urai(nilai))
+}
+
+# ---------------------------------------------------------------- katalog
+
+# _urai_pesan(t, tempat) -> daftar bagian berselang-seling: teks, nama
+# parameter, teks, ... Indeks ganjil adalah nama parameter.
+fungsi _urai_pesan(t, tempat) {
+    _periksa_teks(tempat, t)
+    variabel hasil = []
+    variabel kini = []
+    variabel huruf = daftar(t)
+    variabel i = 0
+    variabel n = panjang(huruf)
+    selagi i < n {
+        variabel c = huruf[i]
+        jika (c == "{" atau c == "}") dan i + 1 < n dan huruf[i + 1] == c {
+            tambah(kini, c)
+            i += 2
+            lanjut
+        }
+        jika c == "}" {
+            _gagal(tempat + ": '}' tanpa '{'; tulis '}}' untuk kurung biasa")
+        }
+        jika c != "{" {
+            tambah(kini, c)
+            i += 1
+            lanjut
+        }
+        variabel j = i + 1
+        selagi j < n dan huruf[j] != "}" {
+            j += 1
+        }
+        variabel nama = teks_gabung(huruf[i + 1:j], "")
+        jika j >= n atau tidak _hanya(nama, _HURUF + _DIGIT + "_") {
+            _gagal(tempat + ": parameter harus berbentuk {nama}; tulis '{{' untuk kurung biasa")
+        }
+        tambah(hasil, teks_gabung(kini, ""))
+        tambah(hasil, nama)
+        kini = []
+        i = j + 1
+    }
+    tambah(hasil, teks_gabung(kini, ""))
+    kembalikan hasil
+}
+
+fungsi _isi_pesan(bagian, param, tempat) {
+    variabel hasil = []
+    untuk i dalam rentang(panjang(bagian)) {
+        variabel b = bagian[i]
+        jika i % 2 == 0 {
+            tambah(hasil, b)
+            lanjut
+        }
+        jika tidak punya(param, b) {
+            _gagal(tempat + ": parameter " + repr(b) + " tidak diberikan")
+        }
+        variabel v = param[b]
+        jika jenis(v) != "teks" dan tidak _adalah_bulat(v) {
+            _gagal(tempat + ": parameter " + repr(b) + " harus teks atau bulat; format dulu nilainya")
+        }
+        tambah(hasil, ke_teks(v))
+    }
+    kembalikan teks_gabung(hasil, "")
+}
+
+fungsi _param(param) {
+    jika param == kosong {
+        kembalikan {}
+    }
+    jika jenis(param) != "kamus" {
+        _gagal("parameter pesan harus kamus, bukan " + jenis(param))
+    }
+    kembalikan param
+}
+
+# _parameter(entri) -> nama parameter semua bentuk, terurut.
+fungsi _parameter(entri) {
+    variabel nama = himpunan()
+    untuk bentuk dalam kunci(entri) {
+        untuk i dalam rentang(panjang(entri[bentuk])) {
+            variabel b = entri[bentuk][i]
+            jika i % 2 == 1 {
+                nama.tambah(b)
+            }
+        }
+    }
+    kembalikan terurut(daftar(nama))
+}
+
+# Pesan beberapa bahasa. `isi`: tag bahasa -> kunci -> teks, atau kamus bentuk
+# jamak ({"satu": "{n} item", "lain": "{n} items"}).
+kelas Katalog {
+    init(isi, bawaan, kunci_hilang = "galat") {
+        jika jenis(isi) != "kamus" {
+            _gagal("isi katalog harus kamus bahasa -> pesan")
+        }
+        jika tidak (kunci_hilang dalam ["galat", "kunci"]) {
+            _gagal("kunci_hilang harus \"galat\" atau \"kunci\"")
+        }
+        diri._kunci_hilang = kunci_hilang
+        diri._isi = kamus()
+        untuk bahasa dalam kunci(isi) {
+            diri._muat(_tag(bahasa), isi[bahasa])
+        }
+        diri._bawaan = _rantai(_tag(bawaan))
+        variabel ada = [b untuk b dalam diri._bawaan jika punya(diri._isi, b)]
+        jika panjang(ada) == 0 {
+            _gagal("katalog tidak memuat bahasa bawaan " + repr(bawaan))
+        }
+        diri._acuan = ada[0]
+    }
+
+    _muat(tag, pesan_bahasa) {
+        jika punya(diri._isi, tag) {
+            _gagal("bahasa " + repr(tag) + " ditulis dua kali di katalog")
+        }
+        jika jenis(pesan_bahasa) != "kamus" {
+            _gagal("pesan bahasa " + repr(tag) + " harus kamus")
+        }
+        variabel hasil = kamus()
+        untuk k dalam kunci(pesan_bahasa) {
+            _periksa_teks("kunci pesan", k)
+            variabel tempat = tag + "." + k
+            variabel nilai = pesan_bahasa[k]
+            variabel bentuk = nilai jika jenis(nilai) == "kamus" selain {"lain": nilai}
+            variabel entri = kamus()
+            untuk b dalam kunci(bentuk) {
+                jika tidak (b dalam _BENTUK) {
+                    _gagal(tempat + ": bentuk jamak tidak dikenal: " + repr(b))
+                }
+                entri[b] = _urai_pesan(bentuk[b], tempat)
+            }
+            jika tidak punya(entri, "lain") {
+                _gagal(tempat + ": bentuk jamak \"lain\" wajib ada")
+            }
+            hasil[k] = {"jamak": jenis(nilai) == "kamus", "bentuk": entri}
+        }
+        diri._isi[tag] = hasil
+    }
+
+    # _lokal_format(diminta, ditemukan) -> data locale untuk tata bahasa dan
+    # angka: mengikuti bahasa pesan yang DITEMUKAN; wilayah yang diminta
+    # dipakai hanya bila bahasanya sama.
+    _lokal_format(diminta, ditemukan) {
+        variabel calon = _rantai(diminta)
+        jika tidak (ditemukan dalam calon) {
+            calon = _rantai(ditemukan)
+        }
+        untuk tag dalam calon {
+            variabel terdaftar = _tag_terdaftar(tag)
+            jika terdaftar != kosong {
+                kembalikan _LOKAL[terdaftar]
+            }
+        }
+        _gagal("bahasa " + repr(ditemukan) + " belum punya aturan jamak; daftarkan locale-nya dengan daftarkan()")
+    }
+
+    # _cari -> [tag bahasa tempat pesan ditemukan, entri], atau kosong.
+    _cari(nama, lokal) {
+        untuk tag dalam _rantai(_tag(lokal)) + diri._bawaan {
+            jika punya(diri._isi, tag) dan punya(diri._isi[tag], nama) {
+                kembalikan [tag, diri._isi[tag][nama]]
+            }
+        }
+        jika diri._kunci_hilang == "kunci" {
+            kembalikan kosong
+        }
+        _gagal("pesan " + repr(nama) + " tidak ada untuk " + repr(lokal) + " maupun bahasa bawaan " + repr(diri._acuan))
+    }
+
+    # pesan("salam", "en-US", {"nama": "Budi"}) -> teks. BUKAN HTML aman.
+    pesan(kunci, lokal, param = kosong) {
+        variabel temuan = diri._cari(kunci, lokal)
+        jika temuan == kosong {
+            kembalikan kunci
+        }
+        variabel tempat = temuan[0] + "." + kunci
+        jika temuan[1]["jamak"] {
+            _gagal(tempat + ": pesan ini berbentuk jamak; pakai jamak()")
+        }
+        kembalikan _isi_pesan(temuan[1]["bentuk"]["lain"], _param(param), tempat)
+    }
+
+    # jamak("barang", 3, "en-US") -> bentuk yang cocok, {n} = jumlah terformat.
+    jamak(kunci, jumlah, lokal, param = kosong) {
+        variabel u = _urai(jumlah)
+        variabel temuan = diri._cari(kunci, lokal)
+        jika temuan == kosong {
+            kembalikan kunci
+        }
+        variabel d = diri._lokal_format(_tag(lokal), temuan[0])
+        variabel entri = temuan[1]["bentuk"]
+        variabel bentuk = _bentuk_nilai(d, u)
+        variabel isi = kamus()
+        variabel asal = _param(param)
+        untuk k dalam asal {
+            isi[k] = asal[k]
+        }
+        jika punya(isi, "n") {
+            _gagal("parameter \"n\" diisi otomatis oleh jamak()")
+        }
+        variabel angka = _tampilan(d, u, kosong, "menjauhi_nol")
+        isi["n"] = angka[0] + angka[1]
+        kembalikan _isi_pesan(entri[bentuk jika punya(entri, bentuk) selain "lain"], isi, temuan[0] + "." + kunci)
+    }
+
+    # periksa() -> daftar teks perbedaan tiap bahasa dengan bahasa bawaan.
+    # Kosong berarti semua kunci dan parameternya sama.
+    periksa() {
+        variabel hasil = []
+        # Acuan = semua pesan yang terjangkau dari bahasa bawaan (id-ID, id).
+        variabel acuan = kamus()
+        untuk t dalam diri._bawaan {
+            jika punya(diri._isi, t) {
+                untuk k dalam kunci(diri._isi[t]) {
+                    jika tidak punya(acuan, k) {
+                        acuan[k] = diri._isi[t][k]
+                    }
+                }
+            }
+        }
+        untuk tag dalam kunci(diri._isi) {
+            variabel ini = diri._isi[tag]
+            untuk k dalam kunci(acuan) {
+                jika tidak punya(ini, k) {
+                    # Yang ada di bahasa induknya ("en" untuk "en-GB") tidak hilang.
+                    variabel induk = [t untuk t dalam _rantai(tag) jika punya(diri._isi, t) dan punya(diri._isi[t], k)]
+                    jika panjang(induk) == 0 {
+                        tambah(hasil, tag + "." + k + ": belum diterjemahkan")
+                    }
+                } jika_lain _parameter(ini[k]["bentuk"]) != _parameter(acuan[k]["bentuk"]) {
+                    tambah(hasil, tag + "." + k + ": parameter berbeda dengan " + diri._acuan)
+                }
+            }
+            untuk k dalam kunci(ini) {
+                jika tidak punya(acuan, k) {
+                    tambah(hasil, tag + "." + k + ": tidak ada di " + diri._acuan)
+                }
+            }
+        }
+        kembalikan hasil
+    }
+}

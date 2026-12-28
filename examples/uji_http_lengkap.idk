@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# uji_http: autentikasi, formulir ber-CSRF, unggah biner, dan snapshot.
+
+impor web
+impor uji_http
+dari uji_http impor GalatUji, GalatUjiHttp
+impor jalur
+impor bita
+
+BINER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 128, 13, 10, 13, 10, 45, 45]
+
+fungsi buat_app() {
+    variabel app = web.Aplikasi()
+    variabel toko = web.TokoSesi(600)
+    app.rute("GET", "/siapa", fungsi(req) {
+        kembalikan web.teks(200, ambil(req["header"], "authorization", "tanpa"))
+    })
+    app.rute("GET", "/masuk", fungsi(req) {
+        variabel sid = toko.buat({})
+        variabel isi = f"<!-- <input name=\"_csrf\" value=\"palsu\"> --><form><INPUT type=hidden value='{web.token_csrf(toko, sid)}'\n name=_csrf></form>"
+        kembalikan web.set_kuki(web.html(200, isi), "sesi", sid, {"httponly": benar})
+    })
+    app.rute("POST", "/masuk", fungsi(req) {
+        jika tidak web.periksa_csrf(toko, req) {
+            kembalikan web.teks(403, "token salah")
+        }
+        kembalikan web.teks(200, "halo " + req["form"]["nama"])
+    })
+    app.rute("GET", "/entitas", fungsi(req) {
+        kembalikan web.html(200, "<input name=\"_csrf\" value=\"a&amp;lt;&quot;b\"><input name=kosong>")
+    })
+    app.rute("POST", "/unggah", fungsi(req) {
+        variabel b = req["berkas"]["dokumen"]
+        kembalikan web.teks(200, f"{b["nama_berkas"]}|{ambil(req["form"], "judul", "-")}|{bita.ke_bita(b["isi"])}")
+    })
+    app.rute("GET", "/biner", fungsi(req) {
+        kembalikan web.teks(200, uji_http._teks_biner(BINER))
+    })
+    kembalikan app
+}
+
+app = buat_app()
+
+fungsi ditolak(f) {
+    coba {
+        f()
+        cetak("TIDAK DITOLAK")
+    } kecuali GalatUji sebagai e {
+        cetak("GalatUji:", e.pesan)
+    } kecuali GalatUjiHttp sebagai e {
+        cetak("GalatUjiHttp:", e.pesan)
+    }
+}
+
+fungsi autentikasi() {
+    variabel k = uji_http.klien(app)
+    cetak(k.pakai_bearer("abc.def").ambil("/siapa").badan)
+    # Contoh RFC 7617.
+    cetak(k.pakai_basic("Aladdin", "open sesame").ambil("/siapa").badan)
+    cetak(k.ambil("/siapa", kepala = {"Authorization": "Khusus x"}).badan)
+    cetak(k.tanpa_auth().tanpa_auth().ambil("/siapa").badan)
+    ditolak(fungsi() { k.pakai_basic("a:b", "rahasia") })
+    ditolak(fungsi() { k.pakai_basic("a", "raha\r\nsia") })
+    ditolak(fungsi() { k.pakai_bearer("") })
+}
+
+fungsi formulir() {
+    variabel k = uji_http.klien(app)
+    cetak(k.masuk("/masuk", {"nama": "Budi & Siti"}).pastikan_status(200).badan)
+    cetak(k.masuk("/masuk", {"nama": "Budi", "_csrf": "palsu"}).status)
+    cetak(k.ambil("/entitas").csrf())
+    cetak(repr(k.ambil("/entitas").csrf("kosong")))
+    ditolak(fungsi() { k.masuk("/siapa", {}) })
+}
+
+fungsi unggahan() {
+    variabel k = uji_http.klien(app)
+    cetak(k.kirim("/unggah", form = {"judul": "Ijazah é"}, berkas = {
+        "dokumen": {"nama_berkas": "ij\"azah.png", "isi": BINER, "tipe": "image/png"}}).badan)
+    cetak(ganti(uji_http.permintaan_mentah("POST", "/", form = {"a": "1"}, berkas = {
+        "b\"\r\nX: 1": {"nama_berkas": "c.txt", "isi": "d", "tipe": "text/plain"}}), "\r", ""))
+    # Isi yang memuat pembatas bawaan tetap utuh.
+    cetak(k.kirim("/unggah", berkas = {"dokumen": {"nama_berkas": "a.txt", "isi": "\r\n--indk-uji-0--\r\n"}}).badan)
+    cetak("semua byte:", ("|" + ke_teks(daftar(rentang(256)))) dalam k.kirim("/unggah", berkas = {
+        "dokumen": {"nama_berkas": "b", "isi": daftar(rentang(256))}}).badan)
+    cetak("unduh utuh:", k.ambil("/biner").bita() == BINER)
+    ditolak(fungsi() { k.kirim("/unggah", json = {}, berkas = {}) })
+    ditolak(fungsi() { k.kirim("/unggah", berkas = {"dokumen": "isi"}) })
+    ditolak(fungsi() { k.kirim("/unggah", berkas = {"dokumen": {"nama_berkas": "a", "isi": [256]}}) })
+    ditolak(fungsi() { k.kirim("/unggah", berkas = {"dokumen": {"nama_berkas": "a", "isi": "", "tipe": "a\r\nX: 1"}}) })
+}
+
+fungsi snapshot() {
+    variabel d = "indk_contoh_snapshot"
+    variabel b = jalur.gabung(d, "baru", "masuk.txt")
+    coba {
+        variabel k = uji_http.klien(app)
+        variabel r = k.ambil("/masuk")
+        # Token berubah tiap kali; disamarkan supaya snapshot-nya tetap.
+        r.pastikan_snapshot(b, samar = {r.csrf(): "<csrf>"}, perbarui = benar)
+        cetak(baca_semua(b))
+        r = k.ambil("/masuk")
+        r.pastikan_snapshot(b, samar = {r.csrf(): "<csrf>"})
+        # Berkas yang di-checkout git dengan CRLF tetap cocok.
+        tulis_semua(b, ganti(baca_semua(b), "\n", "\r\n"))
+        r.pastikan_snapshot(b, samar = {r.csrf(): "<csrf>"})
+        k.ambil("/biner").pastikan_snapshot(b, kepala = [], perbarui = benar)
+        cetak(baca_semua(b))
+        coba {
+            k.ambil("/siapa").pastikan_snapshot(b, perbarui = salah)
+        } kecuali GalatUjiHttp sebagai e {
+            cetak(ganti(e.pesan, b, "BERKAS"))
+        }
+        ditolak(fungsi() { r.pastikan_snapshot(b, samar = {"": "x"}) })
+    } akhirnya {
+        hapus_berkas(b)
+        hapus_direktori(jalur.gabung(d, "baru"))
+        hapus_direktori(d)
+    }
+}
+
+autentikasi()
+formulir()
+unggahan()
+snapshot()

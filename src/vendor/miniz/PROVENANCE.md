@@ -6,6 +6,8 @@ from the official release archive.
 Official archive: https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip
 Archive SHA256: `f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a`
 (matches the `digest` GitHub publishes for the release asset).
+Package URL: `pkg:github/richgel999/miniz@3.1.2`
+CPE: `cpe:2.3:a:miniz_project:miniz:3.1.2:*:*:*:*:*:*:*`
 
 Unmodified extracted files:
 - `miniz.c` SHA256: `e2c1aeb66eef9191d8c3feb164db2def2335a61d039bf04ed849f6b042433b30`
@@ -26,3 +28,6 @@ No vendor source modifications. `miniz.c` is compiled through
 warnings; the Makefile also drops `-Wall -Wextra` there (sanitizer flags are
 kept). Update only
 from a pinned official release archive, and record the new hashes here.
+
+The labelled lines above are parsed by `tools/rantai_pasok.py` (hash check and
+SBOM).

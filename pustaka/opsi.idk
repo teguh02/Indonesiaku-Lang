@@ -33,6 +33,7 @@ kelas GalatOpsi < Galat {
 kelas Hasil {
     init(urutan) {
         diri._urutan = urutan     # nama atribut sesuai urutan pendaftaran
+        diri._rahasia = []        # nama yang nilainya tidak dicetak
     }
 
     _ambil_(nama) {
@@ -53,7 +54,8 @@ kelas Hasil {
     _teks_() {
         variabel bagian = []
         untuk nama dalam diri._urutan {
-            bagian.tambah(f"{nama}={repr(ambil_atribut(diri, nama))}")
+            variabel isi = _RAHASIA jika nama dalam diri._rahasia selain repr(ambil_atribut(diri, nama))
+            bagian.tambah(f"{nama}={isi}")
         }
         variabel isi = ""
         untuk i dalam rentang(panjang(bagian)) {
@@ -67,6 +69,7 @@ kelas Hasil {
     }
 }
 
+_RAHASIA = "***"
 _AKSI = ["simpan", "benar", "salah", "hitung", "tambahkan"]
 
 # Satu argumen yang didaftarkan.
@@ -96,6 +99,12 @@ kelas _Argumen {
             bawaan = benar
         }
         diri.bawaan = bawaan
+        diri.rahasia = salah      # benar: nilainya tidak ditulis di pesan galat
+    }
+
+    # tampil(nilai) -> repr nilai untuk pesan galat.
+    tampil(nilai) {
+        kembalikan _RAHASIA jika diri.rahasia selain repr(nilai)
     }
 
     perlu_nilai() {
@@ -187,6 +196,7 @@ kelas PenguraiArgumen {
         diri.deskripsi = deskripsi
         diri.keluar_saat_galat = keluar_saat_galat
         diri._argumen = []
+        diri._samarkan = salah    # benar: token tak dikenal bisa memuat rahasia
     }
 
     # tambah_argumen(nama, pendek=, bawaan=, jenis_nilai=, bantuan=, wajib=,
@@ -297,8 +307,10 @@ kelas PenguraiArgumen {
         naikkan GalatOpsi(pesan)
     }
 
-    _ubah(arg, mentah) {
-        variabel label = f"argumen {arg.nama}"
+    # _ubah(arg, mentah, asal) -> nilai bertipe. asal menyebut sumber selain
+    # baris perintah di pesan galat, mis. " (lingkungan ALAT_PORT)".
+    _ubah(arg, mentah, asal = "") {
+        variabel label = f"argumen {arg.nama}{asal}"
         variabel nilai = mentah
         variabel j = arg.jenis_nilai
         jika j == "bulat" {
@@ -313,14 +325,14 @@ kelas PenguraiArgumen {
                 }
             }
             jika tidak sah {
-                diri._galat(f"{label}: nilai bulat tidak sah: {repr(mentah)}")
+                diri._galat(f"{label}: nilai bulat tidak sah: {diri._tampil(arg, mentah)}")
             }
             nilai = ke_angka(mentah)
         } jika_lain j == "desimal" {
             coba {
                 nilai = ke_desimal(mentah)
             } kecuali e {
-                diri._galat(f"{label}: nilai desimal tidak sah: {repr(mentah)}")
+                diri._galat(f"{label}: nilai desimal tidak sah: {diri._tampil(arg, mentah)}")
             }
         } jika_lain bisa_dipanggil(j) {
             variabel gagal = salah
@@ -330,14 +342,14 @@ kelas PenguraiArgumen {
                 gagal = benar
             }
             jika gagal {
-                diri._galat(f"{label}: nilai tidak sah: {repr(mentah)}")
+                diri._galat(f"{label}: nilai tidak sah: {diri._tampil(arg, mentah)}")
             }
         } jika_lain j != "teks" {
             naikkan GalatOpsi(f"jenis_nilai tidak dikenal: {repr(j)}")
         }
         jika arg.pilihan bukan adalah kosong dan nilai tidak dalam arg.pilihan {
             variabel daftar_pilihan = _gabung([repr(p) untuk p dalam arg.pilihan], ", ")
-            diri._galat(f"{label}: pilihan tidak sah: {repr(nilai)} (pilih dari {daftar_pilihan})")
+            diri._galat(f"{label}: pilihan tidak sah: {diri._tampil(arg, nilai)} (pilih dari {daftar_pilihan})")
         }
         kembalikan nilai
     }
@@ -351,8 +363,43 @@ kelas PenguraiArgumen {
         kembalikan kosong
     }
 
+    # _tampil(arg, nilai) -> nilai untuk pesan galat. Pada program dengan opsi
+    # rahasia, argumen posisi ikut disamarkan: "--sandi kata sandi" tanpa
+    # kutip menaruh sisa sandinya di sana.
+    _tampil(arg, nilai) {
+        kembalikan _RAHASIA jika arg.posisi dan diri._samarkan selain arg.tampil(nilai)
+    }
+
+    # _sebut_lebih(lebih) -> token tak dikenal untuk pesan galat. Pada program
+    # dengan opsi rahasia, salah ketik seperti "--sandii abc" memuat nilainya:
+    # hanya nama opsinya yang disebut.
+    _sebut_lebih(lebih) {
+        jika tidak diri._samarkan {
+            kembalikan _gabung(lebih, " ")
+        }
+        variabel hasil = []
+        untuk t dalam lebih {
+            jika t[:2] == "--" {
+                hasil.tambah(_teks_pisah(t, "=", 1)[0])
+            } jika_lain t[:1] == "-" {
+                hasil.tambah(t[:2])
+            } selain {
+                hasil.tambah(_RAHASIA)
+            }
+        }
+        kembalikan _gabung(hasil, " ")
+    }
+
     # urai(daftar = kosong) -> Hasil. Tanpa argumen: daftar global `argumen`.
     urai(daftar = kosong) {
+        kembalikan diri._urai(daftar, kosong)
+    }
+
+    # _urai(daftar, cadangan): cadangan(arg, nilai) dipanggil untuk setiap
+    # argumen yang tidak ditulis di baris perintah, sebelum yang wajib
+    # diperiksa. Ia mengisi nilai[arg.tujuan] dan mengembalikan benar bila
+    # punya nilainya (dipakai `cli` untuk lingkungan dan berkas konfigurasi).
+    _urai(daftar, cadangan) {
         jika daftar adalah kosong {
             daftar = argumen
         }
@@ -457,6 +504,13 @@ kelas PenguraiArgumen {
             }
             terlihat.tambah(arg.tujuan)
         }
+        jika cadangan bukan adalah kosong {
+            untuk arg dalam diri._argumen {
+                jika arg.tujuan tidak dalam terlihat dan cadangan(arg, nilai) {
+                    terlihat.tambah(arg.tujuan)
+                }
+            }
+        }
         variabel kurang = []
         untuk arg dalam diri._argumen {
             jika arg.wajib dan arg.tujuan tidak dalam terlihat {
@@ -467,9 +521,10 @@ kelas PenguraiArgumen {
             diri._galat("argumen berikut wajib diisi: " + _gabung(kurang, ", "))
         }
         jika panjang(lebih) > 0 {
-            diri._galat("argumen tidak dikenal: " + _gabung(lebih, " "))
+            diri._galat("argumen tidak dikenal: " + diri._sebut_lebih(lebih))
         }
         variabel hasil = Hasil(urutan)
+        hasil._rahasia = [a.tujuan untuk a dalam diri._argumen jika a.rahasia]
         untuk nama dalam urutan {
             atur_atribut(hasil, nama, nilai[nama])
         }

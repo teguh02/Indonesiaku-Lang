@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Tes aplikasi administrasi mahasiswa tanpa server dan tanpa berkas basis data.
+# Jalankan dari akar repo:
+#
+#     indk uji examples/administrasi_mahasiswa/uji_aplikasi.idk
+#
+# Halaman dibandingkan dengan snapshot/. Sesudah mengubah templat dengan
+# sengaja, perbarui dengan INDK_PERBARUI_SNAPSHOT=1 lalu tinjau diff-nya.
+#
+# tests/administrasi_mahasiswa.sh tetap menguji server sungguhan (soket, kuki
+# Secure, proxy); di sini aturan aplikasinya, dalam satu proses.
+
+impor uji_http
+impor web
+impor berkas
+impor aplikasi
+impor data
+
+KODE = "examples/administrasi_mahasiswa"
+SANDI = "sandi-uji-saja"
+_ITERASI = 1000              # rendah: hanya untuk tes
+_PNG = [137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 128, 13, 10, 13, 10]
+
+_BUDI = {"nim": "20260001", "nama": "Budi <b>", "surel": "budi@contoh.id",
+         "program_studi": "Informatika", "angkatan": "2026", "status": "aktif"}
+
+# _dengan_aplikasi(kerja) -> kerja(app, direktori unggahan) dengan basis data
+# baru di memori. Keduanya hilang sesudahnya, juga bila tesnya gagal.
+fungsi _dengan_aplikasi(kerja) {
+    variabel d = berkas.direktori_sementara("indk-uji-")
+    coba {
+        dengan uji_http.tiru_basis_data() {
+            variabel k = data.buka("uji.db")
+            untuk peran dalam aplikasi.PERAN {
+                data.simpan_pengguna(k, peran, web.hash_sandi(SANDI, _ITERASI), peran)
+            }
+            kerja(aplikasi.buat({"basis_data": "uji.db", "unggahan": d, "templat": KODE + "/templat",
+                "aset": KODE + "/aset", "https": salah, "iterasi": _ITERASI, "proxy": []}), d)
+        }
+    } akhirnya {
+        berkas.hapus_direktori_bertingkat(d)
+    }
+}
+
+# _ke(r, tujuan): respons mengalihkan peramban ke `tujuan`.
+fungsi _ke(r, tujuan) {
+    r.pastikan_status(303).pastikan_kepala("Location", tujuan)
+}
+
+fungsi _masuk(app, nama) {
+    variabel k = uji_http.klien(app)
+    _ke(k.masuk("/masuk", {"nama": nama, "sandi": SANDI}), "/mahasiswa")
+    kembalikan k
+}
+
+# _kirim(k, halaman, tujuan, form, berkas): POST dengan token dari `halaman`,
+# seperti peramban.
+fungsi _kirim(k, halaman, tujuan, form, berkas = kosong) {
+    variabel isi = {f: form[f] untuk f dalam form}
+    isi["_csrf"] = k.ambil(halaman).csrf()
+    kembalikan k.kirim(tujuan, form = isi, berkas = berkas)
+}
+
+fungsi uji_halaman_masuk() {
+    _dengan_aplikasi(fungsi(app, d) {
+        variabel r = uji_http.klien(app).ambil("/masuk").pastikan_status(200)
+        r.pastikan_snapshot(KODE + "/snapshot/masuk.snap", samar = {r.csrf(): "<csrf>"},
+            kepala = ["Content-Type", "Content-Security-Policy", "X-Frame-Options", "Cache-Control"])
+    })
+}
+
+fungsi uji_masuk_ditolak() {
+    _dengan_aplikasi(fungsi(app, d) {
+        variabel k = uji_http.klien(app)
+        k.masuk("/masuk", {"nama": "admin", "sandi": "salah"}).pastikan_status(401)
+        k.masuk("/masuk", {"nama": "admin", "sandi": SANDI, "_csrf": "palsu"}).pastikan_status(403)
+        _ke(k.ambil("/mahasiswa"), "/masuk")
+    })
+}
+
+fungsi uji_tambah_dan_unggah() {
+    _dengan_aplikasi(fungsi(app, d) {
+        variabel k = _masuk(app, "admin")
+        _ke(_kirim(k, "/mahasiswa/baru", "/mahasiswa", _BUDI), "/mahasiswa/1")
+        _ke(_kirim(k, "/mahasiswa/1", "/mahasiswa/1/dokumen", {},
+            {"dokumen": {"nama_berkas": "ijazah.png", "isi": _PNG, "tipe": "image/png"}}), "/mahasiswa/1")
+        variabel r = k.ambil("/mahasiswa/1").pastikan_status(200)
+        r.pastikan_snapshot(KODE + "/snapshot/rincian.snap", samar = {r.csrf(): "<csrf>"})
+        # Unduhan identik byte demi byte.
+        variabel unduhan = k.ambil("/dokumen/1").pastikan_status(200).pastikan_kepala("Content-Type", "image/png")
+        pastikan unduhan.bita() == _PNG
+        pastikan panjang(isi_direktori(d)) == 1
+        # Isi yang menyamar sebagai PNG ditolak dan tidak tertinggal di disk.
+        _kirim(k, "/mahasiswa/1", "/mahasiswa/1/dokumen", {},
+            {"dokumen": {"nama_berkas": "a.png", "isi": "<script>", "tipe": "image/png"}}).pastikan_status(415)
+        pastikan panjang(isi_direktori(d)) == 1
+    })
+}
+
+fungsi uji_pembaca_tidak_bisa_mengubah() {
+    _dengan_aplikasi(fungsi(app, d) {
+        variabel k = _masuk(app, "pembaca")
+        k.ambil("/mahasiswa").pastikan_status(200)
+        k.ambil("/mahasiswa/baru").pastikan_status(403)
+        _kirim(k, "/mahasiswa", "/mahasiswa", _BUDI).pastikan_status(403)
+    })
+}

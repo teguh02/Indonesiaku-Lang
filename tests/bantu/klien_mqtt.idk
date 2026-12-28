@@ -1,0 +1,243 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien uji terhadap tests/bantu/broker_mqtt.py (lihat tests/mqtt_broker.sh).
+# Keluarannya dibandingkan utuh dengan tests/data/mqtt_broker.txt.
+impor mqtt
+dari mqtt impor GalatMqtt, GalatKoneksiMqtt, GalatProtokolMqtt, GalatDitolakMqtt
+
+port = ke_bulat(ambil_lingkungan("MQTT_PORT"))
+
+fungsi buka(id, tambahan=kosong) {
+    k = {"port": port, "pengguna": "sensor", "sandi": "rahasia-uji", "id_klien": id,
+         "batas_waktu": 5, "jeda_awal": 0.05, "jeda_maks": 0.2}
+    jika tambahan != kosong { untuk x dalam tambahan { k[x] = tambahan[x] } }
+    kembalikan mqtt.sambung(k)
+}
+
+fungsi golongan(e) {
+    jika adalah_instansi(e, GalatProtokolMqtt) { kembalikan "protokol" }
+    jika adalah_instansi(e, GalatKoneksiMqtt) { kembalikan "koneksi" }
+    jika adalah_instansi(e, GalatDitolakMqtt) { kembalikan f"ditolak {e.kode}" }
+    kembalikan "lain"
+}
+
+fungsi galat(judul, aksi) {
+    coba { aksi() cetak(judul, "TIDAK DITOLAK") } kecuali GalatMqtt sebagai e {
+        cetak(judul + ":", golongan(e), "-", e.pesan)
+    }
+}
+
+fungsi tampil(judul, p) {
+    jika p == kosong { cetak(judul, "tidak ada pesan") kembalikan kosong }
+    cetak(judul, p.topik, p.isi jika panjang(p.isi) < 12 selain panjang(p.isi),
+          "qos", p.qos, "disimpan", p.disimpan, "ganda", p.ganda)
+}
+
+fungsi dasar() {
+    a = buka("penerima")
+    b = buka("pengirim")
+    cetak("sesi:", a.sesi_ada, "langgan:", a.langgan("rumah/+/suhu", qos=1), a.langgan("mentah/#"))
+    b.terbit("rumah/dapur ☕/suhu", "27,5 °C", qos=1)
+    p = a.terima(5)
+    tampil("non-ASCII:", p)
+    cetak(p.teks())
+    semua_bita = [x untuk x dalam rentang(256)]
+    b.terbit("mentah/x", semua_bita)
+    cetak("0..255 utuh:", a.terima(5).isi == semua_bita)
+    b.terbit("mentah/x", [0, 128, 255])
+    p = a.terima(5)
+    tampil("biner:", p)
+    galat("teks()", fungsi() { p.teks() })
+    b.terbit("mentah/x", "")
+    tampil("kosong:", a.terima(5))
+    b.terbit("mentah/besar", [200] * 60000, qos=1)
+    cetak("besar:", panjang(a.terima(5).isi))
+    b.terbit("mentah/simpan", "terakhir", simpan=benar)
+    tampil("langsung:", a.terima(5))
+    b.langgan("mentah/simpan")
+    tampil("tersimpan:", b.terima(5))
+    tampil("tenggat:", a.terima(0.2))
+    cetak("masih hidup:", a.hidup(), a.ping())
+    a.berhenti_langgan("mentah/#")
+    b.terbit("mentah/x", "tidak sampai")
+    b.terbit("rumah/a/suhu", "sampai", qos=1)
+    cetak("sesudah berhenti:", a.terima(5).teks(), a.akui(), a.akui())
+    galat("langganan ditolak", fungsi() { a.langgan("terlarang") })
+    cetak("masih hidup:", a.hidup())
+    a.tutup()
+    a.tutup()
+    galat("ditutup", fungsi() { a.terima(1) })
+    b.tutup()
+
+    p = buka("pecah")
+    p.langgan("p/☕", qos=1)
+    p.terbit("p/☕", "é世")
+    cetak("terbelah per bita:", p.terima(5).teks())
+    p.tutup()
+    p = buka("dahulu")
+    p.langgan("dahulu")
+    tampil("sebelum SUBACK:", p.terima(5))
+    p.tutup()
+}
+
+fungsi penolakan() {
+    galat("sandi salah", fungsi() { buka("x", {"sandi": "SANDI-SALAH-XYZ"}) })
+    galat("ID ditolak", fungsi() { buka("id_ditolak") })
+    untuk id dalam ["bukan_connack", "sesi_palsu", "connack_flag", "bukan_mqtt", "kode_aneh"] {
+        galat(id, fungsi() { buka(id) })
+    }
+    buka("").tutup()
+}
+
+fungsi paket_rusak() {
+    untuk id dalam ["terpotong", "raksasa", "panjang_rusak", "tipe_nol", "dari_klien", "flag_rusak",
+                    "pong_berisi", "qos2", "qos3", "dup_qos0", "id_nol", "tanpa_id", "topik_panjang",
+                    "topik_kosong", "topik_rusak", "topik_nol", "topik_pola", "suback_liar"] {
+        k = buka(id)
+        k.langgan("t")
+        galat(id, fungsi() { k.terima(5) })
+        jika k.hidup() { cetak("  KONEKSI RUSAK MASIH DIPAKAI") }
+    }
+    untuk id dalam ["suback_id", "suback_lebih", "suback_qos", "suback_tiga"] {
+        k = buka(id)
+        galat(id, fungsi() { k.langgan("t") })
+        jika k.hidup() { cetak("  KONEKSI RUSAK MASIH DIPAKAI") }
+    }
+    k = buka("banjir")
+    k.langgan("t")
+    galat("banjir", fungsi() { selagi benar { k.ping() } })
+}
+
+fungsi diam() {
+    cepat = {"batas_waktu": 1}
+    galat("bisu", fungsi() { buka("bisu", cepat) })
+    galat("macet_sambung", fungsi() { buka("macet_sambung", cepat) })
+    k = buka("macet", cepat)
+    k.langgan("t")
+    tampil("macet, tenggat:", k.terima(0.1))
+    galat("macet", fungsi() { k.terima() })
+    k = buka("tanpa_suback", cepat)
+    galat("tanpa_suback", fungsi() { k.langgan("t") })
+    k = buka("tanpa_puback", cepat)
+    galat("tanpa_puback", fungsi() { k.terbit("t", "x", qos=1) })
+    cetak("  tertunda:", k.ada_tertunda())
+}
+
+fungsi jaga() {
+    k = buka("tanpa_pong", {"batas_waktu": 1, "jaga_hidup": 2})
+    galat("tanpa_pong", fungsi() { k.terima() })
+    # Broker memutus sesudah 1,5 x jaga_hidup tanpa paket.
+    k = buka("jaga", {"jaga_hidup": 2})
+    tampil("jaga_hidup:", k.terima(5))
+    cetak("  hidup:", k.hidup())
+    k.tutup()
+    # Pesan yang sudah tertampung tetap harus diselingi PINGREQ.
+    k = buka("beruntun", {"jaga_hidup": 2})
+    k.langgan("t")
+    untuk i dalam rentang(5) {
+        k.terima(5)
+        henti(1)
+    }
+    cetak("beruntun:", k.ping())
+    k.tutup()
+}
+
+fungsi pulih() {
+    menetap = {"sesi_bersih": salah}
+    c = buka("saksi")
+    c.langgan("s/#", qos=1)
+
+    # Broker putus SEBELUM mengedarkan: kiriman ulang satu-satunya jalan.
+    k = buka("putus_dulu", menetap)
+    galat("putus_dulu", fungsi() { k.terbit("s/dulu", "1", qos=1) })
+    cetak("  tertunda:", k.ada_tertunda(), "percobaan:", k.sambung_ulang(), "sesi:", k.sesi_ada,
+          "tertunda:", k.ada_tertunda())
+    tampil("  saksi:", c.terima(5))
+    tampil("  saksi:", c.terima(0.2))
+    k.tutup()
+
+    # Broker putus SESUDAH mengedarkan: penerima mendapat pesan dua kali.
+    untuk id dalam ["putus_puback", "putus_bersih"] {
+        k = buka(id, menetap jika id == "putus_puback" selain kosong)
+        galat(id, fungsi() { k.terbit("s/ganda", "2", qos=1) })
+        k.sambung_ulang()
+        tampil("  saksi:", c.terima(5))
+        tampil("  saksi:", c.terima(5))
+        k.tutup()
+    }
+
+    # Pesan yang belum diakui datang lagi; pesan selagi pergi tidak hilang.
+    m = buka("menetap", menetap)
+    m.langgan("m", qos=1)
+    c.terbit("m", "satu", qos=1)
+    tampil("belum diakui:", m.terima(5))
+    m.tutup()
+    c.terbit("m", "dua", qos=1)
+    m = buka("menetap", menetap)
+    cetak("  sesi:", m.sesi_ada)
+    tampil("  lagi:", m.terima(5))
+    tampil("  lagi:", m.terima(5))
+    cetak("  diakui:", m.akui())
+    m.tutup()
+    m = buka("menetap", menetap)
+    tampil("  sesudah diakui:", m.terima(0.2))
+    m.tutup()
+
+    # Sesi bersih: langganan dipasang lagi oleh sambung_ulang().
+    b = buka("bersih")
+    b.langgan("b", qos=1)
+    b.langgan("lepas")
+    b.berhenti_langgan("lepas")
+    c.terbit("b", "lama", qos=1)
+    lama = b.terima(5)
+    b.sambung_ulang()
+    cetak("akui pesan koneksi lama:", b.akui())
+    c.terbit("b", "baru", qos=1)
+    cetak("langganan pulih:", b.terima(5).teks())
+    b.tutup()
+
+    # Broker lupa sesinya, lalu putus sebelum langganan selesai dipasang lagi:
+    # percobaan berikutnya mendapat "sesi ada", tetapi sesi itu kosong.
+    b = buka("sesi_hilang", menetap)
+    b.langgan("hilang", qos=1)
+    cetak("sesi hilang, percobaan:", b.sambung_ulang(), "sesi:", b.sesi_ada)
+    c.terbit("hilang", "sampai", qos=1)
+    tampil("  langganan pulih:", b.terima(2))
+    b.tutup()
+
+    # Satu langganan yang kini ditolak tidak menghalangi sisanya.
+    b = buka("izin_dicabut")
+    b.langgan("izin/a", qos=1)
+    b.langgan("izin/b", qos=1)
+    galat("putus", fungsi() { b.terbit("izin/b", "tertunda", qos=1) })
+    galat("izin dicabut", fungsi() { b.sambung_ulang() })
+    cetak("  hidup:", b.hidup(), "tertunda:", b.ada_tertunda())
+    tampil("  langganan lain:", b.terima(5) jika b.hidup() selain kosong)
+    cetak("  sambung lagi:", b.sambung_ulang())
+    b.tutup()
+
+    galat("broker sibuk", fungsi() { buka("sibuk") })
+    b = buka("bersih")
+    b._konf["id_klien"] = "sibuk"
+    b._salam = mqtt._enkode_sambung(b._konf)
+    cetak("percobaan sampai pulih:", b.sambung_ulang())
+    b.tutup()
+    b._konf["sandi"] = "SANDI-SALAH-XYZ"
+    b._salam = mqtt._enkode_sambung(b._konf)
+    galat("sandi salah tidak diulang", fungsi() { b.sambung_ulang() })
+
+    # Wasiat hanya terbit bila klien hilang tanpa pamit.
+    w = {"wasiat": {"topik": "s/wasiat", "isi": [0, 255], "qos": 1}}
+    buka("berwasiat", w).tutup()
+    tampil("wasiat sesudah pamit:", c.terima(0.3))
+    soket_tutup(buka("berwasiat", w)._soket)
+    tampil("wasiat sesudah hilang:", c.terima(5))
+    c.tutup()
+}
+
+bagian = {"dasar": dasar, "penolakan": penolakan, "rusak": paket_rusak, "diam": diam, "jaga": jaga, "pulih": pulih}
+bagian[argumen[0]]()

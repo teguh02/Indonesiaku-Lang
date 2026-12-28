@@ -1,0 +1,82 @@
+## bawaan
+Hasil(rinci=kosong, port=80, asal=kosong, tanpa_warna=salah, sandi=***, perintah="layani")
+-> 0
+## berkas
+Hasil(rinci=kosong, port=8080, asal=["a.id", "b.id"], tanpa_warna=benar, sandi=***, perintah="layani")
+-> 0
+## lingkungan menang atas berkas
+Hasil(rinci=1, port=9000, asal=["c.id", "d.id"], tanpa_warna=salah, sandi=***, perintah="layani")
+-> 0
+## argumen menang atas semuanya
+Hasil(rinci=kosong, port=1, asal=["e.id"], tanpa_warna=benar, sandi=***, perintah="layani")
+-> 0
+## lingkungan kosong dianggap tidak diisi
+Hasil(rinci=kosong, port=8080, asal=["a.id", "b.id"], tanpa_warna=benar, sandi=***, perintah="layani")
+-> 0
+## jenis salah
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen --port (lingkungan ALAT_PORT): nilai bulat tidak sah: "abc"
+-> 2
+## validasi
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen --port (lingkungan ALAT_PORT): harus 1..65535
+-> 2
+## wajib tidak ada di sumber mana pun
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen berikut wajib diisi: --sandi
+-> 2
+## bentuk salah di berkas
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen --port (kunci server.port di indk_contoh_cli_sumber.toml): harus satu nilai, bukan daftar
+-> 2
+## berkas rusak
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: berkas konfigurasi: indk_contoh_cli_sumber.toml:1: harapkan ']'
+-> 2
+## bantuan tidak membaca berkas
+pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+
+jalankan server
+
+opsi:
+  -h, --bantuan         tampilkan bantuan ini lalu keluar
+  -p, --port PORT       port server [lingkungan: ALAT_PORT; kunci: server.port]
+  --asal ASAL           [lingkungan: ALAT_ASAL; kunci: server.asal]
+  --tanpa-warna         [lingkungan: ALAT_TANPA_WARNA; kunci: tampilan.polos]
+  --sandi SANDI         sandi admin [lingkungan: ALAT_SANDI; kunci: admin.sandi]
+-> 0
+## rahasia tidak sah
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen --sandi (lingkungan ALAT_SANDI): nilai tidak sah: ***
+-> 2
+## salah ketik nama opsi
+[galat] pemakaian: alat layani [-h] [-p PORT] [--asal ASAL] [--tanpa-warna]
+                       --sandi SANDI
+[galat] alat layani: galat: argumen tidak dikenal: --sandii -x ***
+-> 2
+[galat] pemakaian: alat [-h] [--token TOKEN] <perintah> ...
+[galat] alat: galat: perintah tidak dikenal: *** (pilih dari hitung)
+2
+[galat] pemakaian: alat hitung [-h] jumlah
+[galat] alat hitung: galat: argumen jumlah: nilai bulat tidak sah: ***
+2
+## salah tempat
+[galat] pemakaian: alat [-h] [-r] <perintah> ...
+[galat] alat: galat: argumen tidak dikenal: --sandi
+-> 2
+ditolak: lingkungan= dan kunci= hanya untuk opsi (--nama), bukan argumen posisi
+ditolak: nama variabel lingkungan tidak sah: "NAMA=1"
+ditolak: kunci harus teks tidak kosong: ""
+ditolak: argumen rahasia tidak boleh punya pilihan: bantuan mencetak semuanya
+ditolak: konfigurasi() hanya untuk perintah akar
+ditolak: argumen dengan kunci= memerlukan konfigurasi(berkas) pada perintah akar
+Hasil(nama="Budi", perintah="")
+0
+salah

@@ -1,0 +1,38 @@
+# Peniru dipulihkan setelah tes yang GAGAL: tes berikutnya memakai yang asli.
+# Uji berjalan urut abjad, jadi uji_a_* lebih dulu.
+impor uji_http
+impor tanggal_waktu
+impor surel
+dari surel impor GalatSambunganSurel
+impor db
+impor jalur
+
+fungsi uji_a_gagal_di_dalam_peniru() {
+    dengan uji_http.tiru_waktu("2000-01-01T00:00:00Z") {
+        dengan uji_http.tiru_surel() {
+            dengan uji_http.tiru_basis_data() {
+                pastikan tanggal_waktu.sekarang().tahun == 1999, "sengaja gagal"
+            }
+        }
+    }
+}
+
+fungsi uji_b_waktu_asli() {
+    pastikan tanggal_waktu.sekarang().tahun >= 2025
+}
+
+fungsi uji_c_surel_asli() {
+    coba {
+        surel.Klien("127.0.0.1", port = 1, keamanan = "tanpa").kirim(
+            surel.Pesan("a@contoh.id", "b@contoh.id", "x", teks = "x"))
+        pastikan salah, "surel masih ditiru"
+    } kecuali GalatSambunganSurel sebagai e {
+        lewati
+    }
+}
+
+fungsi uji_d_basis_data_asli() {
+    db.sambung({"jenis": "sqlite", "berkas": "indk_uji_pulih.db"}).tutup()
+    pastikan jalur.ada("indk_uji_pulih.db")
+    hapus_berkas("indk_uji_pulih.db")
+}

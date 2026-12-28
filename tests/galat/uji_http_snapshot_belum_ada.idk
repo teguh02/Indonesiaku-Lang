@@ -1,0 +1,7 @@
+# Snapshot yang belum ada adalah kegagalan, bukan dibuat diam-diam.
+impor web
+impor uji_http
+
+variabel app = web.Aplikasi()
+app.rute("GET", "/", fungsi(req) { kembalikan web.teks(200, "ok") })
+uji_http.klien(app).ambil("/").pastikan_snapshot("tidak_ada/x.txt", perbarui = salah)

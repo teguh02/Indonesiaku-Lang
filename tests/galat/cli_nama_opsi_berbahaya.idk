@@ -1,0 +1,5 @@
+# Nama yang bisa menjadi perintah shell tidak masuk skrip autocomplete.
+impor cli
+
+variabel app = cli.Perintah("alat").argumen("--nama$(id)")
+cetak(app.skrip_lengkapi_zsh())

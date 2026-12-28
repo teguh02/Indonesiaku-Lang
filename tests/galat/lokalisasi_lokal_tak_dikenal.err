@@ -1,0 +1,7 @@
+locale tidak dikenal: "en-GB"; yang tersedia: en-US, id-ID
+[baris 45, kolom 34] dalam _gagal()
+        naikkan GalatLokalisasi(pesan)
+                                     ^
+[baris 188, kolom 110] dalam _data()
+[baris 496, kolom 43] dalam format_angka()
+[baris 3, kolom 44] dalam skrip

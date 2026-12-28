@@ -1,0 +1,5 @@
+paket MQTT melebihi batas 1048576 bita
+[baris 296, kolom 85] dalam ambil()
+    …t MQTT melebihi batas {diri._maks} bita")
+                                             ^
+[baris 5, kolom 9] dalam skrip

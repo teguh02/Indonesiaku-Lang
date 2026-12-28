@@ -250,6 +250,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `urllib.parse` (`quote`, `urlencode`, `urlparse`) | `url.kutip`, `url.enkode_kueri`, `url.urai` | | P2 |
 | `ftplib` | `ftp` | ✅ `pustaka/ftp.idk` (FTPS bawaan) | |
 | `smtplib`, `email` | `surel` | ✅ `pustaka/surel.idk` (kirim saja) | |
+| `paho.mqtt.client` (pihak ketiga) | `mqtt` | ✅ `pustaka/mqtt.idk` (3.1.1, QoS 0/1) | |
 
 ## 16. Pengujian & pengembangan
 

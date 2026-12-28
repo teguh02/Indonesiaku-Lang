@@ -10,7 +10,9 @@
 # opsi.PenguraiArgumen, jadi jenis nilai, pilihan, wajib, bawaan, bendera
 # gabungan (-vq) dan teks bantuan sama persis dengan `opsi`. Yang ditambahkan
 # di sini: sub-perintah bertingkat, bantuan otomatis per tingkat, --versi,
-# validasi khusus, kode keluar yang terdokumentasi, dan autocomplete Bash.
+# validasi khusus, kode keluar yang terdokumentasi, nilai opsi dari
+# lingkungan dan berkas konfigurasi, dan autocomplete Bash, zsh, fish, dan
+# PowerShell.
 #
 # Pemakaian:
 #     impor cli
@@ -29,6 +31,10 @@
 #     2  pemakaian salah: argumen salah/kurang, sub-perintah tidak dikenal
 #        atau tidak diberikan (sama dengan argparse)
 #     n  bilangan bulat 0..255 yang dikembalikan penangan
+#
+# Prioritas nilai opsi (yang kiri menang):
+#     argumen > lingkungan (lingkungan=) > berkas (kunci=) > bawaan
+# Hanya opsi yang menyebut lingkungan=/kunci= yang bisa diisi dari luar.
 #
 # jalankan() TIDAK PERNAH memanggil keluar(), jadi alur perintah bisa diuji
 # dalam satu proses. Hanya utama() yang keluar.
@@ -72,6 +78,22 @@ fungsi _kolom(kiri, kanan) {
     kembalikan awal + "\n" + " " * 24 + kanan
 }
 
+# _sebut_sumber(...) -> " [lingkungan: X; kunci: a.b]" untuk bantuan. Hanya
+# nama sumbernya, tidak pernah nilainya.
+fungsi _sebut_sumber(bantuan, lingkungan, kunci) {
+    variabel bagian = []
+    jika lingkungan bukan adalah kosong {
+        bagian.tambah("lingkungan: " + lingkungan)
+    }
+    jika kunci bukan adalah kosong {
+        bagian.tambah("kunci: " + kunci)
+    }
+    jika panjang(bagian) == 0 {
+        kembalikan ""
+    }
+    kembalikan (" " jika bantuan != "" selain "") + "[" + _gabung(bagian, "; ") + "]"
+}
+
 # _bentuk_opsi(t) -> benar bila token berbentuk opsi ("-x", "--nama"),
 # bukan angka negatif ("-5") yang merupakan nilai.
 fungsi _bentuk_opsi(t) {
@@ -79,6 +101,79 @@ fungsi _bentuk_opsi(t) {
         kembalikan salah
     }
     kembalikan tidak (t[1] >= "0" dan t[1] <= "9")
+}
+
+# _nama_lingkungan_sah(n) -> benar untuk [A-Za-z_][A-Za-z0-9_]*.
+fungsi _nama_lingkungan_sah(n) {
+    kembalikan _sah_nama(n) dan tidak ("-" dalam n) dan tidak (n[0] >= "0" dan n[0] <= "9")
+}
+
+# Yang boleh muncul di skrip autocomplete. Daftar izin, bukan escaping: Bash
+# mengembangkan isi `compgen -W` sekali lagi, dan aturan kutip zsh, fish, dan
+# PowerShell saling berbeda.
+_AMAN_SHELL = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+
+fungsi _wajib_aman_shell(kata) {
+    untuk c dalam daftar(kata) {
+        jika tidak (c dalam _AMAN_SHELL) {
+            naikkan GalatCli(f"nama {repr(kata)} tidak bisa masuk skrip autocomplete: hanya huruf ASCII, angka, '-', '_' dan '.'")
+        }
+    }
+    kembalikan kata
+}
+
+# _NilaiLuar(akar, isi_lingkungan): nilai opsi dari lingkungan dan berkas
+# konfigurasi untuk satu kali jalankan(). Berkas baru dibaca saat dibutuhkan.
+kelas _NilaiLuar {
+    init(akar, isi_lingkungan) {
+        diri._akar = akar
+        diri._lingkungan = isi_lingkungan
+        diri._berkas = kosong
+        diri.asal = kamus()          # tujuan -> " (lingkungan X)", untuk pesan
+        diri.rahasia = []            # tujuan argumen rahasia semua tingkat
+    }
+
+    # cari(sumber) -> [nilai, asal], atau kosong. sumber = [lingkungan, kunci].
+    cari(sumber) {
+        jika sumber[0] bukan adalah kosong {
+            variabel v = kosong
+            jika diri._lingkungan bukan adalah kosong {
+                v = ambil(diri._lingkungan, sumber[0], kosong)
+            } selain {
+                v = ambil_lingkungan(sumber[0])
+            }
+            # Kosong = tidak diisi: `ALAT_PORT= alat` dan VAR kosong di compose.
+            jika v != kosong dan v != "" {
+                kembalikan [v, f" (lingkungan {sumber[0]})"]
+            }
+        }
+        jika sumber[1] bukan adalah kosong {
+            variabel konf = diri._muat()
+            variabel v = konf.ambil(sumber[1])
+            jika v bukan adalah kosong {
+                kembalikan [v, f" (kunci {sumber[1]} di {diri._akar._konfigurasi[0]})"]
+            }
+        }
+        kembalikan kosong
+    }
+
+    _muat() {
+        jika diri._berkas adalah kosong {
+            variabel k = diri._akar._konfigurasi
+            jika k adalah kosong {
+                naikkan GalatCli("argumen dengan kunci= memerlukan konfigurasi(berkas) pada perintah akar")
+            }
+            # Diimpor di sini: konfigurasi membawa pengurai TOML dan YAML, dan
+            # kebanyakan program tidak memakainya.
+            dari konfigurasi impor muat, GalatKonfigurasi
+            coba {
+                diri._berkas = muat(berkas = k[0], berkas_opsional = k[1])
+            } kecuali (GalatKonfigurasi, GalatOS) sebagai e {
+                naikkan GalatOpsi("berkas konfigurasi: " + e.pesan)
+            }
+        }
+        kembalikan diri._berkas
+    }
 }
 
 # _tujuan_dari(nama) -> nama atribut hasil, aturan yang sama dengan opsi:
@@ -105,6 +200,17 @@ fungsi _sah_nama(nama) {
     kembalikan nama[0] != "-"
 }
 
+fungsi _kutip_semua(kata) {
+    kembalikan ["'" + k + "'" untuk k dalam kata]
+}
+
+# _jalur_kutip(tingkat) -> jalur sub-perintah berkutip; '' sendirian bila
+# tidak ada sub-perintah, supaya pola case di shell tidak pernah kosong.
+fungsi _jalur_kutip(tingkat) {
+    variabel j = [t[0] untuk t dalam tingkat jika t[0] != ""]
+    kembalikan _kutip_semua(j jika panjang(j) > 0 selain [""])
+}
+
 kelas Perintah {
     # Perintah(nama, deskripsi, versi, penangan, keluaran, galat).
     # keluaran(teks) dan galat(teks) menerima satu baris tanpa "\n" penutup;
@@ -128,6 +234,8 @@ kelas Perintah {
         diri._validasi = []          # [tujuan, fungsi, nama argumen]
         diri._perlu_nilai = []       # nama/pendek opsi yang menelan token berikut
         diri._tujuan = []            # nama atribut milik tingkat ini
+        diri._sumber = kamus()       # tujuan -> [nama lingkungan, kunci berkas]
+        diri._konfigurasi = kosong   # [berkas, opsional]; hanya di akar
         diri._p = PenguraiArgumen(nama, deskripsi, keluar_saat_galat = salah)
         jika versi bukan adalah kosong {
             diri._p.tambah_argumen("--versi", aksi = "benar",
@@ -136,16 +244,32 @@ kelas Perintah {
     }
 
     # argumen(nama, pendek=, bawaan=, jenis_nilai=, bantuan=, wajib=, aksi=,
-    # pilihan=, metavar=, validasi=) -> diri (bisa dirantai).
-    # Semua parameter selain `validasi` diteruskan apa adanya ke
-    # opsi.PenguraiArgumen.tambah_argumen(). validasi(nilai) dipanggil setelah
+    # pilihan=, metavar=, validasi=, lingkungan=, kunci=, rahasia=) -> diri
+    # (bisa dirantai). Semua parameter sampai `metavar` diteruskan apa adanya
+    # ke opsi.PenguraiArgumen.tambah_argumen(). lingkungan= dan kunci= menyebut
+    # variabel lingkungan dan kunci berkas konfigurasi ("bagian.nama") yang
+    # mengisi opsi ini bila tidak ditulis. rahasia = benar menyembunyikan
+    # nilainya dari pesan galat dan dari cetak(a). validasi(nilai) dipanggil setelah
     # penguraian bila nilainya bukan kosong: kembalikan kosong/benar bila
     # sah, teks pesan galat, atau salah untuk pesan umum.
     argumen(nama, pendek = kosong, bawaan = kosong, jenis_nilai = "teks", bantuan = "",
             wajib = salah, aksi = "simpan", pilihan = kosong, metavar = kosong,
-            validasi = kosong) {
+            validasi = kosong, lingkungan = kosong, kunci = kosong, rahasia = salah) {
         jika validasi bukan adalah kosong dan tidak bisa_dipanggil(validasi) {
             naikkan GalatCli("validasi harus bisa dipanggil")
+        }
+        jika lingkungan bukan adalah kosong dan tidak _nama_lingkungan_sah(lingkungan) {
+            naikkan GalatCli(f"nama variabel lingkungan tidak sah: {repr(lingkungan)}")
+        }
+        jika kunci bukan adalah kosong dan (jenis(kunci) != "teks" atau kunci == "") {
+            naikkan GalatCli(f"kunci harus teks tidak kosong: {repr(kunci)}")
+        }
+        jika rahasia dan pilihan bukan adalah kosong {
+            naikkan GalatCli("argumen rahasia tidak boleh punya pilihan: bantuan mencetak semuanya")
+        }
+        variabel dari_luar = lingkungan bukan adalah kosong atau kunci bukan adalah kosong
+        jika dari_luar dan jenis(nama) == "teks" dan nama[:1] != "-" {
+            naikkan GalatCli(f"lingkungan= dan kunci= hanya untuk opsi (--{nama}), bukan argumen posisi")
         }
         # Diperiksa SEBELUM didaftarkan ke opsi, supaya penolakan tidak
         # meninggalkan argumen setengah terdaftar.
@@ -164,11 +288,16 @@ kelas Perintah {
         variabel arg = kosong
         coba {
             arg = diri._p.tambah_argumen(nama, pendek = pendek, bawaan = bawaan,
-                                         jenis_nilai = jenis_nilai, bantuan = bantuan,
+                                         jenis_nilai = jenis_nilai,
+                                         bantuan = bantuan + _sebut_sumber(bantuan, lingkungan, kunci),
                                          wajib = wajib, aksi = aksi, pilihan = pilihan,
                                          metavar = metavar)
         } kecuali GalatOpsi sebagai e {
             naikkan GalatCli(e.pesan)
+        }
+        arg.rahasia = rahasia
+        jika dari_luar {
+            diri._sumber[arg.tujuan] = [lingkungan, kunci]
         }
         jika tidak arg.posisi dan arg.perlu_nilai() {
             diri._perlu_nilai.tambah(arg.nama)
@@ -177,7 +306,7 @@ kelas Perintah {
             }
         }
         jika validasi bukan adalah kosong {
-            diri._validasi.tambah([arg.tujuan, validasi, arg.nama])
+            diri._validasi.tambah([arg.tujuan, validasi, arg])
         }
         diri._tujuan.tambah(arg.tujuan)
         kembalikan diri
@@ -207,6 +336,20 @@ kelas Perintah {
             }
         }
         kembalikan kosong
+    }
+
+    # konfigurasi(berkas, opsional = salah) -> diri. Berkas .toml/.yaml/.ini/
+    # .env (lihat modul konfigurasi) untuk argumen yang memakai kunci=. Jalur
+    # relatif dicari dari direktori kerja. opsional = benar: boleh tidak ada.
+    konfigurasi(berkas, opsional = salah) {
+        jika diri._induk bukan adalah kosong {
+            naikkan GalatCli("konfigurasi() hanya untuk perintah akar")
+        }
+        jika jenis(berkas) != "teks" atau berkas == "" {
+            naikkan GalatCli("konfigurasi() memerlukan jalur berkas")
+        }
+        diri._konfigurasi = [berkas, opsional]
+        kembalikan diri
     }
 
     # sub(nama, deskripsi, penangan) -> Perintah baru, anak perintah ini.
@@ -312,13 +455,79 @@ kelas Perintah {
         kembalikan kosong
     }
 
-    # _urai(token, nilai, urutan) -> kosong bila sukses (nilai/urutan diisi),
+    _punya_rahasia() {
+        untuk a dalam diri._p._argumen {
+            jika a.rahasia {
+                kembalikan benar
+            }
+        }
+        untuk s dalam diri._subs {
+            jika s._punya_rahasia() {
+                kembalikan benar
+            }
+        }
+        kembalikan salah
+    }
+
+    # _ubah_luar(arg, v, asal) -> nilai opsi dari lingkungan/berkas. Diubah ke
+    # teks lalu diurai aturan baris perintah, jadi 8080 di TOML dan "8080" di
+    # lingkungan diperlakukan sama.
+    _ubah_luar(arg, v, asal) {
+        dari konfigurasi impor _ubah
+        variabel label = f"argumen {arg.nama}{asal}"
+        jika arg.aksi == "benar" atau arg.aksi == "salah" {
+            variabel h = _ubah(v, "logika")
+            jika tidak h[0] {
+                naikkan GalatOpsi(f"{label}: harus benar atau salah, bukan {diri._p._tampil(arg, v)}")
+            }
+            # benar = seolah benderanya ditulis di baris perintah.
+            kembalikan h[1] == (arg.aksi == "benar")
+        }
+        jika arg.aksi == "hitung" {
+            variabel h = _ubah(v, "bulat")
+            jika tidak h[0] atau h[1] < 0 {
+                naikkan GalatOpsi(f"{label}: harus bulat 0 atau lebih, bukan {diri._p._tampil(arg, v)}")
+            }
+            kembalikan h[1]
+        }
+        jika arg.aksi == "tambahkan" {
+            variabel h = _ubah(v, "daftar")
+            kembalikan [diri._ubah_satu(arg, x, asal) untuk x dalam (h[1] jika h[0] selain [v])]
+        }
+        kembalikan diri._ubah_satu(arg, v, asal)
+    }
+
+    _ubah_satu(arg, v, asal) {
+        jika jenis(v) == "daftar" atau jenis(v) == "kamus" {
+            naikkan GalatOpsi(f"argumen {arg.nama}{asal}: harus satu nilai, bukan {jenis(v)}")
+        }
+        kembalikan diri._p._ubah(arg, ke_teks(v), asal)
+    }
+
+    _cadangan(luar) {
+        kembalikan fungsi(arg, nilai) {
+            jika tidak (arg.tujuan dalam diri._sumber) {
+                kembalikan salah
+            }
+            variabel ketemu = luar.cari(diri._sumber[arg.tujuan])
+            jika ketemu adalah kosong {
+                kembalikan salah
+            }
+            luar.asal[arg.tujuan] = ketemu[1]
+            nilai[arg.tujuan] = diri._ubah_luar(arg, ketemu[0], ketemu[1])
+            kembalikan benar
+        }
+    }
+
+    # _urai(token, nilai, urutan, luar) -> kosong bila sukses (nilai/urutan diisi),
     # atau kode keluar bila gagal.
-    _urai(token, nilai, urutan) {
+    _urai(token, nilai, urutan, luar) {
         diri._p.nama_program = diri.nama_lengkap()
+        # Seluruh pohon: "alat --sandi=x tambah" salah tempat, bukan salah nama.
+        diri._p._samarkan = diri._akar()._punya_rahasia()
         variabel hasil = kosong
         coba {
-            hasil = diri._p.urai(token)
+            hasil = diri._p._urai(token, diri._cadangan(luar))
         } kecuali GalatOpsi sebagai e {
             kembalikan diri._salah_pakai(e.pesan)
         }
@@ -326,11 +535,12 @@ kelas Perintah {
             variabel x = ambil_atribut(hasil, v[0])
             jika x bukan adalah kosong {
                 variabel jawab = v[1](x)
+                variabel label = v[2].nama + ambil(luar.asal, v[0], "")
                 jika jenis(jawab) == "teks" {
-                    kembalikan diri._salah_pakai(f"argumen {v[2]}: {jawab}")
+                    kembalikan diri._salah_pakai(f"argumen {label}: {jawab}")
                 }
                 jika jawab adalah salah {
-                    kembalikan diri._salah_pakai(f"argumen {v[2]}: nilai tidak sah: {repr(x)}")
+                    kembalikan diri._salah_pakai(f"argumen {label}: nilai tidak sah: {diri._p._tampil(v[2], x)}")
                 }
             }
         }
@@ -338,15 +548,18 @@ kelas Perintah {
             nilai[t] = ambil_atribut(hasil, t)
             urutan.tambah(t)
         }
+        luar.rahasia = luar.rahasia + hasil._rahasia
         kembalikan kosong
     }
 
-    # jalankan(daftar = kosong) -> kode keluar. Tanpa argumen: `argumen`.
-    jalankan(daftar = kosong) {
+    # jalankan(daftar = kosong, isi_lingkungan = kosong) -> kode keluar. Tanpa
+    # argumen: `argumen`. isi_lingkungan: kamus pengganti lingkungan proses,
+    # untuk pengujian.
+    jalankan(daftar = kosong, isi_lingkungan = kosong) {
         jika daftar adalah kosong {
             daftar = argumen
         }
-        kembalikan diri._jalankan(daftar, kamus(), [])
+        kembalikan diri._jalankan(daftar, kamus(), [], _NilaiLuar(diri._akar(), isi_lingkungan))
     }
 
     # _menelan_berikut(t) -> benar bila opsi t memakan token berikutnya
@@ -367,7 +580,7 @@ kelas Perintah {
         kembalikan salah
     }
 
-    _jalankan(daftar, nilai, urutan) {
+    _jalankan(daftar, nilai, urutan, luar) {
         # -h/--versi dicegat sebelum opsi.urai(): bantuan harus tetap muncul
         # walau argumen wajib belum diisi, dan opsi.urai() akan keluar().
         variabel i = 0
@@ -395,21 +608,21 @@ kelas Perintah {
         }
 
         jika panjang(diri._subs) == 0 {
-            variabel gagal = diri._urai(daftar, nilai, urutan)
+            variabel gagal = diri._urai(daftar, nilai, urutan, luar)
             jika gagal bukan adalah kosong {
                 kembalikan gagal
             }
-            kembalikan diri._panggil(nilai, urutan)
+            kembalikan diri._panggil(nilai, urutan, luar)
         }
 
         variabel milik_sendiri = daftar[:titik_sub] jika titik_sub >= 0 selain daftar
-        variabel gagal = diri._urai(milik_sendiri, nilai, urutan)
+        variabel gagal = diri._urai(milik_sendiri, nilai, urutan, luar)
         jika gagal bukan adalah kosong {
             kembalikan gagal
         }
         jika titik_sub < 0 {
             jika diri.penangan bukan adalah kosong {
-                kembalikan diri._panggil(nilai, urutan)
+                kembalikan diri._panggil(nilai, urutan, luar)
             }
             kembalikan diri._salah_pakai("sub-perintah wajib diberikan (pilih dari "
                                          + _gabung([s.nama untuk s dalam diri._subs], ", ") + ")")
@@ -417,14 +630,15 @@ kelas Perintah {
         variabel nama_sub = daftar[titik_sub]
         untuk s dalam diri._subs {
             jika s.nama == nama_sub {
-                kembalikan s._jalankan(daftar[titik_sub + 1:], nilai, urutan)
+                kembalikan s._jalankan(daftar[titik_sub + 1:], nilai, urutan, luar)
             }
         }
-        kembalikan diri._salah_pakai(f"perintah tidak dikenal: {repr(nama_sub)} (pilih dari "
+        variabel sebut = diri._p._sebut_lebih([nama_sub]) jika diri._p._samarkan selain repr(nama_sub)
+        kembalikan diri._salah_pakai(f"perintah tidak dikenal: {sebut} (pilih dari "
                                      + _gabung([s.nama untuk s dalam diri._subs], ", ") + ")")
     }
 
-    _panggil(nilai, urutan) {
+    _panggil(nilai, urutan, luar) {
         jika diri.penangan adalah kosong {
             naikkan GalatCli(f"perintah '{diri.nama_lengkap()}' tidak punya penangan")
         }
@@ -436,6 +650,7 @@ kelas Perintah {
             atur_atribut(hasil, t, nilai[t])
         }
         atur_atribut(hasil, "perintah", jalur)
+        hasil._rahasia = luar.rahasia
         variabel balas = kosong
         coba {
             balas = diri.penangan(hasil)
@@ -461,9 +676,8 @@ kelas Perintah {
     # `source` dari ~/.bashrc. Melengkapi nama sub-perintah dan opsi per
     # tingkat; nilai opsi dan argumen posisi tidak dilengkapi.
     skrip_lengkapi_bash() {
-        variabel nama_fn = "_" + ganti(diri.nama, "-", "_") + "_lengkapi"
-        variabel kasus_daftar = []
-        diri._kumpulkan_lengkapi("", kasus_daftar)
+        variabel nama_fn = diri._nama_fungsi()
+        variabel kasus_daftar = [[t[0], _gabung(t[1], " ")] untuk t dalam diri._tingkat()]
         # Jalur terpanjang dulu: "data tambah" harus menang atas "data".
         variabel urut = []
         untuk k dalam kasus_daftar {
@@ -504,6 +718,105 @@ kelas Perintah {
         kembalikan _gabung(baris, "\n")
     }
 
+    # skrip_lengkapi_zsh() -> teks skrip autocomplete zsh. `source` dari
+    # ~/.zshrc sesudah `compinit`.
+    skrip_lengkapi_zsh() {
+        variabel f = diri._nama_fungsi()
+        variabel tingkat = diri._tingkat()
+        variabel baris = [
+            f"# autocomplete zsh untuk {diri.nama} (dibuat oleh pustaka cli Indonesiaku)",
+            "# source sesudah compinit",
+            f + "() {",
+            "    emulate -L zsh",
+            "    local jalur='' k",
+            "    local -a kata",
+            "    for k in \"${(@)words[2,CURRENT-1]}\"; do",
+            "        case \"$jalur $k\" in",
+            "            " + _gabung(_jalur_kutip(tingkat), "|") + ") jalur=\"$jalur $k\" ;;",
+            "        esac",
+            "    done",
+            "    case \"$jalur\" in"
+        ]
+        untuk t dalam tingkat {
+            baris.tambah("        '" + t[0] + "') kata=(" + _gabung(_kutip_semua(t[1]), " ") + ") ;;")
+        }
+        kembalikan _gabung(baris + [
+            "    esac",
+            "    compadd -- \"${kata[@]}\"",
+            "}",
+            "compdef " + f + " " + diri.nama
+        ], "\n")
+    }
+
+    # skrip_lengkapi_fish() -> teks skrip autocomplete fish. Simpan sebagai
+    # ~/.config/fish/completions/<nama>.fish.
+    skrip_lengkapi_fish() {
+        variabel f = "_" + diri._nama_fungsi()
+        variabel tingkat = diri._tingkat()
+        variabel baris = [
+            f"# autocomplete fish untuk {diri.nama} (dibuat oleh pustaka cli Indonesiaku)",
+            "function " + f,
+            "    set -l jalur ''",
+            "    set -l token (commandline -opc)",
+            "    set -e token[1]",
+            "    for k in $token",
+            "        switch \"$jalur $k\"",
+            "            case " + _gabung(_jalur_kutip(tingkat), " "),
+            "                set jalur \"$jalur $k\"",
+            "        end",
+            "    end",
+            "    switch \"$jalur\""
+        ]
+        untuk t dalam tingkat {
+            baris.tambah("        case '" + t[0] + "'")
+            baris.tambah("            printf '%s\\n' " + _gabung(_kutip_semua(t[1]), " "))
+        }
+        kembalikan _gabung(baris + [
+            "    end",
+            "end",
+            "complete -c " + diri.nama + " -f -a '(" + f + ")'"
+        ], "\n")
+    }
+
+    # skrip_lengkapi_powershell() -> teks skrip autocomplete PowerShell.
+    # Panggil dari $PROFILE. Windows PowerShell 5.1 tidak memanggil pelengkap
+    # program luar sesudah "-" diketik; opsinya muncul dari posisi kosong.
+    skrip_lengkapi_powershell() {
+        variabel baris = [
+            f"# autocomplete PowerShell untuk {diri.nama} (dibuat oleh pustaka cli Indonesiaku)",
+            "Register-ArgumentCompleter -Native -CommandName '" + _wajib_aman_shell(diri.nama) + "' -ScriptBlock {",
+            "    param($kata, $ast, $posisi)",
+            "    $tingkat = New-Object 'System.Collections.Generic.Dictionary[string,string[]]' ([StringComparer]::Ordinal)"
+        ]
+        untuk t dalam diri._tingkat() {
+            baris.tambah("    $tingkat['" + t[0] + "'] = @(" + _gabung(_kutip_semua(t[1]), ", ") + ")")
+        }
+        kembalikan _gabung(baris + [
+            "    $jalur = ''",
+            "    foreach ($e in ($ast.CommandElements | Select-Object -Skip 1)) {",
+            "        if ($e.Extent.EndOffset -ge $posisi) { break }",
+            "        $calon = $jalur + ' ' + $e.Extent.Text",
+            "        if ($tingkat.ContainsKey($calon)) { $jalur = $calon }",
+            "    }",
+            "    $tingkat[$jalur] | Where-Object { $_.StartsWith($kata, [StringComparison]::Ordinal) } | ForEach-Object {",
+            "        New-Object System.Management.Automation.CompletionResult $_, $_, 'ParameterValue', $_",
+            "    }",
+            "}"
+        ], "\n")
+    }
+
+    _nama_fungsi() {
+        kembalikan "_" + ganti(_wajib_aman_shell(diri.nama), "-", "_") + "_lengkapi"
+    }
+
+    # _tingkat() -> [[jalur, [kata]]] untuk setiap tingkat perintah; semua
+    # katanya sudah diperiksa _wajib_aman_shell().
+    _tingkat() {
+        variabel hasil = []
+        diri._kumpulkan_lengkapi("", hasil)
+        kembalikan hasil
+    }
+
     _kumpulkan_lengkapi(jalur, keluaran) {
         variabel kata = ["-h", "--bantuan"]
         untuk a dalam diri._p._argumen {
@@ -517,7 +830,7 @@ kelas Perintah {
         untuk s dalam diri._subs {
             kata.tambah(s.nama)
         }
-        keluaran.tambah([jalur, _gabung(kata, " ")])
+        keluaran.tambah([jalur, [_wajib_aman_shell(k) untuk k dalam kata]])
         untuk s dalam diri._subs {
             s._kumpulkan_lengkapi(jalur + " " + s.nama, keluaran)
         }

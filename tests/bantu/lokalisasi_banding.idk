@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Pembantu tests/lokalisasi_cldr.js: membaca kasus JSON (argumen 1), menulis
+# satu hasil per baris.
+impor lokalisasi
+impor tanggal_waktu
+impor "pustaka/json.idk"
+
+fungsi satu(k) {
+    variabel op = k["op"]
+    variabel l = k["lokal"]
+    jika op == "angka" { kembalikan lokalisasi.format_angka(k["nilai"], l, k["desimal"], k["cara"]) }
+    jika op == "persen" { kembalikan lokalisasi.format_persen(k["nilai"], l, k["desimal"], k["cara"]) }
+    jika op == "uang" { kembalikan lokalisasi.format_uang(k["nilai"], k["kode"], l, k["desimal"], k["cara"]) }
+    jika op == "jamak" { kembalikan lokalisasi.bentuk_jamak(k["nilai"], l) }
+    variabel w = tanggal_waktu.dari_iso(k["waktu"])
+    jika op == "tanggal" { kembalikan lokalisasi.format_tanggal(w, l, k["gaya"]) }
+    jika op == "jam" { kembalikan lokalisasi.format_jam(w, l, k["gaya_jam"]) }
+    jika op == "tanggal_jam" { kembalikan lokalisasi.format_tanggal_jam(w, l, k["gaya"], k["gaya_jam"]) }
+    kembalikan lokalisasi.format_pola(w, k["pola"], l)
+}
+
+untuk k dalam json_urai(baca_semua(argumen[0])) {
+    cetak(satu(k))
+}

@@ -1,5 +1,5 @@
 sandi tidak dikirim lewat koneksi tanpa enkripsi; pakai keamanan="starttls" atau "tls", atau izinkan_auth_polos=benar untuk server lokal
-[baris 99, kolom 182] dalam init()
+[baris 111, kolom 182] dalam init()
     …kan_auth_polos=benar untuk server lokal")
                                              ^
 [baris 4, kolom 73] dalam skrip

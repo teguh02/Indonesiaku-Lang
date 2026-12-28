@@ -486,14 +486,29 @@ fungsi dari_unix(detik, offset = 0) {
     kembalikan _dari_dinding(dinding, mikro % _MIKRO, menit)
 }
 
+# Jam pengganti [fungsi detik Unix, offset lokal menit] yang dipasang
+# uji_http.tiru_waktu(); kosong = jam sistem.
+_jam_tiruan = kosong
+
+# _ganti_jam(jam) -> jam tiruan sebelumnya, untuk dipasang kembali.
+fungsi _ganti_jam(jam) {
+    global _jam_tiruan
+    variabel lama = _jam_tiruan
+    _jam_tiruan = jam
+    kembalikan lama
+}
+
 # sekarang() -> waktu saat ini dalam UTC (presisi detik).
 fungsi sekarang() {
-    kembalikan dari_unix(ke_bulat(waktu()), 0)
+    kembalikan dari_unix(ke_bulat(lantai(waktu() jika _jam_tiruan adalah kosong selain _jam_tiruan[0]())), 0)
 }
 
 # offset_lokal() -> offset zona sistem SAAT INI dalam menit. Hanya berlaku
 # untuk saat ini: di zona ber-DST offset tanggal lain bisa berbeda.
 fungsi offset_lokal() {
+    jika _jam_tiruan bukan adalah kosong {
+        kembalikan _jam_tiruan[1]
+    }
     variabel t = ke_bulat(waktu())
     variabel d = tanggal()
     variabel dinding = _hari_dari_sipil(d["tahun"], d["bulan"], d["hari"]) * _DETIK_HARI + d["jam"] * 3600 + d["menit"] * 60 + d["detik"]

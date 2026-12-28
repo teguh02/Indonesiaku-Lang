@@ -164,6 +164,7 @@ Indonesiaku/
 ├── docs/                  # Perencanaan bahasa (internal)
 │   ├── README.md
 │   ├── ROADMAP.md
+│   ├── MENAMBAH_REFERENSI_API.md  # Cara menambah entri referensi API
 │   └── RENCANA_FITUR/     # Satu file per fitur yang direncanakan
 ├── Makefile              # Build configuration
 └── README.md             # Project root readme

@@ -1,0 +1,4 @@
+# Parameter pesan yang tidak diberikan.
+impor lokalisasi
+katalog = lokalisasi.Katalog({"id": {"salam": "Halo, {nama}!"}}, "id")
+cetak(katalog.pesan("salam", "id"))

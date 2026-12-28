@@ -33,6 +33,8 @@ Terima kasih atas minat Anda untuk berkontribusi pada proyek Indonesiaku! 🎉
 Ada banyak cara untuk berkontribusi:
 
 ### 1. Melaporkan Bug 🐛
+> **Kerentanan keamanan jangan dilaporkan di issue publik.** Ikuti [SECURITY.md](SECURITY.md).
+
 Jika menemukan bug, buat issue dengan informasi:
 - Versi Indonesiaku yang digunakan
 - OS dan compiler yang digunakan

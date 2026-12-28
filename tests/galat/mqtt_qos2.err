@@ -1,0 +1,5 @@
+mqtt: QoS 2 tidak didukung; pakai 0 atau 1
+[baris 125, kolom 72] dalam _periksa_qos()
+    …t: QoS 2 tidak didukung; pakai 0 atau 1")
+                                             ^
+[baris 3, kolom 20] dalam skrip
