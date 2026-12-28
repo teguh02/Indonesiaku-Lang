@@ -157,6 +157,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **`impor` dengan nama modul 255 karakter atau lebih** membuat `indk` berhenti
+  mendadak (segfault) alih-alih memberi pesan galat. Kini selalu "Nama modul
+  terlalu panjang". Ditemukan fuzzer CI; diuji
+  `tests/galat/impor_nama_terlalu_panjang*.idk`.
 - **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
   diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
   berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
