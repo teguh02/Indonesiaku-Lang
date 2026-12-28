@@ -3044,6 +3044,50 @@ batas waktu, koneksi hidup: salah
 
 Memakai port 127.0.0.1:18721.
 
+#### ASN-05 — Transaksi SQLite hanya untuk tugas yang membukanya
+
+Berkas `ASN-05.idk`:
+
+```indonesiaku
+# Transaksi SQLite milik tugas yang membukanya; tugas lain ditolak.
+impor asinkron
+
+d = db_buka(":memory:")
+db_eksekusi(d, "CREATE TABLE t (isi TEXT)")
+fungsi tulis(teks) { db_eksekusi(d, "INSERT INTO t VALUES (?)", [teks]) }
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            db_mulai(d)
+            tulis("pemilik")
+            henti(0.2)
+            db_batal(d)
+        })
+        henti(0.05)
+        coba { tulis("tamu") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+        coba { db_batal(d) } kecuali GalatNilai { cetak("tamu tidak bisa membatalkannya") }
+    })
+    tulis("sesudahnya")
+    cetak(db_ambil_semua(d, "SELECT isi FROM t"))
+    asinkron.kelompok(fungsi(k) { k.mulai(fungsi() { db_mulai(d); tulis("hilang") }) })
+    coba { tulis("tamu") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+    cetak(db_ambil_semua(d, "SELECT isi FROM t"))
+})
+```
+
+Jalankan `indk ASN-05.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+tamu tidak bisa membatalkannya
+[{"isi": "sesudahnya"}]
+db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya
+[{"isi": "sesudahnya"}]
+```
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400

@@ -17,6 +17,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Transaksi SQLite hanya bisa dipakai tugas yang membukanya (Fase 20).** Tugas
+  `asinkron` lain yang memakai pegangan yang sama menerima `GalatNilai`. Tanpa
+  ini tulisannya ikut masuk ke transaksi itu, dan `db_batal()`-nya membatalkan
+  pekerjaan tugas lain. Transaksi yang ditinggal tugas yang sudah selesai
+  dibatalkan, dan pemakaian berikutnya diberi tahu. Di luar `asinkron` tidak ada
+  yang berubah. Diuji golden `sqlite_satu_tugas`.
 - **Satu koneksi `pg`, `my`, atau `redis` hanya bisa dipakai satu tugas pada satu
   waktu (Fase 20).** Tugas `asinkron` kedua yang memakai koneksi yang sedang
   dipakai, atau yang transaksinya dibuka tugas lain, menerima galat yang jelas,

@@ -1066,6 +1066,23 @@ app.rute("GET", "/siswa", fungsi(req) {
 **Perintah yang terputus di tengah menutup koneksinya**, misalnya karena batas
 waktu atau tugasnya dibatalkan: jawaban yang datang terlambat tidak boleh
 terbaca sebagai jawaban perintah berikutnya. Ini berlaku juga tanpa `asinkron`.
+
+**SQLite.** Panggilan `db_*` tidak pernah disela, jadi satu pegangan boleh
+dipakai bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
+dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai
+pegangan itu menerima `GalatNilai`. Bila tugasnya selesai tanpa menutup
+transaksi, transaksi itu dibatalkan pada pemakaian berikutnya, yang diberi tahu
+lewat satu galat; sesudah itu pegangannya bisa dipakai lagi.
+
+"Tugas lain" termasuk tugas anak: tugas yang membuka transaksi lalu membagi
+pekerjaannya ke `kelompok()` harus menulis sendiri hasil anak-anaknya.
+`db_tutup()` tidak dijaga. Bila dipanggil di tengah transaksi, dari tugas mana
+pun, transaksinya dibatalkan.
+
+Sebaiknya jangan menunggu di tengah transaksi. Pegangan kedua ke berkas yang
+sama memang tidak ditolak, tetapi menulis lewatnya berakhir dengan "database is
+locked", dan `db_batas_tunggu()` menahan semua tugas selama menunggu, termasuk
+tugas yang seharusnya menutup transaksinya.
 Pemakaian berikutnya menaikkan "koneksi ... sudah ditutup (terputus di tengah
 kueri)"; panggil `sambung()` lagi, atau `sambung_ulang()` di Redis. Galat biasa
 dari server, seperti SQL yang salah, tidak menutup koneksi.
@@ -1346,8 +1363,7 @@ Periksa tiga hal sebelum menyalakannya:
 - **Koneksi bersama.** Satu koneksi `pg`, `my`, atau `redis` hanya bisa dipakai
   satu permintaan pada satu waktu; yang kedua ditolak dengan galat (lihat
   [Satu koneksi, satu tugas](#satu-koneksi-satu-tugas)). Buka koneksi di dalam
-  penangan. SQLite tidak dijaga seperti itu: jangan menunggu di antara
-  `db_mulai()` dan `db_komit()`.
+  penangan. Untuk `db` (SQLite), hanya transaksinya yang dijaga seperti itu.
 - **Kedalaman panggilan.** Penangan berjalan di dalam tugas yang batasnya 256
   panggilan bersarang, bukan 1000.
 

@@ -793,7 +793,8 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   before sending and `benar` only once the reply is fully read; anything that
   escapes in between closes the connection. `GalatDibatalkan` is not a `Galat`,
   so clean up in `akhirnya`, not in `kecuali Galat`. A new network driver needs
-  the same guard.
+  the same guard. SQLite: `dbHandle()` in `src/db.c` checks `ObjDb.pemilik` (a GC
+  edge), and every native that runs SQL must call `dbCatatPemilik()` afterwards.
 - **Request bodies are BYTES; never cut them with `potong`/`teks[i]`.** Those count
   characters and cost O(n) on non-ASCII text, so an upload both lost its 0x80-0xBF
   bytes (every PNG starts with 0x89) and took quadratic time. Split with

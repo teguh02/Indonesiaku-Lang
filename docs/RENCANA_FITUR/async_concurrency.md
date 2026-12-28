@@ -480,8 +480,11 @@ bisa diubah sebelum langkah 2 dirilis.
   dengan galat, bukan mengantre: antrean diam-diam menyembunyikan bahwa semua
   permintaan berebut satu koneksi, dan transaksi tetap harus milik satu tugas.
   Pertukaran yang terputus di tengah menutup koneksinya. Kolam koneksi menyusul
-  di V2. SQLite belum dijaga: `db_*` tidak menunda, tetapi tugas lain masih bisa
-  masuk ke transaksi yang ditinggal menunggu.
+  di V2.
+- Transaksi SQLite dijaga di `src/db.c`, bukan di pustaka, supaya `BEGIN` dan
+  `SAVEPOINT` lewat `db_eksekusi()` ikut tercakup: SQLite sendiri yang ditanya
+  (`sqlite3_get_autocommit`). Transaksi yang ditinggal tugasnya dibatalkan dengan
+  satu galat; pegangannya tidak ditutup, karena itu menghapus `:memory:`.
 
 ## 12. Risiko
 
