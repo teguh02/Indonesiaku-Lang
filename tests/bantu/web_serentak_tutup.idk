@@ -1,0 +1,100 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Penutupan app.jalankan(serentak = N) dalam keadaan yang pernah salah.
+# Dijalankan tests/web_serentak_server.sh; selesai dalam sekitar 7 detik.
+impor asinkron
+impor web
+
+fungsi buat_app() {
+    app = web.Aplikasi()
+    app.rute("GET", "/", fungsi(req) { kembalikan web.teks(200, "ok") })
+    kembalikan app
+}
+fungsi sambung(port) {
+    untuk i dalam rentang(300) {
+        coba { kembalikan soket_sambung("127.0.0.1", port) } kecuali GalatOS { henti(0.02) }
+    }
+    naikkan GalatOS("server tidak menyala")
+}
+fungsi minta(port, jeda = 0) {
+    s = sambung(port)
+    soket_tulis(s, "GET / HTTP/1.1\r\n")
+    henti(jeda)
+    soket_tulis(s, "\r\n")
+    balasan = soket_baca(s)
+    soket_tutup(s)
+    kembalikan balasan[:15] == "HTTP/1.1 200 OK"
+}
+
+fungsi dua_port() {
+    app = buat_app()
+    kembalikan asinkron.kelompok(fungsi(k) {
+        a = k.mulai(fungsi() { kembalikan app.jalankan(18741, 10, 1, salah, serentak = 4) })
+        b = k.mulai(fungsi() { kembalikan app.jalankan(18742, 10, 0, salah, serentak = 4) })
+        benar_a = minta(18742) dan minta(18741)
+        a.tunggu()
+        benar_b = minta(18742)
+        app.berhenti()
+        b.tunggu()
+        kembalikan benar_a dan benar_b
+    })
+}
+
+fungsi kuota() {
+    app = buat_app()
+    kembalikan asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() { app.jalankan(18743, 30, 1, salah, serentak = 4) })
+        kembalikan minta(18743, jeda = 6.5)
+    })
+}
+
+fungsi kolam_penuh() {
+    app = buat_app()
+    kembalikan asinkron.kelompok(fungsi(k) {
+        server = k.mulai(fungsi() { kembalikan app.jalankan(18744, 0, 0, salah, serentak = 2) })
+        diam = [sambung(18744), sambung(18744)]
+        henti(0.3)
+        app.berhenti()                     # bukan dari penangan
+        dilayani = server.tunggu()
+        untuk s dalam diam { soket_tutup(s) }
+        kembalikan dilayani == 2
+    })
+}
+
+# Klien yang terus mengirim sedikit-sedikit tidak memegang tempat selamanya,
+# dan klien lain dilayani selama itu.
+fungsi tetes() {
+    app = buat_app()
+    kembalikan asinkron.kelompok(fungsi(k) {
+        server = k.mulai(fungsi() { app.jalankan(18745, 10, 2, salah, tenggat = 1, serentak = 2) })
+        s = sambung(18745)
+        soket_tulis(s, "GET / HTTP/1.1\r\n")
+        lancar = minta(18745)
+        putus = salah
+        untuk i dalam rentang(20) {
+            henti(0.2)
+            coba { soket_tulis(s, "X: 1\r\n") } kecuali GalatOS { putus = benar; hentikan }
+        }
+        soket_tutup(s)
+        kembalikan lancar dan putus
+    })
+}
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        hasil = [k.mulai(dua_port), k.mulai(kuota), k.mulai(kolam_penuh), k.mulai(tetes)]
+        jika hasil[0].tunggu() { cetak("dua port: server pertama selesai, yang kedua tetap melayani") }
+        jika hasil[1].tunggu() { cetak("kuota: klien lambat tetap dijawab") }
+        jika hasil[2].tunggu() { cetak("kolam penuh: berhenti() memutus klien diam") }
+        jika hasil[3].tunggu() { cetak("tenggat: klien yang menetes diputus") }
+    })
+})
+
+# Bulat berbentuk desimal diterima; port 0 ditolak sebelum mendengar.
+coba { buat_app().jalankan(0, catat = salah, serentak = 200.0) } kecuali e {
+    jika tidak ("port" dalam ke_teks(e)) { cetak("serentak = 200.0 ditolak:", e) }
+}

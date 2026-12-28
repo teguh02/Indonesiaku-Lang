@@ -4,7 +4,7 @@
 # https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
 # Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
 
-# soket_dengar(port, alamat) -- argumen alamat opsional.
+# soket_dengar(port, alamat, antrean) -- alamat dan antrean opsional.
 #
 # Golden ini sengaja TIDAK mengikat port apa pun supaya deterministik di CI;
 # yang diperiksa adalah validasi argumennya. Perilaku "0.0.0.0" yang
@@ -25,6 +25,18 @@ coba {
 
 coba {
     soket_dengar(8080, "127.0.0.1", "lebih")
+} kecuali e {
+    cetak("ditolak:", e)
+}
+
+coba {
+    soket_dengar(8080, "127.0.0.1", 0)
+} kecuali e {
+    cetak("ditolak:", e)
+}
+
+coba {
+    soket_dengar(8080, "127.0.0.1", 64, "lebih")
 } kecuali e {
     cetak("ditolak:", e)
 }

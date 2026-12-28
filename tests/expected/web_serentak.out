@@ -1,0 +1,24 @@
+== klien diam tidak menahan yang lain
+{"status":"ok"}
+== ID permintaan tidak tertukar, dan paling banyak 4 sekaligus
+benar
+12 ID berbeda
+puncak: 3
+== penangan yang gagal tidak mengganggu yang lain
+ditangani: sengaja 16
+== metrik koneksi aktif
+indk_http_koneksi_aktif 1
+== berhenti() menunggu yang sedang dilayani
+selamat tinggal
+koneksi baru ditolak
+server selesai: salah
+tetap dijawab
+dilayani lebih dari 17: benar
+ada koneksi aktif di metrik: salah
+== tangani() milik subkelas tetap dipanggil
+dijaga
+dijaga
+== nilai yang ditolak
+serentak harus bulat positif
+serentak harus bulat positif
+serentak harus bulat positif

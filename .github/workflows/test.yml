@@ -601,6 +601,7 @@ jobs:
                    tests/aliran_besar.sh \
                    tests/zona_waktu.sh \
                    tests/asinkron_acak.sh \
+                   tests/web_serentak_server.sh \
                    tests/cakupan_lintas_os.sh; do
             echo "=== $t ==="
             if bash "$t"; then echo "  ok"; else echo "  GAGAL: $t"; gagal=1; fi

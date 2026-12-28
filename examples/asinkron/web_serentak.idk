@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# app.jalankan(serentak = N): tiap koneksi dilayani sebagai tugas.
+# Server dan kliennya di sini berada di satu proses, satu utas.
+impor "pustaka/teks.idk"
+impor web
+dari web impor Aplikasi
+impor asinkron
+
+fungsi port_kosong() {
+    untuk port dalam rentang(18580, 18680) {
+        coba {
+            soket_tutup(soket_dengar(port, "127.0.0.1", 64))
+            kembalikan port
+        } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+PORT = port_kosong()
+
+fungsi sambung() {
+    # Servernya baru mendengar sesudah tugasnya mendapat giliran.
+    untuk i dalam rentang(200) {
+        coba { kembalikan soket_sambung("127.0.0.1", PORT) } kecuali GalatOS { henti(0.01) }
+    }
+    naikkan GalatOS("server tidak menyala")
+}
+
+fungsi baca_habis(s) {
+    bagian = []
+    selagi benar {
+        b = soket_baca(s)
+        jika b == "" { kembalikan teks_gabung(bagian, "") }
+        tambah(bagian, b)
+    }
+}
+
+fungsi minta(jalur) {
+    s = sambung()
+    soket_tulis(s, f"GET {jalur} HTTP/1.1\r\nHost: x\r\n\r\n")
+    balasan = baca_habis(s)
+    soket_tutup(s)
+    kembalikan balasan
+}
+
+fungsi header(balasan, nama) {
+    untuk baris dalam teks_pisah(teks_pisah(balasan, "\r\n\r\n")[0], "\r\n") {
+        jika teks_mulai_dengan(baris, nama + ": ") { kembalikan baris[panjang(nama) + 2:] }
+    }
+    kembalikan kosong
+}
+fungsi badan(balasan) { kembalikan teks_pisah(balasan, "\r\n\r\n")[1] }
+
+keadaan = {"kini": 0, "puncak": 0, "ditahan": salah, "lepas": salah}
+
+app = web.Aplikasi().pantau()
+app.rute("GET", "/lambat", fungsi(req) {
+    keadaan["kini"] = keadaan["kini"] + 1
+    keadaan["puncak"] = max(keadaan["puncak"], keadaan["kini"])
+    henti(0.05)                     # permintaan lain berjalan di sini
+    keadaan["kini"] = keadaan["kini"] - 1
+    kembalikan web.teks(200, req["id"])
+})
+app.rute("GET", "/ditahan", fungsi(req) {
+    keadaan["ditahan"] = benar
+    selagi tidak keadaan["lepas"] { henti(0.01) }
+    kembalikan web.teks(200, "tetap dijawab")
+})
+app.rute("GET", "/meledak", fungsi(req) {
+    henti(0)
+    naikkan GalatNilai("sengaja")
+})
+app.galat(fungsi(req, e) { kembalikan web.teks(500, "ditangani: " + e.pesan) })
+app.rute("GET", "/matikan", fungsi(req) {
+    app.berhenti()
+    kembalikan web.teks(200, "selamat tinggal")
+})
+
+fungsi uji() {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        server = k.mulai(fungsi() {
+            kembalikan app.jalankan(PORT, catat = salah, serentak = 4)
+        })
+
+        cetak("== klien diam tidak menahan yang lain")
+        diam = sambung()
+        cetak(badan(minta("/health")))
+
+        cetak("== ID permintaan tidak tertukar, dan paling banyak 4 sekaligus")
+        t = [k.mulai(fungsi() { kembalikan minta("/lambat") }) untuk i dalam rentang(12)]
+        balasan = [x.tunggu() untuk x dalam t]
+        cetak(semua([badan(b) == header(b, "X-Request-ID") untuk b dalam balasan]))
+        cetak(panjang(himpunan([badan(b) untuk b dalam balasan])), "ID berbeda")
+        cetak("puncak:", keadaan["puncak"])     # 3 penangan + klien yang diam
+
+        cetak("== penangan yang gagal tidak mengganggu yang lain")
+        a = k.mulai(fungsi() { kembalikan minta("/meledak") })
+        b = k.mulai(fungsi() { kembalikan minta("/lambat") })
+        cetak(badan(a.tunggu()), panjang(badan(b.tunggu())))
+
+        cetak("== metrik koneksi aktif")
+        soket_tutup(diam)
+        fungsi koneksi_aktif() {
+            untuk baris dalam teks_pisah(badan(minta("/metrics")), "\n") {
+                jika teks_mulai_dengan(baris, "indk_http_koneksi_aktif ") { kembalikan baris }
+            }
+        }
+        # Yang tersisa hanya permintaan /metrics itu sendiri.
+        selagi koneksi_aktif() != "indk_http_koneksi_aktif 1" { henti(0.01) }
+        cetak(koneksi_aktif())
+
+        cetak("== berhenti() menunggu yang sedang dilayani")
+        a = k.mulai(fungsi() { kembalikan minta("/ditahan") })
+        selagi tidak keadaan["ditahan"] { henti(0.01) }
+        cetak(badan(minta("/matikan")))
+        coba { soket_sambung("127.0.0.1", PORT) } kecuali GalatOS { cetak("koneksi baru ditolak") }
+        cetak("server selesai:", server.selesai())
+        keadaan["lepas"] = benar
+        cetak(badan(a.tunggu()))
+        cetak("dilayani lebih dari 17:", server.tunggu() > 17)
+    })
+}
+asinkron.jalankan(uji)
+cetak("ada koneksi aktif di metrik:", "koneksi_aktif" dalam app.metrik_teks())
+
+# Pemeriksaan yang dipasang dengan menimpa tangani() tidak boleh terlewati.
+cetak("== tangani() milik subkelas tetap dipanggil")
+kelas AplikasiBerjaga < Aplikasi {
+    tangani(mentah, peer = kosong) {
+        jika tidak ("X-Kunci: ya" dalam mentah) { kembalikan web.teks(403, "dijaga") }
+        kembalikan super.tangani(mentah, peer)
+    }
+}
+untuk n dalam [1, 3] {
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            berjaga = AplikasiBerjaga()
+            berjaga.rute("GET", "/", fungsi(req) { kembalikan web.teks(200, "rahasia") })
+            k.mulai(fungsi() { berjaga.jalankan(PORT, maks_permintaan = 1, catat = salah, serentak = n) })
+            henti(0.01)
+            cetak(badan(minta("/")))
+        })
+    })
+}
+
+cetak("== nilai yang ditolak")
+untuk n dalam [0, 2.5, "8"] {
+    coba { app.jalankan(PORT, serentak = n) } kecuali e { cetak(e.pesan) }
+}

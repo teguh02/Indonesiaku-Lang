@@ -89,6 +89,7 @@ tests/antrean_pekerja.sh
 tests/aliran_besar.sh
 tests/zona_waktu.sh
 tests/asinkron_acak.sh
+tests/web_serentak_server.sh
 "
 
 # Baris bersambung (\ di ujung) digabung dulu, kalau tidak nama tes yang
