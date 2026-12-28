@@ -64,7 +64,7 @@ void indk_mulai(void);
 // Merobohkan runtime dan membebaskan seluruh memorinya.
 void indk_selesai(void);
 
-// Versi pustaka (INDK_VERSION), mis. "1.8.0".
+// Versi pustaka (INDK_VERSION), mis. "1.9.0".
 const char* indk_versi(void);
 
 // INDK_API_VERSI milik libindk.a yang tertaut. Boleh dipanggil kapan saja.
