@@ -1,5 +1,5 @@
 pantau() sudah dipanggil
-[baris 438, kolom 56] dalam pantau()
+[baris 442, kolom 56] dalam pantau()
     …kkan GalatWeb("pantau() sudah dipanggil")
                                              ^
 [baris 5, kolom 12] dalam skrip
