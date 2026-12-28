@@ -28,6 +28,11 @@ on:
       - '[0-9]+.[0-9]+.x'
   workflow_dispatch:  # Allow manual trigger
 
+# Push baru ke PR menghentikan CI commit lamanya; di main setiap commit tetap diuji.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test-linux:
     name: Test on Linux
@@ -139,7 +144,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS diuji di dalam job test-macos.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -160,8 +166,8 @@ jobs:
           choco install mingw make -y
           refreshenv
 
-      - name: Build interpreter (Linux/macOS)
-        if: runner.os != 'Windows'
+      - name: Build interpreter (Linux)
+        if: runner.os == 'Linux'
         run: make clean && make
 
       - name: Build interpreter (Windows)
@@ -341,6 +347,8 @@ jobs:
 
   test-macos:
     name: Test on macOS
+    # SATU job macOS per PR: runner macOS GitHub sering penuh dan job yang antre
+    # terlalu lama dibatalkan, jadi uji VS Code digabung ke sini, bukan job kedua.
     runs-on: macos-latest
     
     steps:
@@ -367,6 +375,19 @@ jobs:
         run: |
           chmod +x tests/test_all.sh
           bash tests/test_all.sh
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+
+      - name: Test LSP, formatter and debugger clients
+        if: ${{ !cancelled() }}
+        working-directory: editors/vscode-indonesiaku
+        run: |
+          npm run test:lsp
+          npm run test:format
+          npm run test:dap
 
   test-windows:
     name: Test on Windows

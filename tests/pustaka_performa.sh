@@ -40,7 +40,7 @@ ukur() {
 # periksa <nama> <berkas> -- bandingkan waktu pada N dan 2N.
 periksa() {
     local nama="$1" berkas="$2" n="$3"
-    local t1 t2 rasio
+    local t1 t2 rasio a b
     t1=$(ukur "$berkas" "$n")       || { GAGAL=$((GAGAL+1)); return; }
     t2=$(ukur "$berkas" $((n * 2))) || { GAGAL=$((GAGAL+1)); return; }
 
@@ -52,6 +52,15 @@ periksa() {
     fi
 
     rasio=$(( t2 * 100 / (t1 > 0 ? t1 : 1) ))
+    # Derau mesin hanya MENAMBAH waktu, jadi rasio merah diukur ulang dan yang
+    # dipakai waktu tercepat tiap ukuran. O(n^2) sungguhan tetap merah.
+    for _ in 1 2 3 4; do
+        [ "$rasio" -gt 300 ] || break
+        a=$(ukur "$berkas" "$n") && b=$(ukur "$berkas" $((n * 2))) || { GAGAL=$((GAGAL+1)); return; }
+        [ "$a" -lt "$t1" ] && t1=$a
+        [ "$b" -lt "$t2" ] && t2=$b
+        rasio=$(( t2 * 100 / (t1 > 0 ? t1 : 1) ))
+    done
     if [ "$rasio" -gt 300 ]; then
         echo "  GAGAL $nama: ${t1}ms -> ${t2}ms = ${rasio}% (kuadratik; linear ~200%)"
         GAGAL=$((GAGAL+1))

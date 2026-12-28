@@ -19,7 +19,10 @@ fungsi pesan(kepada = "budi@contoh.id", teks = "halo") {
 }
 
 fungsi klien(nama, keamanan = "tanpa", host = "127.0.0.1", auth = salah) {
-    kembalikan surel.Klien(host, port=port[nama], keamanan=keamanan, batas_waktu=1,
+    # Hanya server yang diam dan menetes yang menguji batas waktu; yang lain
+    # longgar, karena handshake TLS di runner CI yang sibuk bisa lebih dari 1 s.
+    batas = 1 jika nama dalam ("diam", "menetes") selain 30
+    kembalikan surel.Klien(host, port=port[nama], keamanan=keamanan, batas_waktu=batas,
         pengguna=PENGGUNA jika auth selain kosong, sandi=SANDI jika auth selain kosong,
         izinkan_auth_polos=benar)
 }
