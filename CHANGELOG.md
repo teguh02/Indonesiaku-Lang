@@ -34,7 +34,8 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   bukan jawaban milik tugas lain. ⚠️ Koneksi `pg` dan `my` kini **ditutup** bila
   perintahnya terputus di tengah (batas waktu, putus, dibatalkan), juga di luar
   `asinkron`: dulu jawaban yang terlambat terbaca sebagai jawaban kueri
-  berikutnya. Diuji golden `koneksi_satu_tugas`.
+  berikutnya. `tutup()` dari tugas lain juga menghentikan `sambung_ulang()` di
+  `redis`. Diuji golden `koneksi_satu_tugas`.
 - **Server web serentak: `app.jalankan(port, serentak = N)` (Fase 20 langkah
   3).** Tiap koneksi menjadi tugas `asinkron`, paling banyak `N` sekaligus, jadi
   klien atau layanan yang lambat tidak lagi menahan permintaan lain. Bawaannya
