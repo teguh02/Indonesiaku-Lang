@@ -1,0 +1,16 @@
+<teks>:1:6: kedalaman melebihi batas 3
+[baris 199, kolom 71] dalam galat()
+    …an, diri.sumber, baris, akhir - awal + 1)
+                                             ^
+[baris 204, kolom 78] dalam _periksa_dalam()
+[baris 519, kolom 45] dalam _alir()
+[baris 552, kolom 47] dalam _nilai_alir()
+[baris 528, kolom 60] dalam _alir()
+[baris 552, kolom 47] dalam _nilai_alir()
+[baris 528, kolom 60] dalam _alir()
+[baris 393, kolom 51] dalam _nilai_blok()
+[baris 470, kolom 63] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 252, kolom 60] dalam dokumen()
+[baris 962, kolom 104] dalam urai()
+[baris 3, kolom 50] dalam skrip

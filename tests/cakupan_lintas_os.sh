@@ -62,6 +62,7 @@ done
 # Menambah tes portabel baru? Daftarkan di sini DAN di workflow.
 WAJIB_WINDOWS="
 tests/builtin_konsisten.sh
+tests/referensi_api.sh
 tests/acak_aman.sh
 tests/test_stdin_bom.sh
 tests/test_format.sh
@@ -73,7 +74,9 @@ tests/web_kuki_sesi.sh
 tests/web_csrf.sh
 tests/web_auth.sh
 tests/web_cors.sh
+tests/web_statis_server.sh
 tests/keamanan_app.sh
+tests/administrasi_mahasiswa.sh
 tests/versi_konsisten.sh
 tests/http_pengalihan_server.sh
 tests/antrean_pekerja.sh

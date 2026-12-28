@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Badan request biner dan non-ASCII: yang dikirim peramban harus keluar utuh.
+#
+# Semua lewat app.tangani(), tanpa membuka port.
+
+impor web
+impor bita
+impor "pustaka/teks.idk"
+
+variabel app = web.Aplikasi()
+
+fungsi kirim(jalan, tipe, badan) {
+    kembalikan app.tangani("POST " + jalan + " HTTP/1.1\r\nHost: x\r\nContent-Type: " + tipe
+        + "\r\nContent-Length: " + ke_teks(panjang_byte(badan)) + "\r\n\r\n" + badan)
+}
+
+fungsi status(res) {
+    kembalikan teks_pisah(res, "\r\n")[0]
+}
+
+cetak("--- %XX adalah byte UTF-8 ---")
+app.rute("POST", "/form", fungsi(req) {
+    untuk k dalam kunci(req["form"]) { cetak(k, "=", repr(req["form"][k])) }
+    kembalikan web.teks(200, "ok")
+})
+kirim("/form", "application/x-www-form-urlencoded",
+      "nama=Jos%C3%A9+%E2%98%95&rusak=%C3&overlong=%C0%AE&bukan=%zz&persen=100%25")
+
+cetak("--- multipart ---")
+app.rute("POST", "/unggah", fungsi(req) {
+    untuk k dalam kunci(req["form"]) { cetak("form", k, "=", repr(req["form"][k])) }
+    untuk k dalam kunci(req["berkas"]) {
+        variabel b = req["berkas"][k]
+        cetak("berkas", k, "=", b["nama_berkas"], bita.ke_heksa(bita.ke_bita(b["isi"])))
+    }
+    kembalikan web.teks(200, "ok")
+})
+# Byte 0x89 0x50 0x4e 0x47: awal setiap PNG. 0x89 adalah byte lanjutan UTF-8,
+# jadi memotong per karakter akan membuangnya.
+variabel jalur_png = "_awal_png.bin"
+_tulis_berkas_bita(jalur_png, [137, 80, 78, 71, 13, 10, 13, 10, 255, 0, 128])
+variabel png = baca_semua(jalur_png)
+hapus_berkas(jalur_png)
+variabel mp = "multipart/form-data; boundary=BATAS"
+cetak(status(kirim("/unggah", mp,
+    "--BATAS\r\nContent-Disposition: form-data; name=\"ket\"\r\n\r\nteks --BATAS di tengah baris\r\n"
+    + "--BATAS\r\nContent-Disposition: form-data; name=\"foto\"; filename=\"a;b.png\"\r\n\r\n"
+    + png + "\r\n--BATAS--\r\n")))
+cetak(status(kirim("/unggah", mp, "--BATAS\r\ntanpa akhir header")))
+cetak("tanpa penutup:", status(kirim("/unggah", mp,
+    "--BATAS\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nseparuh")))
+cetak("terpotong:", status(app.tangani("POST /form HTTP/1.1\r\nHost: x\r\nContent-Length: 99\r\n\r\na=1")))
+cetak(status(kirim("/unggah", "multipart/form-data; boundary=" + teks_ulang("x", 71), "--x")))
+
+cetak("--- kuki bolak-balik ---")
+variabel res = web.set_kuki(web.teks(200, ""), "k", "José a+b;c")
+untuk b dalam teks_pisah(res, "\r\n") {
+    jika teks_mulai_dengan(b, "Set-Cookie") {
+        cetak(b)
+        variabel nilai = teks_pisah(teks_pisah(b, "k=")[1], ";")[0]
+        cetak(repr(web.baca_kuki({"header": {"cookie": "k=" + nilai}})["k"]))
+    }
+}
+
+cetak("--- header tambahan ---")
+res = web.tambah_header(web.teks(200, "isi"), "X-Uji", "ya")
+cetak("X-Uji: ya" dalam teks_pisah(res, "\r\n"), teks_akhiri_dengan(res, "\r\n\r\nisi"))
+untuk f dalam [fungsi() { web.tambah_header(res, "X", "a\r\nSet-Cookie: b=c") },
+               fungsi() { web.alihkan("/x\nY: z") }] {
+    coba { f() } kecuali e { cetak(e.pesan) }
+}
+
+cetak("--- teks_cari dan teks_pisah ---")
+cetak(teks_cari("ñandú café", "caf"), teks_cari("ñ", "x"), teks_cari("ab", ""), teks_cari("", "a"))
+cetak(repr(teks_pangkas(" \t\r\n é ☕ \n")), repr(teks_pangkas(" \n ")), repr(teks_pangkas("")))
+cetak(teks_pisah("é, ☕, z", ", "), teks_pisah("abc", ""), teks_pisah("aaa", "aa"))

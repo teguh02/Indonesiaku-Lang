@@ -1,0 +1,5 @@
+Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)
+[baris 287, kolom 119] dalam init()
+    …ya (variabel lingkungan belum disetel?)")
+                                             ^
+[baris 3, kolom 39] dalam skrip

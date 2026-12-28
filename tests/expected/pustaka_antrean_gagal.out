@@ -22,7 +22,7 @@ benar mati 1 muatan rusak: json_urai: karakter tak terduga pada posisi 6
 benar mati 1 muatan rusak: json_urai: karakter tak terduga pada posisi 0
 benar mati 1 muatan rusak: json_urai: data tambahan setelah nilai pada po
 benar mati 1 muatan rusak: Call stack overflow: kedalaman maksimal panggi
-benar mati 1 muatan rusak: ord() hanya menerima string
+benar mati 1 muatan rusak: json_urai: harapkan teks, bukan daftar
 == sewa habis: diambil alih, laporan basi dibuang
   lambat, percobaan 1 | dicuri sebelum habis: salah
   diperpanjang | dicuri: salah

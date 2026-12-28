@@ -1,0 +1,2 @@
+fungsi pasang() { kembalikan 1 }
+fungsi mati_publik() { kembalikan 2 }

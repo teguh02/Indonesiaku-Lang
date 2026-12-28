@@ -1,0 +1,6 @@
+impor m
+impor pasang
+impor kelas_daftar
+impor murni
+dari reg impor ISI
+cetak(m.d, ISI)

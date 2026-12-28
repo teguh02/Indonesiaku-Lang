@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Modul yaml: subset aman YAML 1.2 (skema inti) -> kamus/daftar/skalar.
+
+impor yaml
+
+fungsi lihat(isi) {
+    cetak(repr(yaml.urai(isi)))
+}
+
+fungsi dokumen() {
+    variabel data = yaml.urai("""
+---
+# Konfigurasi toko
+nama: Toko Kopi é 日本   # komentar sesudah spasi
+alamat: http://toko.id/a#b?x=1:2
+db:
+  host: localhost
+  port: 5432
+menu:
+- kopi
+- nama: teh      # pemetaan ringkas di dalam daftar
+  harga: 7500
+- - 1            # daftar di dalam daftar
+  - 2
+kosong_eksplisit: null
+kosong_tersirat:
+...
+""")
+    untuk k dalam kunci(data) {
+        cetak(k, "=", repr(data[k]))
+    }
+}
+
+# yes/no/on/off, tanggal, dan jam adalah teks di YAML 1.2.
+fungsi tipe() {
+    lihat("[yes, no, on, off, y, N, True, FALSE, ~, Null, nULL]")
+    lihat("[2026-12-27, 12:30:45, 1_000, 0b11, 1.2.3, 0x, 0o9, ., e3, +]")
+    lihat("[0, -7, +7, 0x1F, 0o17, 9223372036854775807, -9223372036854775808]")
+    lihat("[1.0, .5, 5., -1e3, 6.02E+23, 1e-7, 1.10]")
+    cetak(yaml.urai(".inf"), yaml.urai("-.INF"), yaml.urai(".nan") != yaml.urai(".nan"))
+    lihat("1: bulat\ntrue: logika\n'1': teks\n")
+}
+
+fungsi teks() {
+    lihat("a: 'it''s # bukan komentar'\nb: \"tab\\t \\u00e9 \\x41 \\U0001F600 \\ud83d\\ude00 \\/\"")
+    lihat("a: polos yang\n  dilipat\n\n  dua kali\nb: 1")
+    lihat("'dilipat   \n   juga\n\n  di sini'")
+    lihat("\"disambung\\\n  tanpa spasi \\\n  \\ satu\"")
+    lihat("- -5a\n- a:b\n- a#b\n- ?x\n- :x\n- x - y")
+}
+
+fungsi blok() {
+    lihat("|\n  satu\n    dua\n\n  tiga\n\n\n")
+    lihat("a: |-\n  tanpa akhir\n\nb: |+\n  semua akhir\n\nc: 1")
+    lihat("a: >\n  dilipat\n  jadi satu\n\n  alinea\n    menjorok\n  tetap\n")
+    lihat("a: |2\n   spasi awal\nb: >1-\n  x\n  y")
+    lihat("a: |  # komentar\n  # bukan komentar\nb: |\nc: |+\n\n\nd: 1")
+}
+
+fungsi alir() {
+    lihat("{a: 1, 'b': [x, \"y\", ], \"c\":{}, d: , e: [], }")
+    lihat("a: [\n  1,   # satu\n  2\n]\nb: {x: teks polos\n     dua baris}")
+    lihat("{\"json\": [true, null, 1.5e3, \"\\\"\\\\\"], \"b\"\n:\n{}}")
+}
+
+# Akhir baris Windows dan BOM Notepad; dokumen kosong; akar apa pun.
+fungsi bentuk_lain() {
+    lihat(chr(65279) + "a: |\r\n  x\r\n  y\r\nb: 1\r\n")
+    lihat("")
+    lihat("# hanya komentar\n---\n")
+    lihat("--- akar teks")
+    lihat("- a\n-\n- b:\n  - c\n")
+}
+
+dokumen()
+tipe()
+teks()
+blok()
+alir()
+bentuk_lain()
