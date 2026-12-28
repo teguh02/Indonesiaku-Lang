@@ -390,6 +390,7 @@ kelas Klien {
         diri._pembaca = kosong
         diri._sebab = "belum tersambung"
         diri._sibuk = salah       # ada pertukaran yang belum selesai
+        diri._ditutup = salah     # tutup() dipanggil selagi _sibuk
         diri._transaksi = ""      # "MULTI", "WATCH", atau "" bila tidak ada
         diri._pemilik = kosong    # tugas yang memulai transaksi itu
         diri.sambung_ulang()
@@ -399,7 +400,10 @@ kelas Klien {
 
     hidup() { kembalikan diri._soket != kosong }
 
-    tutup() { diri._putus("sudah ditutup") }
+    tutup() {
+        diri._ditutup = diri._sibuk
+        diri._putus("sudah ditutup")
+    }
 
     _masuk_() { kembalikan diri }
 
@@ -435,6 +439,7 @@ kelas Klien {
             diri._putus("tugasnya selesai tanpa menutup transaksi")
         }
         diri._sibuk = benar
+        diri._ditutup = salah
         coba { kembalikan kerja() } akhirnya { diri._sibuk = salah }
     }
 
@@ -458,6 +463,8 @@ kelas Klien {
         coba {
             s = soket_sambung(konf["host"], konf["port"])
             diri._soket = s
+            # Selama menyambung belum ada soket yang bisa ditutup tutup().
+            jika diri._ditutup { naikkan GalatKoneksiRedis("koneksi Redis ditutup selagi menyambung") }
             soket_batas_waktu(s, konf["batas_waktu"])
             jika konf["tls"] { tls_mulai(s, konf["host"]) }
         } kecuali GalatIzin sebagai e {
