@@ -17,6 +17,7 @@ siapkan di advisory privat, bukan di PR publik ([SECURITY.md](../SECURITY.md)).
 | SQLite | [`src/SQLITE_PROVENANCE.md`](../src/SQLITE_PROVENANCE.md) | <https://www.sqlite.org/cves.html>, <https://www.sqlite.org/changes.html> |
 | mbedTLS | [`src/vendor/mbedtls/PROVENANCE.md`](../src/vendor/mbedtls/PROVENANCE.md) + `SHA256SUMS` | <https://github.com/Mbed-TLS/mbedtls/security/advisories> |
 | miniz | [`src/vendor/miniz/PROVENANCE.md`](../src/vendor/miniz/PROVENANCE.md) | <https://github.com/richgel999/miniz/releases> |
+| tzdata (data zona waktu) | [`pustaka/ZONA_DATA_PROVENANCE.md`](../pustaka/ZONA_DATA_PROVENANCE.md) | <https://www.iana.org/time-zones> |
 | Action GitHub | `.github/workflows/*.yml` | halaman rilis tiap action |
 | Alpine | `docker/images/Dockerfile`, job `test-musl` di `test.yml` | <https://alpinelinux.org/releases/> |
 
@@ -83,6 +84,21 @@ instalasi.
 
 2. Salin `miniz.c`, `miniz.h`, dan `LICENSE` ke `src/vendor/miniz/`.
 3. Perbarui `src/vendor/miniz/PROVENANCE.md`.
+
+## tzdata
+
+`pustaka/zona_data.idk` adalah data hasil olahan, jadi asalnya paket `tzdata`
+sistem, bukan arsip yang diunduh. Di Debian/Ubuntu, perbarui paket `tzdata`,
+lalu:
+
+```bash
+python3 tools/perbarui_zona.py
+bash tests/zona_waktu.sh
+```
+
+Skrip itu menulis datanya beserta versi, asal, dan hash di
+`ZONA_DATA_PROVENANCE.md`. Baca diff keduanya. Sebutkan versi barunya juga di
+panduan `07_PUSTAKA_STANDAR.md` bila tertulis di sana.
 
 ## Action GitHub
 

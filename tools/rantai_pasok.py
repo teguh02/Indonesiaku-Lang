@@ -14,7 +14,8 @@
     python3 tools/rantai_pasok.py sbom [BERKAS]         SBOM SPDX 2.3 (bawaan: stdout)
     python3 tools/rantai_pasok.py rilis ARTEFAK TUJUAN  paket + SBOM + SHA256SUMS.txt
 
-Sumber kebenaran: *PROVENANCE.md (versi, arsip, hash per berkas) dan REUSE.toml
+Sumber kebenaran: *PROVENANCE.md (versi, arsip, hash per berkas; data hasil olahan
+mencatat "Derived by"/"Derived from", bukan arsip) dan REUSE.toml
 (lisensi, hak cipta). SBOM diturunkan dari keduanya, tidak menyimpan data sendiri.
 Rancangan: docs/RENCANA_FITUR/selesai/rantai_pasok.md.
 """
@@ -35,6 +36,7 @@ REPO = "https://github.com/teguh02/Indonesiaku-Lang"
 # Catatan milik kita di dalam pohon vendor, bukan kode pihak ketiga.
 CATATAN = re.compile(r"(.*PROVENANCE\.md|SHA256SUMS|VERSI)")
 HEKSA = r"`?([0-9a-f]{64})`?"
+VERSI_TZDB = r"([0-9]{4}[a-z]+)$"     # mis. 2026e; hanya untuk data hasil olahan
 
 
 class Galat(Exception):
@@ -67,6 +69,25 @@ def bidang(teks, nama, pola, sumber):
     return cocok.group(1)
 
 
+def baca_olahan(jalur, teks, berkas):
+    """Asal data yang dibuat skrip kita dari sumber luar, atau None untuk salinan.
+
+    Hanya bentuk ini yang boleh tanpa arsip resmi. Kode di src/ tidak pernah
+    hasil olahan, jadi tidak bisa menghindari catatan arsipnya lewat sini.
+    """
+    if not re.search(r"^Derived (by|from):", teks, re.M):
+        return None
+    if jalur.startswith("src/"):
+        raise Galat(f"{jalur}: kode vendor di src/ harus mencatat arsip resmi, "
+                    "bukan 'Derived by'")
+    if len(berkas) != 1:
+        raise Galat(f"{jalur}: data hasil olahan harus tepat satu berkas")
+    skrip = bidang(teks, "Derived by", r"`(tools/[^`]+)`", jalur)
+    if not (AKAR / skrip).is_file():
+        raise Galat(f"{jalur}: {skrip} tidak ada")
+    return {"skrip": skrip, "asal": bidang(teks, "Derived from", r"(\S.*)", jalur)}
+
+
 def baca_komponen(jalur, anotasi):
     """Uraikan satu PROVENANCE.md menjadi kamus komponen."""
     teks = (AKAR / jalur).read_text(encoding="utf-8")
@@ -89,7 +110,9 @@ def baca_komponen(jalur, anotasi):
     if len(lisensi) != 1:
         raise Galat(f"{jalur}: REUSE.toml harus memberi tepat satu lisensi, "
                     f"ditemukan {len(lisensi)}")
-    versi = bidang(teks, "Version", r"([0-9][0-9.]*[0-9])", jalur)
+    olahan = baca_olahan(jalur, teks, berkas)
+    versi = bidang(teks, "Version",
+                   VERSI_TZDB if olahan else r"([0-9][0-9.]*[0-9])", jalur)
     purl = bidang(teks, "Package URL", r"`(pkg:[^`]+)`", jalur)
     if not re.search(rf"@(?:.*-)?{re.escape(versi)}(?:\?|$)", purl):
         raise Galat(f"{jalur}: Package URL tidak memuat versi {versi}")
@@ -100,17 +123,21 @@ def baca_komponen(jalur, anotasi):
     if (AKAR / penanda).is_file() and (AKAR / penanda).read_text().strip() != versi:
         raise Galat(f"{penanda.as_posix()}: tidak sama dengan versi {versi} di {jalur}")
     (nama_lisensi, hak_cipta), = lisensi
-    return {"nama": judul.group(1), "versi": versi, "purl": purl,
-            "cpe": cpe and cpe.group(1), "berkas": berkas,
-            "arsip": bidang(teks, "Official archive", r"(https://\S+)", jalur),
-            "sha256_arsip": bidang(teks, "Archive SHA256", HEKSA, jalur),
-            "lisensi": nama_lisensi, "hak_cipta": hak_cipta}
+    komponen = {"nama": judul.group(1), "versi": versi, "purl": purl,
+                "cpe": cpe and cpe.group(1), "berkas": berkas, "olahan": olahan,
+                "lisensi": nama_lisensi, "hak_cipta": hak_cipta}
+    if nama_lisensi.startswith("LicenseRef-"):
+        komponen["teks_lisensi"] = bidang(teks, "License statement", r'"([^"\n]+)"', jalur)
+    if not olahan:
+        komponen["arsip"] = bidang(teks, "Official archive", r"(https://\S+)", jalur)
+        komponen["sha256_arsip"] = bidang(teks, "Archive SHA256", HEKSA, jalur)
+    return komponen
 
 
 def baca_vendor():
     anotasi = anotasi_pihak_ketiga()
     catatan = [b for b in daftar_berkas()
-               if b.startswith("src/") and b.endswith("PROVENANCE.md")]
+               if b.startswith(("src/", "pustaka/")) and b.endswith("PROVENANCE.md")]
     return [baca_komponen(c, anotasi) for c in catatan]
 
 
@@ -128,6 +155,10 @@ def periksa_vendor():
         # Checkout Windows lama menulis CRLF; isinya tetap sama bagi git.
         if tercatat[b] not in (sha256(isi), sha256(isi.replace(b"\r\n", b"\n"))):
             galat.append(f"{b}: isi berbeda dari hash tercatat")
+    for k in komponen:
+        for b in k["berkas"].keys() & ada if k["olahan"] else ():
+            if f'"{k["versi"]}"'.encode() not in (AKAR / b).read_bytes():
+                galat.append(f"{b}: tidak memuat versi {k['versi']} yang tercatat")
     if galat:
         raise Galat("\n".join(galat))
     ringkas = ", ".join(f"{k['nama']} {k['versi']}" for k in komponen)
@@ -186,15 +217,24 @@ def paket_spdx(k):
     rujukan = [("PACKAGE-MANAGER", "purl", k["purl"])]
     if k["cpe"]:
         rujukan.append(("SECURITY", "cpe23Type", k["cpe"]))
-    return {
+    paket = {
         "SPDXID": "SPDXRef-" + re.sub(r"[^A-Za-z0-9.-]", "-", k["nama"]),
-        "name": k["nama"], "versionInfo": k["versi"], "downloadLocation": k["arsip"],
+        "name": k["nama"], "versionInfo": k["versi"],
+        "downloadLocation": k.get("arsip", "NOASSERTION"),
         "filesAnalyzed": False, "primaryPackagePurpose": "LIBRARY",
-        "checksums": [{"algorithm": "SHA256", "checksumValue": k["sha256_arsip"]}],
+        "checksums": [{"algorithm": "SHA256", "checksumValue": k.get("sha256_arsip")}],
         "licenseConcluded": k["lisensi"], "licenseDeclared": k["lisensi"],
         "copyrightText": k["hak_cipta"],
         "externalRefs": [{"referenceCategory": kat, "referenceType": jenis,
                           "referenceLocator": nilai} for kat, jenis, nilai in rujukan]}
+    if k["olahan"]:
+        # Paketnya berkas olahan itu sendiri; checksum sumbernya tidak diklaim.
+        (berkas, nilai), = k["berkas"].items()
+        paket |= {"primaryPackagePurpose": "FILE", "packageFileName": berkas,
+                  "checksums": [{"algorithm": "SHA256", "checksumValue": nilai}],
+                  "sourceInfo": f"Hasil olahan {k['olahan']['skrip']} dari: "
+                                f"{k['olahan']['asal']}"}
+    return paket
 
 
 def susun_sbom(komponen):
@@ -206,7 +246,11 @@ def susun_sbom(komponen):
         "licenseDeclared": "MIT", "copyrightText": PEMILIK}
     pustaka = [paket_spdx(k) for k in komponen]
     hubungan = [("SPDXRef-DOCUMENT", "DESCRIBES", utama["SPDXID"])]
-    hubungan += [(utama["SPDXID"], "STATIC_LINK", p["SPDXID"]) for p in pustaka]
+    hubungan += [(utama["SPDXID"], "CONTAINS" if k["olahan"] else "STATIC_LINK", p["SPDXID"])
+                 for k, p in zip(komponen, pustaka)]
+    # SPDX mewajibkan teks untuk setiap lisensi di luar daftarnya.
+    lisensi = [{"licenseId": k["lisensi"], "extractedText": k["teks_lisensi"]}
+               for k in komponen if "teks_lisensi" in k]
     waktu = waktu_sbom()
     # Namespace harus unik per isi dokumen.
     ciri = sha256(json.dumps([waktu, utama, pustaka]).encode())[:16]
@@ -214,11 +258,13 @@ def susun_sbom(komponen):
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
         "name": f"indonesiaku-{versi}",
         "documentNamespace": f"{REPO}/sbom/indonesiaku-{versi}-{ciri}",
-        "comment": "Pustaka C yang dikompilasi ke dalam biner indk. Pustaka sistem "
-                   "(libc dan sejenisnya) tidak termasuk.",
+        "comment": "Pustaka C yang dikompilasi ke dalam biner indk dan data pihak "
+                   "ketiga di pustaka/. Pustaka sistem (libc dan sejenisnya) tidak "
+                   "termasuk.",
         "creationInfo": {"created": waktu,
                          "creators": ["Tool: indonesiaku-rantai_pasok.py"]},
         "packages": [utama, *pustaka],
+        **({"hasExtractedLicensingInfos": lisensi} if lisensi else {}),
         "relationships": [{"spdxElementId": a, "relationshipType": j,
                            "relatedSpdxElement": b} for a, j, b in hubungan]}
 

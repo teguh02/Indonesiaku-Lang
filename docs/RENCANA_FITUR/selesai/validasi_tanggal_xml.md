@@ -140,7 +140,7 @@ Nama diperiksa terhadap `pustaka/`, builtin dan kata kunci: tidak bentrok.
 
 ## 7. Risiko, keputusan & sisa pekerjaan
 
-- **Zona waktu IANA/DST ditunda.** Mem-vendor tzdb = pembaruan rutin dan
+- **Zona waktu IANA/DST ditunda** (kemudian selesai: `zona_waktu.md`)**.** Mem-vendor tzdb = pembaruan rutin dan
   format data lintas OS. Opsi berikutnya: (a) vendor `tzdata` ringkas yang
   dihasilkan skrip `tools/` dengan pengecekan versi di CI, atau (b) membaca
   `/usr/share/zoneinfo` (POSIX) dan API Windows, dengan perilaku yang

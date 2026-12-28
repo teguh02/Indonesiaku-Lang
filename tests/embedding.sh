@@ -154,6 +154,16 @@ int main(void) {
     indk_ambil_global_teks("panjangsekali", kecil, sizeof kecil);
     printf("F%s|%d\n", kecil, (int)strlen(kecil));
 
+    /* closure yang disimpan sebelum galat tak tertangkap tetap memegang
+       variabelnya, juga yang dibagi dua closure */
+    printf("N%d\n", (int)indk_jalankan(
+        "fungsi buat() {\n variabel t = \"rahasia\" * 50\n variabel n = 0\n"
+        " global baca, naik\n baca = fungsi() { kembalikan [t, n] }\n"
+        " naik = fungsi() { nonlokal n\n n = n + 1 }\n naikkan GalatNilai\n}\nbuat()"));
+    indk_jalankan("sampah = [\"x\" * 300, \"y\" * 300, [1, 2], {\"a\": 1}]\nnaik()\nnaik()\n"
+                  "utuh = baca() == [\"rahasia\" * 50, 2]");
+    if (indk_ambil_global_teks("utuh", buf, sizeof buf)) printf("O%s\n", buf);
+
     indk_daftar_fungsi("bersarang", bersarang);
     printf("I%d\n", (int)indk_jalankan("fungsi f(n) {\n y = bersarang()\n kembalikan n + y\n}\nz = f(10)"));
     if (indk_ambil_global_teks("z", buf, sizeof buf)) printf("J%s\n", buf);
@@ -189,6 +199,8 @@ if "$CC" "$TMP/uji.c" libindk.a $INC $TAUT -o "$TMP/uji" 2>"$TMP/cc2.log"; then
     periksa "D7" "fungsi C terdaftar dipanggil dari skrip"
     periksa "E0" "global tak dikenal -> false"
     periksa "Fabcd|4" "pemotongan buffer aman"
+    periksa "N2" "galat tak tertangkap dengan closure di global"
+    periksa "Obenar" "closure dari sebelum galat tetap memegang variabelnya"
     periksa "H2211" "dari dalam fungsi C: jalankan ditolak, global terbaca"
     periksa "I0" "skrip luar selesai normal setelah penolakan"
     periksa "J15" "stack skrip luar utuh setelah penolakan"
@@ -199,6 +211,58 @@ if "$CC" "$TMP/uji.c" libindk.a $INC $TAUT -o "$TMP/uji" 2>"$TMP/cc2.log"; then
 else
     gagal "program uji gagal kompilasi"
     sed 's/^/      /' "$TMP/cc2.log"
+fi
+
+# --- 3b. indk_jalankan_berkas membaca berkas seperti `indk berkas.idk` -------
+# Jalurnya ditulis di kode C, bukan lewat argumen: main() di Windows menerima
+# argumen dalam code page ANSI.
+mkdir -p "$TMP/berkas/日本 é"
+printf '\357\273\277n = 1\r\ncetak("bom")\r\n' > "$TMP/berkas/bom.idk"
+printf 'cetak(panjang("""a\r\nb\rc"""))\r\n' > "$TMP/berkas/crlf.idk"
+printf 'cetak("unicode")\n' > "$TMP/berkas/日本 é/skrip ü.idk"
+printf 'cetak("awal")\n\000cetak("ekor")\n' > "$TMP/berkas/nul.idk"
+: > "$TMP/berkas/kosong.idk"
+{ seq -f "# %08g pengisi" 3000; echo 'cetak("besar")'; } > "$TMP/berkas/besar.idk"
+cat > "$TMP/berkas.c" <<'EOF'
+#include <stdio.h>
+#include "indk.h"
+static void coba(const char* nama, const char* jalur) {
+    int hasil = (int)indk_jalankan_berkas(jalur);
+    printf("%s=%d\n", nama, hasil);
+}
+int main(void) {
+    indk_mulai();
+    coba("BOM", "bom.idk");
+    coba("CRLF", "crlf.idk");
+    coba("UNICODE", "\xe6\x97\xa5\xe6\x9c\xac \xc3\xa9/skrip \xc3\xbc.idk");
+    coba("NUL", "nul.idk");
+    coba("KOSONG", "kosong.idk");
+    coba("BESAR", "besar.idk");
+    coba("TIADA", "tidak_ada.idk");
+    coba("DIREKTORI", ".");
+#ifdef _WIN32
+    /* host lama: jalur dari argv[] memakai code page ANSI */
+    FILE* f = fopen("ansi\xe9.idk", "wb");
+    if (f != NULL) {
+        fputs("x = 1\n", f);
+        fclose(f);
+        if (indk_jalankan_berkas("ansi\xe9.idk") != INDK_OK) printf("ANSI gagal\n");
+    }
+#endif
+    indk_selesai();
+    return 0;
+}
+EOF
+if "$CC" "$TMP/berkas.c" libindk.a $INC $TAUT -o "$TMP/uji_berkas" 2>"$TMP/cc4.log"; then
+    HASIL="$(cd "$TMP/berkas" && ../uji_berkas 2>../berkas.err | tr -d '\r'; exit "${PIPESTATUS[0]}")" ||
+        { gagal "uji berkas berhenti dengan galat"; tail -20 "$TMP/berkas.err"; }
+    HARAP="$(printf '%s\n' bom BOM=0 5 CRLF=0 unicode UNICODE=0 NUL=1 KOSONG=0 besar BESAR=0 TIADA=1 DIREKTORI=1)"
+    if [ "$HASIL" = "$HARAP" ]; then ok "indk_jalankan_berkas: BOM, CRLF, jalur Unicode, NUL, tak terbaca"
+    else gagal "indk_jalankan_berkas (dapat: $(echo "$HASIL" | tr '\n' ' '))"; fi
+    if grep -q 'nul.idk.*bita NUL' "$TMP/berkas.err"; then ok "bita NUL di berkas dilaporkan"
+    else gagal "bita NUL tidak dilaporkan: $(cat "$TMP/berkas.err")"; fi
+else
+    gagal "uji berkas gagal kompilasi"; sed 's/^/      /' "$TMP/cc4.log"
 fi
 
 # --- 4. setiap blok C di panduan dikompilasi, dijalankan, dan dicocokkan ----

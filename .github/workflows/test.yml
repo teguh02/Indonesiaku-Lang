@@ -561,6 +561,7 @@ jobs:
                    tests/test_anotasi_bytecode.sh \
                    tests/test_baris_panjang.sh \
                    tests/test_stdin_bom.sh \
+                   tests/repl_galat.sh \
                    tests/test_format.sh \
                    tests/test_impor_lokasi.sh \
                    tests/test_awakutu.sh \
@@ -598,6 +599,7 @@ jobs:
                    tests/berkas_tautan.sh \
                    tests/antrean_pekerja.sh \
                    tests/aliran_besar.sh \
+                   tests/zona_waktu.sh \
                    tests/cakupan_lintas_os.sh; do
             echo "=== $t ==="
             if bash "$t"; then echo "  ok"; else echo "  GAGAL: $t"; gagal=1; fi

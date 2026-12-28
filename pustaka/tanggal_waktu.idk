@@ -19,13 +19,12 @@
 #
 # Model waktu:
 #   - Kalender Gregorian proleptik, tahun 1..9999, presisi mikrodetik.
-#   - Offset TETAP dalam menit dari UTC (+07:00 = 420). Objek tanpa offset
+#   - Offset TETAP dalam menit dari UTC (+07:00 = 420); offset lama yang
+#     berdetik (+07:07:12) ada di `offset_detik`. Objek tanpa offset
 #     ("naif") mewakili jam dinding tanpa zona; ia tidak boleh dibandingkan
 #     atau dikurangkan dengan objek ber-offset, karena hasilnya akan menebak.
-#   - Zona waktu IANA ("Asia/Jakarta") dan aturan DST BELUM didukung: butuh
-#     data tzdb yang terawat. Untuk Indonesia (WIB +07:00, WITA +08:00,
-#     WIT +09:00, tanpa DST) offset tetap sudah tepat. Lihat
-#     docs/RENCANA_FITUR/validasi_tanggal_xml.md.
+#   - Zona waktu IANA ("Asia/Jakarta") dan aturan DST ada di modul
+#     `zona_waktu`; hasilnya TanggalWaktu dengan offset pada saat itu.
 #   - Detik kabisat (detik 60) ditolak, seperti datetime Python.
 #
 # Semua bilangan internal adalah bulat (int64), jadi tidak ada galat
@@ -188,10 +187,37 @@ fungsi urai_offset(o) {
     kembalikan -total jika o[0] == "-" selain total
 }
 
+# _urai_offset_detik(o) -> detik dari UTC, atau kosong. Seperti urai_offset(),
+# ditambah bentuk berdetik "+07:07:12": waktu setempat sebelum zona baku
+# dipakai (dan Liberia sampai 1972) tidak genap semenit.
+fungsi _urai_offset_detik(o) {
+    variabel detik = 0
+    jika jenis(o) == "teks" dan panjang(o) == 9 dan o[3] == ":" dan o[6] == ":" {
+        jika tidak _digit_semua(o[7:9]) atau o[7:9] > "59" {
+            naikkan GalatTanggal("offset tidak sah: " + repr(o))
+        }
+        detik = ke_bulat(o[7:9]) * (-1 jika o[0] == "-" selain 1)
+        o = o[0:6]
+    }
+    variabel menit = urai_offset(o)
+    kembalikan kosong jika menit == kosong selain menit * 60 + detik
+}
+
+# _offset_dari_detik(detik) -> nilai argumen `offset`: menit, atau teks bila
+# tidak genap semenit.
+fungsi _offset_dari_detik(detik) {
+    jika detik == kosong atau detik % 60 == 0 {
+        kembalikan kosong jika detik == kosong selain detik // 60
+    }
+    variabel sisa = abs(detik)
+    kembalikan ("-" jika detik < 0 selain "+") + _dua(sisa // 3600) + ":" + _dua(sisa // 60 % 60) + ":" + _dua(sisa % 60)
+}
+
 # ---------------------------------------------------------------- kelas
 
 # Satu titik waktu. Bidang bacaan: tahun, bulan, hari, jam, menit, detik,
-# mikrodetik, offset (menit atau kosong). Objek tidak diubah setelah dibuat;
+# mikrodetik, offset (menit, dibulatkan ke bawah, atau kosong), offset_detik
+# (offset yang persis). Objek tidak diubah setelah dibuat;
 # semua operasi mengembalikan objek baru.
 kelas TanggalWaktu {
     init(tahun, bulan, hari, jam = 0, menit = 0, detik = 0, mikrodetik = 0, offset = kosong) {
@@ -216,7 +242,8 @@ kelas TanggalWaktu {
         diri.menit = menit
         diri.detik = detik
         diri.mikrodetik = mikrodetik
-        diri.offset = urai_offset(offset)
+        diri.offset_detik = _urai_offset_detik(offset)
+        diri.offset = kosong jika diri.offset_detik == kosong selain diri.offset_detik // 60
         # Detik jam-dinding sejak 1970-01-01T00:00:00 (tanpa offset).
         diri._dinding = _hari_dari_sipil(tahun, bulan, hari) * _DETIK_HARI + jam * 3600 + menit * 60 + detik
     }
@@ -234,17 +261,17 @@ kelas TanggalWaktu {
     # unix() -> detik sejak epoch UTC (bulat; mikrodetik diabaikan).
     unix() {
         diri._wajib_offset("unix")
-        kembalikan diri._dinding - diri.offset * 60
+        kembalikan diri._dinding - diri.offset_detik
     }
 
     # ke_offset(o) -> titik waktu yang SAMA dinyatakan dengan offset o.
     ke_offset(o) {
         diri._wajib_offset("ke_offset")
-        variabel menit = urai_offset(o)
-        jika menit == kosong {
+        variabel tujuan = _urai_offset_detik(o)
+        jika tujuan == kosong {
             naikkan GalatTanggal("ke_offset() memerlukan offset")
         }
-        kembalikan _dari_dinding(diri._dinding + (menit - diri.offset) * 60, diri.mikrodetik, menit)
+        kembalikan _dari_dinding(diri._dinding + tujuan - diri.offset_detik, diri.mikrodetik, o)
     }
 
     ke_utc() {
@@ -268,7 +295,7 @@ kelas TanggalWaktu {
         _geser_sah(mikrodetik, 319680000000000000)
         variabel mikro = diri.mikrodetik + mikrodetik
         variabel total = diri._dinding + hari * _DETIK_HARI + jam * 3600 + menit * 60 + detik + mikro // _MIKRO
-        kembalikan _dari_dinding(total, mikro % _MIKRO, diri.offset)
+        kembalikan _dari_dinding(total, mikro % _MIKRO, _offset_dari_detik(diri.offset_detik))
     }
 
     # tambah_bulan(n) -> bulan bergeser n; tanggal dijepit ke akhir bulan
@@ -282,7 +309,8 @@ kelas TanggalWaktu {
             naikkan GalatTanggal("hasil di luar rentang tahun 1-9999")
         }
         variabel h = min(diri.hari, hari_dalam_bulan(t, b))
-        kembalikan TanggalWaktu(t, b, h, diri.jam, diri.menit, diri.detik, diri.mikrodetik, diri.offset)
+        kembalikan TanggalWaktu(t, b, h, diri.jam, diri.menit, diri.detik, diri.mikrodetik,
+                                _offset_dari_detik(diri.offset_detik))
     }
 
     tambah_tahun(n) {
@@ -294,7 +322,7 @@ kelas TanggalWaktu {
     _mikro_mutlak() {
         variabel d = diri._dinding
         jika diri.offset != kosong {
-            d -= diri.offset * 60
+            d -= diri.offset_detik
         }
         kembalikan d * _MIKRO + diri.mikrodetik
     }
@@ -340,17 +368,23 @@ kelas TanggalWaktu {
         kembalikan t
     }
 
+    # _teks_offset() -> "+07:00", "+07:07:12", atau "" untuk waktu naif.
+    _teks_offset() {
+        variabel o = _offset_dari_detik(diri.offset_detik)
+        jika o == kosong {
+            kembalikan ""
+        }
+        kembalikan o jika jenis(o) == "teks" selain teks_offset(o)
+    }
+
     # iso(pemisah="T") -> "2024-03-10T12:30:00+07:00"; UTC ditulis "Z",
     # waktu naif tanpa akhiran offset.
     iso(pemisah = "T") {
         variabel t = diri.tanggal_iso() + pemisah + diri.waktu_iso()
-        jika diri.offset == 0 {
+        jika diri.offset_detik == 0 {
             kembalikan t + "Z"
         }
-        jika diri.offset != kosong {
-            kembalikan t + teks_offset(diri.offset)
-        }
-        kembalikan t
+        kembalikan t + diri._teks_offset()
     }
 
     # format(pola) -> teks. Direktif: %Y %m %d %H %M %S %f %z %j %u
@@ -437,7 +471,7 @@ fungsi _format(w, p) {
         } jika_lain d == "f" {
             tambah(keluar, _nol_kiri(w.mikrodetik, 6))
         } jika_lain d == "z" {
-            tambah(keluar, ganti(teks_offset(w.offset), ":", "") jika w.offset != kosong selain "")
+            tambah(keluar, ganti(w._teks_offset(), ":", ""))
         } jika_lain d == "j" {
             tambah(keluar, _nol_kiri(w.hari_tahun(), 3))
         } jika_lain d == "u" {
@@ -477,13 +511,13 @@ fungsi dari_unix(detik, offset = 0) {
     jika detik < -62135683200 atau detik > 253402387200 {
         naikkan GalatTanggal("hasil di luar rentang tahun 1-9999")
     }
-    variabel menit = urai_offset(offset)
-    jika menit == kosong {
+    variabel geser = _urai_offset_detik(offset)
+    jika geser == kosong {
         naikkan GalatTanggal("dari_unix() memerlukan offset")
     }
     variabel mikro = detik * _MIKRO jika ke_bulat(detik) adalah detik selain ke_bulat(bulatkan(detik * _MIKRO))
-    variabel dinding = mikro // _MIKRO + menit * 60
-    kembalikan _dari_dinding(dinding, mikro % _MIKRO, menit)
+    variabel dinding = mikro // _MIKRO + geser
+    kembalikan _dari_dinding(dinding, mikro % _MIKRO, offset)
 }
 
 # Jam pengganti [fungsi detik Unix, offset lokal menit] yang dipasang
@@ -540,7 +574,7 @@ fungsi _angka_tetap(t, a, n, alasan) {
 # dari_iso(teks) -> TanggalWaktu. Bentuk yang diterima (ISO 8601 / RFC 3339
 # bentuk diperluas):
 #     YYYY-MM-DD
-#     YYYY-MM-DD[T| ]HH:MM[:SS[.f]] [Z | ±HH:MM | ±HHMM | ±HH]
+#     YYYY-MM-DD[T| ]HH:MM[:SS[.f]] [Z | ±HH:MM[:SS] | ±HHMM | ±HH]
 # Pecahan detik 1-9 digit (dipotong ke mikrodetik). Tanpa offset -> naif.
 # Bentuk dasar (20240310T1230), minggu (2024-W10) dan ordinal (2024-070)
 # belum didukung.
@@ -590,7 +624,7 @@ fungsi dari_iso(t) {
     variabel offset = kosong
     jika i < panjang(t) {
         coba {
-            offset = urai_offset(t[i:panjang(t)])
+            offset = _offset_dari_detik(_urai_offset_detik(t[i:panjang(t)]))
         } kecuali GalatTanggal sebagai e {
             _galat_iso(t, "offset tidak sah")
         }

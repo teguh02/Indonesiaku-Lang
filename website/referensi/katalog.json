@@ -76,10 +76,11 @@
     {"nama": "proses", "impor": "impor proses", "ringkas": {"id": "Menjalankan program lain tanpa shell.", "en": "Runs other programs without a shell."}},
     {"nama": "tanggal_waktu", "impor": "impor tanggal_waktu", "ringkas": {"id": "Tanggal dan waktu dengan offset tetap, mengikuti ISO 8601.", "en": "Dates and times with a fixed offset, following ISO 8601."}},
     {"nama": "kura", "impor": "impor kura", "ringkas": {"id": "Menggambar dengan kura-kura; hasilnya berkas SVG.", "en": "Turtle drawing; the result is an SVG file."}},
-    {"nama": "lokalisasi", "impor": "impor lokalisasi", "ringkas": {"id": "Format angka, uang, dan waktu serta pesan dalam beberapa bahasa.", "en": "Number, money, and time formats, and messages in several languages."}}
+    {"nama": "lokalisasi", "impor": "impor lokalisasi", "ringkas": {"id": "Format angka, uang, dan waktu serta pesan dalam beberapa bahasa.", "en": "Number, money, and time formats, and messages in several languages."}},
+    {"nama": "zona_waktu", "impor": "impor zona_waktu", "ringkas": {"id": "Zona waktu IANA dan pergantian jam musim panas (DST).", "en": "IANA time zones and daylight saving time (DST)."}}
   ],
   "belum_tercakup": [],
-  "internal": ["buat", "buat_templat", "paket", "pembaruan"],
+  "internal": ["buat", "buat_templat", "paket", "pembaruan", "zona_data"],
   "entri": [
     {
       "nama": "cetak",
@@ -16466,6 +16467,148 @@
           "}"
         ],
         "keluaran": ["jumlah uang harus bulat (satuan terkecil) atau teks desimal seperti \"19.99\", bukan desimal"]
+      }
+    },
+    {
+      "nama": "zona",
+      "jenis": "fungsi",
+      "kategori": "waktu",
+      "modul": "zona_waktu",
+      "signature": "zona(nama, sumber = \"otomatis\")",
+      "ringkas": {"id": "Mengambil zona waktu IANA menurut namanya, lengkap dengan aturan DST.", "en": "Gets an IANA time zone by name, including its DST rules."},
+      "parameter": [
+        {"nama": "nama", "tipe": "teks", "wajib": true, "ket": {"id": "Nama IANA, misalnya \"Asia/Jakarta\"; huruf besar-kecilnya harus tepat.", "en": "An IANA name such as \"Asia/Jakarta\"; letter case must match."}},
+        {"nama": "sumber", "tipe": "teks", "wajib": false, "ket": {"id": "\"otomatis\", \"sistem\", atau \"bawaan\".", "en": "\"otomatis\" (automatic), \"sistem\" (system), or \"bawaan\" (built-in)."}, "bawaan": "\"otomatis\""}
+      ],
+      "kembali": {"tipe": "Zona"},
+      "galat": [
+        {"nama": "GalatZona", "ket": {"id": "Nama tidak sah atau tidak dikenal, atau sumber salah.", "en": "The name is invalid or unknown, or the source is wrong."}}
+      ],
+      "catatan": [
+        {"id": "Data tzdb sistem dipakai lebih dulu, lalu data bawaan. Windows selalu memakai data bawaan.", "en": "The system's tzdb data is used first, then the built-in data. Windows always uses the built-in data."}
+      ],
+      "sinonim": ["ZoneInfo", "timezone", "tz", "dst"],
+      "terkait": ["zona_waktu.Zona", "zona_waktu.daftar_zona", "tanggal_waktu.dari_iso"],
+      "sejak": null,
+      "sumber": "pustaka/zona_waktu.idk",
+      "contoh": {
+        "kode": [
+          "impor tanggal_waktu",
+          "impor zona_waktu",
+          "variabel w = tanggal_waktu.dari_iso(\"2026-07-01T12:00:00Z\")",
+          "untuk nama dalam [\"Asia/Jakarta\", \"America/New_York\"] {",
+          "    variabel z = zona_waktu.zona(nama)",
+          "    cetak(z.ubah(w), z.singkatan(w))",
+          "}"
+        ],
+        "keluaran": ["2026-07-01T19:00:00+07:00 WIB", "2026-07-01T08:00:00-04:00 EDT"]
+      }
+    },
+    {
+      "nama": "Zona",
+      "jenis": "kelas",
+      "kategori": "waktu",
+      "modul": "zona_waktu",
+      "signature": "Zona(nama, sumber, data)",
+      "ringkas": {"id": "Satu zona waktu dengan atribut nama dan sumber. Buat lewat zona_waktu.zona(), bukan langsung.", "en": "One time zone with the attributes nama and sumber. Make it with zona_waktu.zona(), not directly."},
+      "parameter": [
+        {"nama": "nama", "tipe": "teks", "wajib": true, "ket": {"id": "Nama IANA.", "en": "The IANA name."}},
+        {"nama": "sumber", "tipe": "teks", "wajib": true, "ket": {"id": "\"sistem\" atau \"bawaan\".", "en": "\"sistem\" or \"bawaan\"."}},
+        {"nama": "data", "tipe": "kamus", "wajib": true, "ket": {"id": "Data internal.", "en": "Internal data."}}
+      ],
+      "metode": [
+        {"signature": "ubah(w)", "ringkas": {"id": "Titik waktu yang sama pada jam zona ini; w harus ber-offset.", "en": "The same moment on this zone's clock; w must have an offset."}},
+        {"signature": "sekarang()", "ringkas": {"id": "Waktu saat ini di zona ini.", "en": "The current time in this zone."}},
+        {"signature": "lokal(w, lipatan = 0)", "ringkas": {"id": "Memasang offset zona ini pada jam dinding w yang tanpa offset.", "en": "Applies this zone's offset to the wall-clock time w, which must have no offset."}},
+        {"signature": "buat(tahun, bulan, hari, jam = 0, menit = 0, detik = 0, mikrodetik = 0, lipatan = 0)", "ringkas": {"id": "Membuat waktu menurut jam zona ini.", "en": "Creates a time on this zone's clock."}},
+        {"signature": "status(w)", "ringkas": {"id": "\"tunggal\", \"ambigu\", atau \"tidak_ada\" untuk jam dinding w.", "en": "\"tunggal\" (unique), \"ambigu\" (happens twice), or \"tidak_ada\" (skipped) for the wall-clock time w."}},
+        {"signature": "singkatan(w)", "ringkas": {"id": "Singkatan yang berlaku pada w, misalnya \"WIB\".", "en": "The abbreviation in effect at w, such as \"WIB\"."}},
+        {"signature": "offset_detik(w)", "ringkas": {"id": "Offset dari UTC yang berlaku pada w, dalam detik.", "en": "The offset from UTC in effect at w, in seconds."}}
+      ],
+      "catatan": [
+        {"id": "Jam yang terjadi dua kali: lipatan 0 memilih yang pertama, 1 yang kedua. Jam yang terlewat digeser maju (0) atau mundur (1).", "en": "For a time that happens twice, lipatan 0 picks the first and 1 the second. A skipped time moves forward (0) or back (1)."},
+        {"id": "Hasilnya TanggalWaktu biasa yang tidak mengingat zonanya.", "en": "The result is a plain TanggalWaktu that does not remember its zone."}
+      ],
+      "sinonim": ["ZoneInfo", "fold", "daylight saving", "dst"],
+      "terkait": ["zona_waktu.zona", "tanggal_waktu.TanggalWaktu"],
+      "sejak": null,
+      "sumber": "pustaka/zona_waktu.idk",
+      "contoh": {
+        "kode": [
+          "dari zona_waktu impor zona, Zona",
+          "impor tanggal_waktu",
+          "variabel ny = zona(\"America/New_York\")",
+          "cetak(adalah_instansi(ny, Zona), ny.nama)",
+          "cetak(ny.buat(2026, 11, 1, 1, 30), ny.buat(2026, 11, 1, 1, 30, lipatan = 1))",
+          "cetak(ny.status(tanggal_waktu.buat(2026, 3, 8, 2, 30)))"
+        ],
+        "keluaran": ["benar America/New_York", "2026-11-01T01:30:00-04:00 2026-11-01T01:30:00-05:00", "tidak_ada"]
+      }
+    },
+    {
+      "nama": "daftar_zona",
+      "jenis": "fungsi",
+      "kategori": "waktu",
+      "modul": "zona_waktu",
+      "signature": "daftar_zona()",
+      "ringkas": {"id": "Semua nama zona di data bawaan, terurut, termasuk alias lama.", "en": "Every zone name in the built-in data, sorted, including old aliases."},
+      "kembali": {"tipe": "daftar"},
+      "sinonim": ["available_timezones", "list timezones"],
+      "terkait": ["zona_waktu.zona"],
+      "sejak": null,
+      "sumber": "pustaka/zona_waktu.idk",
+      "contoh": {
+        "kode": [
+          "impor zona_waktu",
+          "cetak(\"Asia/Makassar\" dalam zona_waktu.daftar_zona())"
+        ],
+        "keluaran": ["benar"]
+      }
+    },
+    {
+      "nama": "versi_data",
+      "jenis": "fungsi",
+      "kategori": "waktu",
+      "modul": "zona_waktu",
+      "signature": "versi_data()",
+      "ringkas": {"id": "Versi tzdb data bawaan, misalnya \"2026e\".", "en": "The tzdb version of the built-in data, such as \"2026e\"."},
+      "kembali": {"tipe": "teks"},
+      "sinonim": ["tzdata version"],
+      "terkait": ["zona_waktu.zona"],
+      "sejak": null,
+      "sumber": "pustaka/zona_waktu.idk",
+      "contoh": {
+        "kode": [
+          "impor zona_waktu",
+          "cetak(panjang(zona_waktu.versi_data()))"
+        ],
+        "keluaran": ["5"]
+      }
+    },
+    {
+      "nama": "GalatZona",
+      "jenis": "kelas",
+      "kategori": "waktu",
+      "modul": "zona_waktu",
+      "signature": "GalatZona(pesan)",
+      "ringkas": {"id": "Kegagalan modul zona_waktu; turunan GalatTanggal.", "en": "A failure in the zona_waktu module; a subclass of GalatTanggal."},
+      "parameter": [
+        {"nama": "pesan", "tipe": "teks", "wajib": true, "ket": {"id": "Penjelasan galat.", "en": "Error description."}}
+      ],
+      "sinonim": ["ZoneInfoNotFoundError"],
+      "terkait": ["zona_waktu.zona", "tanggal_waktu.GalatTanggal"],
+      "sejak": null,
+      "sumber": "pustaka/zona_waktu.idk",
+      "contoh": {
+        "kode": [
+          "dari zona_waktu impor zona, GalatZona",
+          "coba {",
+          "    zona(\"asia/jakarta\")",
+          "} kecuali GalatZona sebagai e {",
+          "    cetak(e.pesan)",
+          "}"
+        ],
+        "keluaran": ["zona waktu tidak dikenal: \"asia/jakarta\" (maksudnya \"Asia/Jakarta\"?)"]
       }
     }
   ]

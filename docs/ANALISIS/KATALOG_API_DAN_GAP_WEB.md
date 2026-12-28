@@ -64,7 +64,7 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 |---|---|---|---|
 | Waktu sistem | ada | `waktu()` (detik UTC), `tanggal()` (komponen lokal), `format_tanggal(pola)` (strftime waktu lokal saat ini) | `waktu`, `jam_waktu_cpu` |
 | Parse/format ISO 8601, UTC, offset tetap, aritmetika, perbandingan | **ada (Fase 19)** | `pustaka/tanggal_waktu.idk` | `pustaka_tanggal_waktu`, `tests/galat/tanggal_*` |
-| Zona waktu IANA + DST | belum (ditunda, lihat §8) | — | — |
+| Zona waktu IANA + DST | **ada (Fase 19)** | `pustaka/zona_waktu.idk`, `pustaka/zona_data.idk` | `pustaka_zona_waktu`, `tests/zona_waktu.sh` |
 | Kuki dan sesi | ada | `web.set_kuki`, `baca_kuki`, `TokoSesi` | `web_kuki_sesi`, `tests/web_kuki_sesi.sh` |
 | Header, status, CORS, berkas statis | ada | `pustaka/web.idk` | `web_cors`, `tests/web_statis_server.sh` |
 | JSON | ada | `pustaka/json.idk` | `json_pakai`, `json_ketat` |
@@ -136,7 +136,8 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
    lewat nama atribut skema dan nama tipe yang sama, bukan lewat kode
    bersama. Bila keduanya kelak perlu berbagi kode, pindahkan `_ubah` ke
    modul internal bersama dan uji kedua golden.
-3. **Zona waktu IANA ditunda.** Tidak ada data tzdb di repo; mem-vendor
+3. **Zona waktu IANA ditunda di V1, lalu selesai** (`docs/RENCANA_FITUR/selesai/zona_waktu.md`).
+   Alasan penundaan waktu itu: tidak ada data tzdb di repo; mem-vendor
    tzdb berarti menanggung pembaruan beberapa kali setahun dan memilih
    format biner/teks lintas OS. V1 memakai offset tetap, yang tepat untuk
    WIB/WITA/WIT (tanpa DST) dan untuk stempel waktu API (UTC). Rencana
@@ -149,7 +150,6 @@ tercatat: teks heksadesimal ke bulat. Iterasi `untuk c dalam teks` dan
 
 - Langkah 2: modul `formulir` (menggabungkan `web` + `validasi`) bila pola
   pemakaian nyata muncul.
-- Langkah 4 sisa: zona waktu IANA/DST.
 - Langkah 5 sisa: XML streaming/SAX, XPath sederhana, encoding non-UTF-8.
 - Langkah 6: `ke_bulat` heksadesimal; akses karakter O(1) untuk teks non-ASCII.
 - Langkah 7–10: contoh aplikasi per kategori, portal referensi API, uji per

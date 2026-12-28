@@ -210,8 +210,8 @@ merusak kompatibilitas sampai 2.0.
   `proses` (menjalankan program lain), `bita`, `base64`, `csv`, dan `kura`
   (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML/YAML,
   lingkungan, skema), `toml` (baca dan tulis TOML 1.0), `yaml` (subset aman YAML 1.2) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
-  `antrean` (tugas latar belakang di atas SQLite), `aliran` (baca/tulis
-  berkas biner bertahap), `mqtt` (klien MQTT 3.1.1), `lokalisasi` (format
+  `antrean` (tugas latar belakang di atas SQLite), `zona_waktu` (zona IANA dan
+  DST), `aliran` (baca/tulis berkas biner bertahap), `mqtt` (klien MQTT 3.1.1), `lokalisasi` (format
   angka/uang/tanggal dan pesan dua bahasa)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`

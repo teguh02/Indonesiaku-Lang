@@ -2,6 +2,6 @@ header X-Asal tidak boleh memuat CR, LF, atau karakter kontrol
 [baris 59, kolom 94] dalam _satu_baris()
     …eh memuat CR, LF, atau karakter kontrol")
                                              ^
-[baris 390, kolom 95] dalam _periksa_kepala()
-[baris 363, kolom 51] dalam init()
+[baris 392, kolom 95] dalam _periksa_kepala()
+[baris 365, kolom 51] dalam init()
 [baris 4, kolom 108] dalam skrip

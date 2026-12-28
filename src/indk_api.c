@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "object.h"
+#include "sistem.h"
 #include "vm.h"
 
 // Kode Indonesiaku yang sedang berjalan memakai stack dan frame VM. Memanggil
@@ -77,33 +78,43 @@ IndkHasil indk_jalankan_berkas(const char* jalur) {
     if (jalur == NULL) return INDK_GALAT_KOMPILASI;
     if (ditolakSaatBerjalan("indk_jalankan_berkas")) return INDK_GALAT_RUNTIME;
 
-    FILE* berkas = fopen(jalur, "rb");
+    FILE* berkas = sistemBukaBerkas(jalur, "rb");
+#ifdef _WIN32
+    // Host API 1.0 bisa meneruskan argv[] apa adanya, yang di Windows berisi
+    // code page ANSI, bukan UTF-8.
+    if (berkas == NULL) berkas = fopen(jalur, "rb");
+#endif
     if (berkas == NULL) return INDK_GALAT_KOMPILASI;
 
-    if (fseek(berkas, 0L, SEEK_END) != 0) {
-        fclose(berkas);
-        return INDK_GALAT_KOMPILASI;
+    // Dibaca bertahap, bukan menurut ftell(): glibc membuka direktori dengan
+    // sukses dan melaporkan ukurannya LONG_MAX, dan pipe tidak punya ukuran.
+    size_t kapasitas = 8192;
+    size_t terbaca = 0;
+    char* sumber = (char*)malloc(kapasitas);
+    while (sumber != NULL) {
+        size_t n = fread(sumber + terbaca, 1, kapasitas - terbaca - 1, berkas);
+        terbaca += n;
+        if (n == 0) break;
+        if (terbaca + 1 < kapasitas) continue;
+        kapasitas *= 2;
+        char* besar = (char*)realloc(sumber, kapasitas);
+        if (besar == NULL) free(sumber);
+        sumber = besar;
     }
-    long ukuran = ftell(berkas);
-    if (ukuran < 0) {
-        fclose(berkas);
-        return INDK_GALAT_KOMPILASI;
-    }
-    rewind(berkas);
-
-    char* sumber = (char*)malloc((size_t)ukuran + 1);
-    if (sumber == NULL) {
-        fclose(berkas);
-        return INDK_GALAT_KOMPILASI;
-    }
-
-    size_t terbaca = fread(sumber, sizeof(char), (size_t)ukuran, berkas);
+    bool gagalBaca = ferror(berkas) != 0;
     fclose(berkas);
-    if (terbaca < (size_t)ukuran) {
+    if (sumber == NULL || gagalBaca) {
+        free(sumber);
+        return INDK_GALAT_KOMPILASI;
+    }
+    if (sourceHasNul(sumber, terbaca)) {
+        fprintf(stderr, "Berkas \"%s\" berisi bita NUL; kode sumber tidak boleh memuatnya.\n", jalur);
         free(sumber);
         return INDK_GALAT_KOMPILASI;
     }
     sumber[terbaca] = '\0';
+    terbaca = stripUtf8Bom(sumber, terbaca);
+    normalizeNewlines(sumber, terbaca);
 
     IndkHasil hasil = jalankanSumber(sumber);
     free(sumber);

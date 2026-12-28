@@ -192,6 +192,9 @@ static void reportError(const char* message) {
         fprintf(stderr, "[baris sebelumnya diulang %d kali lagi]\n", repeated);
     }
 
+    // The REPL and the embedding API keep running after this error, and a
+    // closure stored in a global still points at these slots.
+    closeUpvalues(vm.stack);
     resetStack();
 }
 

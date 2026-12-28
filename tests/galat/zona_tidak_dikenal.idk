@@ -1,0 +1,3 @@
+# Zona waktu yang tidak ada ditolak dengan saran bila hanya beda huruf besar.
+impor zona_waktu
+cetak(zona_waktu.zona("asia/jakarta"))

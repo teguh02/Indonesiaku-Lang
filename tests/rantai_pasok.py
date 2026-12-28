@@ -23,8 +23,11 @@ from pathlib import Path
 
 AKAR = Path(__file__).resolve().parent.parent
 SALIN = ["tools", ".github", "src/vendor", "src/sqlite3.c", "src/sqlite3.h",
-         "src/SQLITE_PROVENANCE.md", "src/common.h", "REUSE.toml", ".gitignore"]
+         "src/SQLITE_PROVENANCE.md", "pustaka/zona_data.idk",
+         "pustaka/ZONA_DATA_PROVENANCE.md", "src/common.h", "REUSE.toml", ".gitignore"]
 AES = "src/vendor/mbedtls/library/aes.c"
+ZONA = "pustaka/zona_data.idk"
+CATATAN_ZONA = "pustaka/ZONA_DATA_PROVENANCE.md"
 
 
 class RantaiPasok(unittest.TestCase):
@@ -89,11 +92,11 @@ class RantaiPasok(unittest.TestCase):
 
     def test_pohon_asli_lulus(self):
         keluaran = self.lulus("periksa")
-        for nama in ("SQLite", "mbedTLS", "miniz"):
+        for nama in ("SQLite", "mbedTLS", "miniz", "tzdata"):
             self.assertIn(nama, keluaran)
 
     def test_satu_byte_berubah(self):
-        for nama in ("src/sqlite3.c", AES, "src/vendor/miniz/miniz.c"):
+        for nama in ("src/sqlite3.c", AES, "src/vendor/miniz/miniz.c", ZONA):
             asli = self.baca(nama)
             with self.subTest(nama), self.isi(nama, bytes([asli[0] ^ 1]) + asli[1:]):
                 self.gagal(f"{nama}: isi berbeda dari hash tercatat", "vendor")
@@ -137,6 +140,45 @@ class RantaiPasok(unittest.TestCase):
         with self.isi(catatan, None):
             self.gagal("miniz.c: berkas vendor tanpa hash tercatat", "vendor")
 
+    def test_data_olahan(self):
+        asli = self.baca(CATATAN_ZONA).replace(b"\r\n", b"\n")
+        versi = asli.split(b"Version: ")[1].split(b"\n")[0]
+        for lama, baru, pesan in (
+                (b"Derived by: `tools/perbarui_zona.py`", b"Derived by: `tools/entah.py`",
+                 "tools/entah.py tidak ada"),
+                (b"Derived from:", b"Asal:", "baris 'Derived from:' tidak ada"),
+                (b"License statement:", b"Lisensi:", "baris 'License statement:' tidak ada"),
+                (b"Version: " + versi, b"Version: 2026.5", "baris 'Version:' tidak ada"),
+                (versi, b"1999z", "tidak memuat versi 1999z yang tercatat")):
+            with self.subTest(pesan), self.isi(CATATAN_ZONA, asli.replace(lama, baru)):
+                self.gagal(pesan, "vendor")
+        with self.isi(CATATAN_ZONA, None):
+            self.gagal(f"{ZONA}: berkas vendor tanpa hash tercatat", "vendor")
+
+    def test_kode_vendor_tetap_wajib_arsip(self):
+        catatan = "src/vendor/miniz/PROVENANCE.md"
+        asli = self.baca(catatan)
+        with self.isi(catatan, asli.replace(b"Official archive:", b"Derived by:")):
+            self.gagal("harus mencatat arsip resmi", "vendor")
+        with self.isi(catatan, asli.replace(b"3.1.2", b"2026e")):
+            self.gagal("Package URL tidak memuat versi 2026", "vendor")
+
+    def test_pembaruan_zona_mencatat_hash(self):
+        baru = self.baca(ZONA).replace(b"\r\n", b"\n")
+        versi = baru.split(b'VERSI = "')[1].split(b'"')[0]
+        baru = baru.replace(versi, b"2031b")
+        sys.path.insert(0, str(AKAR / "tools"))
+        try:
+            import perbarui_zona
+        finally:
+            sys.path.pop(0)
+        catatan = perbarui_zona.catat(self.baca(CATATAN_ZONA).decode().replace("\r\n", "\n"),
+                                      "2031b", baru, "directory /x", "a" * 64)
+        with self.isi(ZONA, baru):
+            self.gagal("isi berbeda", "vendor")
+            with self.isi(CATATAN_ZONA, catatan.encode()):
+                self.assertIn("tzdata 2031b", self.lulus("vendor"))
+
     # --- aksi ---
 
     def test_aksi_tidak_dipatok(self):
@@ -166,11 +208,12 @@ class RantaiPasok(unittest.TestCase):
         self.assertEqual(dok["spdxVersion"], "SPDX-2.3")
         self.assertEqual(dok["creationInfo"]["created"], "2023-11-14T22:13:20Z")
         paket = {p["name"]: p for p in dok["packages"]}
-        self.assertEqual(set(paket), {"Indonesiaku", "SQLite", "mbedTLS", "miniz"})
+        self.assertEqual(set(paket), {"Indonesiaku", "SQLite", "mbedTLS", "miniz", "tzdata"})
         lisensi = {n: p["licenseDeclared"] for n, p in paket.items()}
         self.assertEqual(lisensi, {"Indonesiaku": "MIT", "SQLite": "blessing",
                                    "mbedTLS": "Apache-2.0 OR GPL-2.0-or-later",
-                                   "miniz": "MIT"})
+                                   "miniz": "MIT",
+                                   "tzdata": "LicenseRef-IANA-tzdata-Public-Domain"})
         for nama, catatan in (("SQLite", "src/SQLITE_PROVENANCE.md"),
                               ("mbedTLS", "src/vendor/mbedtls/PROVENANCE.md"),
                               ("miniz", "src/vendor/miniz/PROVENANCE.md")):
@@ -180,7 +223,22 @@ class RantaiPasok(unittest.TestCase):
         tertaut = {r["relatedSpdxElement"] for r in dok["relationships"]
                    if r["relationshipType"] == "STATIC_LINK"}
         self.assertEqual(tertaut, {p["SPDXID"] for n, p in paket.items()
-                                   if n != "Indonesiaku"})
+                                   if n not in ("Indonesiaku", "tzdata")})
+
+    def test_sbom_data_olahan(self):
+        dok = json.loads(self.lulus("sbom"))
+        zona, = [p for p in dok["packages"] if p["name"] == "tzdata"]
+        self.assertIn(f"Version: {zona['versionInfo']}\n",
+                      self.baca(CATATAN_ZONA).decode().replace("\r\n", "\n"))
+        self.assertEqual(zona["downloadLocation"], "NOASSERTION")
+        self.assertEqual(zona["packageFileName"], ZONA)
+        self.assertEqual(zona["checksums"][0]["checksumValue"], hashlib.sha256(
+            self.baca(ZONA).replace(b"\r\n", b"\n")).hexdigest())
+        self.assertIn("tools/perbarui_zona.py", zona["sourceInfo"])
+        self.assertIn({"spdxElementId": "SPDXRef-Indonesiaku", "relationshipType": "CONTAINS",
+                       "relatedSpdxElement": zona["SPDXID"]}, dok["relationships"])
+        self.assertEqual([x["licenseId"] for x in dok["hasExtractedLicensingInfos"]],
+                         [zona["licenseDeclared"]])
 
     # --- rilis ---
 

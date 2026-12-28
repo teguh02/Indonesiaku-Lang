@@ -2,8 +2,8 @@ tidak bisa ditulis sebagai TOML: db.port: nilai kosong tidak punya padanan
 [baris 822, kolom 111] dalam _galat_bentuk()
     …: " jika letak != "" selain "") + alasan)
                                              ^
-[baris 907, kolom 122] dalam _teks_nilai()
-[baris 941, kolom 97] dalam _tulis_tabel()
-[baris 952, kolom 76] dalam _tulis_tabel()
-[baris 968, kolom 45] dalam bentuk()
+[baris 908, kolom 122] dalam _teks_nilai()
+[baris 942, kolom 97] dalam _tulis_tabel()
+[baris 953, kolom 76] dalam _tulis_tabel()
+[baris 969, kolom 45] dalam bentuk()
 [baris 3, kolom 43] dalam skrip

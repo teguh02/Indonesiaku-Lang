@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Dijalankan tests/bantu/uji_zona.py: satu kasus per baris berkas argumen[0].
+#     nama sumber U detik-utc                -> offset singkatan iso
+#     nama sumber L detik-dinding lipatan    -> status detik-utc
+impor zona_waktu
+impor tanggal_waktu
+
+variabel hasil = []
+untuk baris dalam _teks_pisah(baca_semua(argumen[0]), "\n", -1) {
+    jika baris == "" { lanjut }
+    variabel k = _teks_pisah(baris, " ", -1)
+    variabel z = zona_waktu.zona(k[0], k[1])
+    variabel w = tanggal_waktu.dari_unix(ke_bulat(k[3]))
+    jika k[2] == "U" {
+        variabel d = z.ubah(w)
+        pastikan d == w dan d.offset_detik == z.offset_detik(w)
+        tambah(hasil, f"{d.offset_detik} {z.singkatan(w)} {d.iso()}")
+    } selain {
+        w = w.beri_offset(kosong)
+        variabel d = z.lokal(w, ke_bulat(k[4]))
+        tambah(hasil, f"{z.status(w)} {d.unix()}")
+    }
+}
+cetak(teks_gabung(hasil, "\n"))

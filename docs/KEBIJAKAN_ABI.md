@@ -130,14 +130,11 @@ boleh ditambah hanya bersama aturan pengakaran
 - **Efek di seluruh proses host:** `indk_mulai()` memanggil `srand()`, skrip yang
   memakai soket membuat `SIGPIPE` diabaikan (POSIX), dan `argumen` tidak ada.
 
-- **Cacat yang diketahui sesudah `INDK_GALAT_RUNTIME`:** fungsi anonim yang
-  disimpan ke global sebelum galat tak tertangkap kehilangan variabel lokal yang
-  ditangkapnya (`resetStack()` di `src/vm.c` tidak menutup upvalue). Memanggilnya
-  di `indk_jalankan` berikutnya memberi nilai yang salah. Global biasa aman.
-- **`indk_jalankan_berkas` belum setara dengan `indk berkas.idk`:** berkas
-  ber-BOM ditolak, CRLF tidak dinormalkan, dan jalur di luar code page ANSI
-  gagal dibuka di Windows. Sampai diperbaiki, baca sendiri berkasnya lalu pakai
-  `indk_jalankan`.
+- Sesudah `INDK_GALAT_RUNTIME`, global tetap ada dan boleh dipakai
+  `indk_jalankan` berikutnya, termasuk fungsi yang menangkap variabel lokal.
+- `indk_jalankan_berkas` menerima jalur UTF-8 di semua OS. Di Windows, jalur
+  yang gagal dibuka sebagai UTF-8 dicoba lagi sebagai code page ANSI, supaya host
+  lama yang meneruskan `argv[]` tetap berjalan.
 
 ## 6. Kompiler dan platform
 
