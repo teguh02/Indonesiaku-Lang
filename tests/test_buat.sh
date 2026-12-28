@@ -47,7 +47,7 @@ fi
 
 "$BIN" buat aplikasi toko --di "$T/server" >/dev/null || exit 1
 cd "$T/server/toko" || exit 1
-PORT=$((20000 + RANDOM % 20000))
+PORT=$((20000 + RANDOM % 12000))     # di bawah 32768: rentang port sementara Linux
 printf 'APP_PORT=1\nAPP_BASIS_DATA=uji.db\n' > .env      # port dari lingkungan yang menang
 APP_PORT=$PORT "$BIN" utama.idk > server.log 2>&1 &
 PID=$!

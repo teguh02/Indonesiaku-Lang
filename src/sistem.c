@@ -12,6 +12,7 @@
 
 #if !defined(_WIN32)
 #define _DEFAULT_SOURCE   // fork, mkstemp, readlink, realpath: hidden by -std=c11
+#define _FILE_OFFSET_BITS 64   // open files past 2 GiB on 32-bit systems (src/aliran.c)
 #endif
 
 #include <errno.h>
@@ -391,6 +392,19 @@ static int jenisJalur(const char* jalur, uint64_t* ukuran, double* waktu, Alasan
     if (S_ISREG(st.st_mode)) return 1;
     return 3;
 #endif
+}
+
+FILE* sistemBukaBerkasAtauGalat(const char* fungsi, const char* jalur, const char* mode) {
+    uint64_t ukuran = 0;
+    double waktu = 0;
+    Alasan alasan = ALASAN_LAIN;
+    if (jenisJalur(jalur, &ukuran, &waktu, &alasan) == 2) {
+        galatOS(fungsi, jalur, ALASAN_ADALAH_DIREKTORI);
+        return NULL;
+    }
+    FILE* f = sistemBukaBerkas(jalur, mode);
+    if (f == NULL) galatOS(fungsi, jalur, alasanTerakhir());
+    return f;
 }
 
 // ada_berkas() used to answer "can fopen(jalur, "rb") succeed?", which is a

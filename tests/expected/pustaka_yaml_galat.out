@@ -1,0 +1,75 @@
+app.yaml:1:4: anchor dan alias tidak didukung (beri kutip bila ini teks)
+app.yaml:1:4: anchor dan alias tidak didukung (beri kutip bila ini teks)
+app.yaml:2:1: kunci gabung '<<' tidak didukung
+app.yaml:1:1: tag tidak didukung (beri kutip bila ini teks)
+app.yaml:1:4: tag tidak didukung (beri kutip bila ini teks)
+app.yaml:1:4: tag tidak didukung (beri kutip bila ini teks)
+app.yaml:2:1: hanya satu dokumen yang didukung
+app.yaml:2:1: hanya satu dokumen yang didukung
+app.yaml:3:1: hanya satu dokumen yang didukung
+app.yaml:2:1: hanya satu dokumen yang didukung
+app.yaml:3:1: kunci 'a' ganda
+app.yaml:1:8: kunci 'a' ganda
+app.yaml:2:1: kunci '1' ganda
+app.yaml:1:1: kunci eksplisit '? ' tidak didukung
+app.yaml:1:1: daftar tidak bisa menjadi kunci
+app.yaml:1:1: pemetaan tidak bisa menjadi kunci
+app.yaml:1:2: daftar tidak bisa menjadi kunci
+app.yaml:1:1: kunci harus teks, bilangan bulat, atau logika (beri kutip bila ini teks)
+app.yaml:1:1: kunci harus teks, bilangan bulat, atau logika (beri kutip bila ini teks)
+app.yaml:1:1: harapkan nama kunci sebelum ':'
+app.yaml:1:1: kunci tidak boleh lebih dari satu baris
+app.yaml:1:1: kunci melebihi 1024 karakter
+app.yaml:1:10: bilangan bulat berawalan nol ambigu (beri kutip bila ini teks)
+app.yaml:1:4: bilangan bulat berawalan nol ambigu (beri kutip bila ini teks)
+app.yaml:1:4: bilangan bulat di luar jangkauan 64-bit (beri kutip bila ini teks)
+app.yaml:1:4: bilangan bulat di luar jangkauan 64-bit (beri kutip bila ini teks)
+app.yaml:1:4: desimal di luar jangkauan (beri kutip bila ini teks)
+app.yaml:1:3: pasangan kunci-nilai harus di dalam { }
+app.yaml:1:3: harapkan ': ' sesudah nama kunci
+app.yaml:1:5: harapkan ': ' sesudah nama kunci
+app.yaml:2:2: harapkan ': ' sesudah nama kunci
+app.yaml:1:4: teks yang diawali tanda ini harus berkutip
+app.yaml:1:4: teks yang diawali tanda ini harus berkutip
+app.yaml:1:4: direktif tidak didukung (beri kutip bila ini teks)
+app.yaml:1:7: komentar harus didahului spasi
+app.yaml:1:5: pemetaan harus dimulai di baris baru (beri kutip bila ini teks)
+app.yaml:1:4: daftar harus dimulai di baris baru
+app.yaml:1:6: pemetaan harus dimulai di baris baru (beri kutip bila ini teks)
+app.yaml:2:3: ': ' di tengah teks beberapa baris (periksa indentasi, atau beri kutip)
+app.yaml:3:3: indentasi tidak cocok dengan kunci sebelumnya
+app.yaml:2:6: ': ' di tengah teks beberapa baris (periksa indentasi, atau beri kutip)
+app.yaml:2:1: indentasi tidak cocok, atau isi sesudah akhir dokumen
+app.yaml:2:1: '- ' tidak boleh di sini
+app.yaml:2:17: harapkan ': ' sesudah nama kunci
+app.yaml:2:1: tab tidak boleh dipakai untuk indentasi
+app.yaml:1:2: tab tidak boleh dipakai untuk indentasi
+app.yaml:1:8: sisa teks tak terduga; harapkan akhir baris
+app.yaml:1:7: sisa teks tak terduga; harapkan akhir baris
+app.yaml:2:3: indentasi tidak cocok dengan kunci sebelumnya
+app.yaml:1:8: teks tanpa kutip penutup
+app.yaml:3:1: baris lanjutan teks berkutip kurang menjorok
+app.yaml:2:1: baris lanjutan teks berkutip kurang menjorok
+app.yaml:1:5: escape tidak sah
+app.yaml:1:5: escape '\x' butuh 2 digit heksadesimal
+app.yaml:1:5: escape '\u' bukan karakter Unicode yang sah
+app.yaml:1:5: escape '\U' bukan karakter Unicode yang sah
+app.yaml:1:5: tanda skalar blok tidak sah (harapkan '-', '+', atau 1-9)
+app.yaml:1:5: tanda skalar blok tidak sah (harapkan '-', '+', atau 1-9)
+app.yaml:3:3: baris kosong di awal skalar blok lebih menjorok daripada isinya
+app.yaml:1:5: skalar blok tidak boleh di sini
+app.yaml:1:5: karakter kendali tidak diizinkan
+app.yaml:1:3: karakter kendali tidak diizinkan
+app.yaml:1:5: BOM hanya boleh di awal berkas
+app.yaml:1:9: harapkan ',' atau ']'
+app.yaml:1:9: harapkan ',' atau ']'
+app.yaml:1:7: tanda tidak terduga (beri kutip bila ini teks)
+app.yaml:1:9: harapkan ',' atau '}'
+app.yaml:1:9: harapkan ',' atau ']'
+app.yaml:1:8: sisa teks tak terduga; harapkan akhir baris
+app.yaml:1:5: '- ' tidak boleh di sini
+app.yaml:2:1: tanda tidak terduga (beri kutip bila ini teks)
+app.yaml:1:101: kedalaman melebihi batas 100
+app.yaml:1:201: kedalaman melebihi batas 100
+besar.yaml: melebihi batas ukuran 7 bita | melebihi batas ukuran 7 bita | besar.yaml kosong
+_tidak_ada.yaml: berkas tidak ditemukan

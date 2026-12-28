@@ -1,0 +1,4 @@
+# Kutip yang lupa ditutup: galat menyebut lokasi, bukan isi sandinya.
+impor yaml
+yaml.urai("db:\n  sandi: \"rahasia123\n", "aplikasi.yaml")
+cetak("TIDAK BOLEH TERCETAK")

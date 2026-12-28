@@ -1,0 +1,3 @@
+# Berkas yang tidak ada: GalatOS dengan alasan yang sama di semua OS.
+impor aliran
+aliran.buka("tests/galat/berkas_yang_tidak_ada.bin")

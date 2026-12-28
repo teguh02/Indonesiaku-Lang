@@ -1,0 +1,64 @@
+tls13 daftar: ["sub|direktori|kosong|2026-01-02T03:04:05Z", "taut|tautan|kosong|kosong", "a b.txt|berkas|4|2026-01-02T03:04:05Z", "besar.bin|berkas|3000000|2026-01-02T03:04:05Z", "kosong|berkas|0|2026-01-02T03:04:05Z", "☕ é.txt|berkas|3|kosong"]
+  unduh: 3000000 benar
+  unggah: 3000000 (3000000, 3000000) 3000000
+  bolak-balik sama: benar
+  kosong: 0 0
+  hapus lagi -> balasan H menolak hapus "/akhir.bin": 550 tidak ada berkas
+  masih tersambung: 4
+tls12 daftar: ["sub|direktori|kosong|2026-01-02T03:04:05Z", "taut|tautan|kosong|kosong", "a b.txt|berkas|4|2026-01-02T03:04:05Z", "besar.bin|berkas|3000000|2026-01-02T03:04:05Z", "kosong|berkas|0|2026-01-02T03:04:05Z", "☕ é.txt|berkas|3|kosong"]
+  unduh: 3000000 benar
+  unggah: 3000000 (3000000, 3000000) 3000000
+  bolak-balik sama: benar
+  kosong: 0 0
+  hapus lagi -> balasan H menolak hapus "/akhir.bin": 550 tidak ada berkas
+  masih tersambung: 4
+LIST unix: ["sub|direktori|4096|kosong", "a b.txt|berkas|4|kosong", "t|tautan|1|kosong"]
+PASV ke host lain: halo
+tujuan khas OS: 4
+LIST dos: ["Dir Satu|direktori|kosong|kosong", "a.txt|berkas|12|kosong"]
+NLST: ["satu.txt|kosong|kosong|kosong", "dua.txt|kosong|kosong|kosong"]
+anonim: 4
+tanpa AUTH TLS -> keamanan H menolak AUTH TLS (502); login dibatalkan, tidak dilanjutkan tanpa enkripsi
+sisipan AUTH TLS -> keamanan H mengirim data polos sesudah AUTH TLS; koneksi dibatalkan
+nama sertifikat -> sambungan sertifikat tidak diterbitkan untuk 127.0.0.1
+PROT ditolak -> keamanan H menolak PROT P (536); berkas tidak dikirim tanpa enkripsi
+auth gagal -> autentikasi login ke H gagal (kode 530); periksa pengguna dan sandi
+gema sandi -> balasan H menolak hapus "/x": 550 /x ***  [31m
+nama jahat -> sambungan server mengirim nama berkas yang tidak aman: "../../etc/passwd"
+sisipan CRLF -> nilai hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\nDELE /b"
+sisipan CRLF -> nilai hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\nb"
+sisipan CRLF -> nilai hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\tb"
+sisipan CRLF -> nilai hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: ""
+sisipan ganti -> nilai ganti_nama(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/b\r\nDELE /c"
+  tidak ada yang terkirim: 4
+putus di tengah -> sambungan kanal data dari H terputus: soket_baca() gagal membaca dari soket
+tanpa close_notify -> sambungan kanal data dari H terputus: soket_baca() gagal membaca dari soket
+terpotong tanpa SIZE -> sambungan kanal data dari H terputus: soket_baca() gagal membaca dari soket
+kurang dari SIZE -> sambungan unduh "/a b.txt": diterima 3 dari 4 bita
+data diam -> sambungan kanal data dari H terputus: soket_baca() melewati batas waktu menunggu data
+maks SIZE -> transfer unduh "/besar.bin": 3000000 bita, melebihi maks_ukuran 1000
+maks aliran -> transfer unduh "/besar.bin": melebihi maks_ukuran 100000 bita
+batal -> transfer unduh "/a b.txt": dibatalkan setelah 4 bita
+perintah di kemajuan -> transfer klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()
+tutup di kemajuan -> transfer unduh "/a b.txt": klien ditutup di tengah transfer
+sha salah -> transfer unduh(): SHA-256 tidak cocok untuk "/a b.txt": diharapkan 0000000000000000000000000000000000000000000000000000000000000000, didapat a4e63bcacf6c172ad84f9f4523c8f1acaf33676fa76d3258c67b7e7bbf16d777
+tidak ada -> balasan H menolak unduh "/hilang": 550 tidak ada berkas
+sudah ada -> transfer unduh(): 'D/tujuan' sudah ada (pakai timpa=benar)
+tujuan tetap: lama
+lengkap tanpa close_notify: 4
+disk penuh -> balasan H menolak unggah "/x": 452 disk penuh
+STOR ditolak -> balasan H menolak unggah "/x": 553 tidak boleh
+unggah macet -> sambungan kanal data ke H terputus: soket_tulis() melewati batas waktu mengirim data
+unggah direktori -> transfer unggah(): 'D' adalah direktori
+maks unggah -> transfer unggah "/x": 3000000 bita, melebihi maks_ukuran 10
+batal unggah -> transfer unggah "/x": dibatalkan setelah 65536 bita
+sesudah batal -> sambungan klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()
+  tersambung lagi: 4
+bukan FTP -> sambungan balasan H bukan FTP
+diam -> sambungan gagal membaca balasan H: soket_baca() melewati batas waktu menunggu data
+handshake macet -> sambungan batas waktu terlampaui saat handshake TLS ke H
+menetes -> sambungan H melewati batas waktu menjawab
+berbelit -> sambungan balasan H terlalu panjang
+port rusak -> sambungan H mengirim port kanal data yang tidak sah
+balasan liar -> sambungan H mengirim balasan yang tidak diminta
+belum tersambung -> sambungan klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()

@@ -190,6 +190,17 @@ if [ -f tests/test_arsip_tautan.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Berkas besar dibaca/ditulis bertahap dengan memori kecil (Fase 23).
+if [ -f tests/aliran_besar.sh ]; then
+    echo ""
+    if bash tests/aliran_besar.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES aliran-besar"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Performa parsing badan: urlencoded harus LINEAR, bukan kuadratik.
 # Yang diperiksa bentuk pertumbuhan (2x ukuran -> ~2x waktu), bukan ambang
 # detik, supaya runner lambat tidak membuatnya merah palsu.
@@ -406,6 +417,20 @@ if [ -f tests/builtin_konsisten.sh ]; then
         echo -e "  ${RED}x${NC} builtin_konsisten"
         sed 's/^/      /' /tmp/idk_builtin_kons.log
         FAILED=$((FAILED+1)); FAILURES="$FAILURES builtin_konsisten"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Katalog referensi API di situs harus cocok dengan kode, dan setiap contohnya
+# benar-benar dijalankan. Butuh binary yang baru dibangun di atas.
+if [ -f tests/referensi_api.sh ]; then
+    if bash tests/referensi_api.sh > /tmp/idk_referensi_api.log 2>&1; then
+        echo -e "  ${GREEN}+${NC} referensi_api"
+        PASSED=$((PASSED+1))
+    else
+        echo -e "  ${RED}x${NC} referensi_api"
+        sed 's/^/      /' /tmp/idk_referensi_api.log
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES referensi_api"
     fi
     TOTAL=$((TOTAL+1))
 fi
@@ -752,6 +777,18 @@ if [ -f tests/antrean_pekerja.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES antrean-pekerja"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Modul ftp (Fase 17) terhadap server FTP/FTPS palsu lokal: sesi TLS yang
+# diteruskan, PASV ke host lain, transfer terpotong, dan balasan rusak.
+if [ -f tests/ftp_server.sh ]; then
+    echo ""
+    if bash tests/ftp_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES ftp-server"
     fi
     TOTAL=$((TOTAL+1))
 fi

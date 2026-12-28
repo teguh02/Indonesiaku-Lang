@@ -8,6 +8,8 @@
 # tests/bantu/server_pengalihan.idk siap menerima koneksi.
 
 impor "pustaka/http.idk"
+impor jaringan
+impor berkas
 
 variabel ASAL = "http://127.0.0.1:" + ambil_lingkungan("IDK_PORT")
 
@@ -44,3 +46,22 @@ coba {
 
 # Pengalihan tanpa header Location dikembalikan apa adanya.
 cetak("tanpa Lokasi: " + ke_teks(http_ambil(ASAL + "/tanpa").status))
+
+# Header rahasia hanya ikut ke asal (skema, host, port) yang sama; sekali
+# dibuang tidak kembali walau rantainya balik ke host pertama.
+variabel RAHASIA = {"AUTHORIZATION": "Bearer uji", "cookie": "a=1", "Proxy-Authorization": "Basic uji", "X-Uji": "1"}
+variabel D = berkas.direktori_sementara(awalan="alih-uji-")
+fungsi dua_klien(url) {
+    jaringan.unduh(url, D + "/gema", timpa=benar, kepala=RAHASIA)
+    variabel lewat_unduh = baca_semua(D + "/gema")
+    variabel lewat_ambil = http_ambil(url, "GET", RAHASIA).badan
+    kembalikan lewat_ambil jika lewat_ambil == lewat_unduh selain f"BEDA: {lewat_ambil} / {lewat_unduh}"
+}
+cetak("asal sama   : " + dua_klien(ASAL + "/ke-sama"))
+cetak("beda port   : " + dua_klien(ASAL + "/ke-port"))
+cetak("beda host   : " + dua_klien(ASAL + "/ke-host"))
+cetak("balik lagi  : " + dua_klien(ASAL + "/ke-balik"))
+# Nama host tidak peka huruf besar/kecil: ini tetap asal yang sama.
+cetak("huruf host  : " + dua_klien(ganti(ASAL, "127.0.0.1", "LocalHost") + "/ke-host"))
+cetak("kamus utuh  : " + ke_teks(panjang(RAHASIA)))
+berkas.hapus_direktori_bertingkat(D)

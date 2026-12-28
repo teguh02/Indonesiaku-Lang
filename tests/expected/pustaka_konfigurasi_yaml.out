@@ -1,0 +1,18 @@
+judul = "Toko" <- berkas _contoh_konfigurasi.yaml
+negara = "no" <- berkas _contoh_konfigurasi.yaml
+server.port = 9000 <- lingkungan APP_SERVER_PORT
+server.tls = salah <- berkas _contoh_konfigurasi.yaml
+server.batas.detik = 2.5 <- berkas _contoh_konfigurasi.yaml
+server.batas.asal = ["a.id", "b.id"] <- berkas _contoh_konfigurasi.yaml
+catatan = kosong <- berkas _contoh_konfigurasi.yaml
+pengguna = "***" <- berkas _contoh_konfigurasi.yaml
+asli: s3cret
+_contoh_konfigurasi.yaml:2: pemetaan harus dimulai di baris baru (beri kutip bila ini teks)
+_contoh_konfigurasi.yaml: kunci 'a.b' ganda sesudah tabel diratakan
+_contoh_konfigurasi.yaml: akar dokumen harus pemetaan (kunci: nilai)
+_contoh_konfigurasi.yaml: kunci 200 harus teks (beri kutip)
+_contoh_konfigurasi.yaml: kunci benar harus teks (beri kutip)
+konfigurasi tidak sah:
+  - 'port' dari berkas _contoh_konfigurasi.yaml bukan bulat: "x"
+  - 'batas' dari berkas _contoh_konfigurasi.yaml bukan bulat: takhingga
+diterima: Konfigurasi({})

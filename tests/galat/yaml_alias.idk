@@ -1,0 +1,4 @@
+# "YAML bomb" berhenti di anchor pertama, sebelum ada yang diperluas.
+impor yaml
+yaml.urai("a: &a [x, x]\nb: &b [*a, *a]\nc: [*b, *b]\n")
+cetak("TIDAK BOLEH TERCETAK")

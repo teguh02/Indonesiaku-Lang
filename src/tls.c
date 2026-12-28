@@ -17,6 +17,10 @@
 #include <stdio.h>
 #include <stdlib.h>   // calloc, free, getenv
 #include <string.h>
+#include <errno.h>
+#ifdef _WIN32
+#include <winsock2.h>   // WSAGetLastError; jangan lewat header bersama
+#endif
 
 #include "mbedtls/ssl.h"
 #include "mbedtls/net_sockets.h"
@@ -32,7 +36,55 @@ struct IndkTls {
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context drbg;
     mbedtls_net_context net;
+    char* host;                  // hanya terisi pada induk
+    mbedtls_ssl_session sesi;    // sah bila adaSesi
+    bool adaSesi;
+    bool akhirKetat;             // anak: FIN tanpa close_notify = terpotong
+    bool batasBaca;              // recv() terakhir kehabisan waktu
 };
+
+// Benar bila operasi soket terakhir gagal karena SO_RCVTIMEO/SO_SNDTIMEO.
+// mbedTLS melaporkannya sebagai koneksi rusak: ia hanya mengenali "belum siap"
+// pada soket yang tidak memblokir, sedangkan soket kita selalu memblokir.
+static bool batasWaktuHabis(void) {
+#ifdef _WIN32
+    return WSAGetLastError() == WSAETIMEDOUT;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+}
+
+// mbedtls_ssl_read() mengembalikan WANT_READ untuk dua hal: recv() kehabisan
+// waktu, dan pesan sesudah handshake (tiket TLS 1.3) yang baru diterima.
+// Hanya lapisan ini yang tahu bedanya; tanpanya tiket terbaca sebagai batas
+// waktu.
+static int terimaBita(void* ctx, unsigned char* buf, size_t n) {
+    IndkTls* t = (IndkTls*)ctx;
+    int rc = mbedtls_net_recv(&t->net, buf, n);
+    if (rc == MBEDTLS_ERR_NET_RECV_FAILED && batasWaktuHabis()) rc = MBEDTLS_ERR_SSL_WANT_READ;
+    t->batasBaca = (rc == MBEDTLS_ERR_SSL_WANT_READ);
+    return rc;
+}
+
+static int kirimBita(void* ctx, const unsigned char* buf, size_t n) {
+    int rc = mbedtls_net_send(&((IndkTls*)ctx)->net, buf, n);
+    if (rc == MBEDTLS_ERR_NET_SEND_FAILED && batasWaktuHabis()) rc = MBEDTLS_ERR_SSL_WANT_WRITE;
+    return rc;
+}
+
+// Menyimpan sesi terakhir untuk koneksi anak. Gagal bukan galat: koneksi anak
+// lalu melakukan handshake penuh.
+static void simpanSesi(IndkTls* t) {
+    mbedtls_ssl_session baru;
+    mbedtls_ssl_session_init(&baru);
+    if (mbedtls_ssl_get_session(&t->ssl, &baru) != 0) {
+        mbedtls_ssl_session_free(&baru);
+        return;
+    }
+    mbedtls_ssl_session_free(&t->sesi);
+    t->sesi = baru;   // salinan dangkal: kepemilikan pindah
+    t->adaSesi = true;
+}
 
 // Jalur bundel CA yang dicoba berurutan bila INDK_CA_BUNDLE tidak disetel.
 // Windows sengaja tidak ada di daftar: Certificate Store butuh kode Win32
@@ -100,7 +152,8 @@ static void jelaskanVerifikasi(uint32_t flag, const char* host,
     }
 }
 
-IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatUkuran) {
+static IndkTls* mulai(long long fd, const char* host, bool jadiInduk, const IndkTls* induk,
+                      char* galat, size_t galatUkuran) {
     IndkTls* t = (IndkTls*)calloc(1, sizeof(IndkTls));
     if (t == NULL) {
         snprintf(galat, galatUkuran, "kehabisan memori saat menyiapkan TLS");
@@ -112,6 +165,7 @@ IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatU
     mbedtls_x509_crt_init(&t->ca);
     mbedtls_entropy_init(&t->entropy);
     mbedtls_ctr_drbg_init(&t->drbg);
+    mbedtls_ssl_session_init(&t->sesi);
     t->net.fd = (int)fd;
 
     const char* benih = "indonesiaku-tls";
@@ -141,6 +195,21 @@ IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatU
     mbedtls_ssl_conf_ca_chain(&t->cfg, &t->ca, NULL);
     mbedtls_ssl_conf_rng(&t->cfg, mbedtls_ctr_drbg_random, &t->drbg);
 
+    if (jadiInduk) {
+        size_t n = strlen(host) + 1;
+        t->host = (char*)malloc(n);
+        if (t->host == NULL) {
+            snprintf(galat, galatUkuran, "kehabisan memori saat menyiapkan TLS");
+            indkTlsTutup(t);
+            return NULL;
+        }
+        memcpy(t->host, host, n);
+        // TLS 1.3 mengirim tiket sesi SESUDAH handshake; tanpa ini mbedTLS
+        // membuangnya dan sesi tidak pernah bisa diteruskan.
+        mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(
+            &t->cfg, MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_ENABLED);
+    }
+
     if (mbedtls_ssl_setup(&t->ssl, &t->cfg) != 0) {
         snprintf(galat, galatUkuran, "gagal menyiapkan sesi TLS");
         indkTlsTutup(t);
@@ -155,12 +224,24 @@ IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatU
         return NULL;
     }
 
-    mbedtls_ssl_set_bio(&t->ssl, &t->net, mbedtls_net_send, mbedtls_net_recv, NULL);
+    // Di kanal data FTPS akhir koneksi ADALAH akhir berkas, jadi pemotongan
+    // oleh pihak ketiga harus terlihat.
+    t->akhirKetat = (induk != NULL);
+    if (induk != NULL && induk->adaSesi && mbedtls_ssl_set_session(&t->ssl, &induk->sesi) != 0) {
+        snprintf(galat, galatUkuran, "gagal meneruskan sesi TLS ke %s", host);
+        indkTlsTutup(t);
+        return NULL;
+    }
+
+    mbedtls_ssl_set_bio(&t->ssl, t, kirimBita, terimaBita, NULL);
 
     int rc;
     while ((rc = mbedtls_ssl_handshake(&t->ssl)) != 0) {
+        // Soketnya selalu memblokir, jadi WANT_* dari soket berarti batas
+        // waktunya habis. Mengulang di sini menunggu lawan yang diam selamanya.
+        if (rc == MBEDTLS_ERR_SSL_WANT_READ && !t->batasBaca) continue;
         if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) {
-            continue;
+            rc = MBEDTLS_ERR_SSL_TIMEOUT;
         }
         if (rc == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
             jelaskanVerifikasi(mbedtls_ssl_get_verify_result(&t->ssl), host,
@@ -186,13 +267,49 @@ IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatU
         return NULL;
     }
 
+    // TLS 1.2: sesinya sudah lengkap di sini. TLS 1.3: belum ada tiket, dan
+    // get_session() gagal tanpa akibat atau memberi sesi yang tidak bisa
+    // diteruskan; tiketnya ditangkap di indkTlsBaca().
+    if (jadiInduk && mbedtls_ssl_get_version_number(&t->ssl) == MBEDTLS_SSL_VERSION_TLS1_2) {
+        simpanSesi(t);
+    }
     return t;
+}
+
+IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatUkuran) {
+    return mulai(fd, host, false, NULL, galat, galatUkuran);
+}
+
+IndkTls* indkTlsMulaiInduk(long long fd, const char* host, char* galat, size_t galatUkuran) {
+    return mulai(fd, host, true, NULL, galat, galatUkuran);
+}
+
+IndkTls* indkTlsMulaiAnak(long long fd, const IndkTls* induk, char* galat, size_t galatUkuran) {
+    if (induk == NULL || induk->host == NULL) {
+        snprintf(galat, galatUkuran, "sesi TLS induk tidak tersedia");
+        return NULL;
+    }
+    return mulai(fd, induk->host, false, induk, galat, galatUkuran);
+}
+
+void indkTlsAkhiriTulis(IndkTls* tls) {
+    if (tls != NULL) mbedtls_ssl_close_notify(&tls->ssl);
 }
 
 int indkTlsBaca(IndkTls* tls, char* buf, size_t ukuran) {
     if (tls == NULL) return -1;
-    int rc = mbedtls_ssl_read(&tls->ssl, (unsigned char*)buf, ukuran);
+    int rc;
+    for (;;) {
+        tls->batasBaca = false;
+        rc = mbedtls_ssl_read(&tls->ssl, (unsigned char*)buf, ukuran);
+        if (rc == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
+            simpanSesi(tls);   // hanya terjadi pada induk
+        } else if (rc != MBEDTLS_ERR_SSL_WANT_READ || tls->batasBaca) {
+            break;
+        }
+    }
     if (rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) return 0;
+    if (rc == 0 && tls->akhirKetat) return -1;
     if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return -2;
     if (rc == MBEDTLS_ERR_SSL_TIMEOUT) return -2;
     if (rc < 0) return -1;
@@ -205,7 +322,8 @@ int indkTlsTulis(IndkTls* tls, const char* data, size_t panjang) {
     while (terkirim < panjang) {
         int rc = mbedtls_ssl_write(&tls->ssl, (const unsigned char*)data + terkirim,
                                    panjang - terkirim);
-        if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        // Soket memblokir: WANT_WRITE berarti batas waktu kirim habis.
+        if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) return -2;
         if (rc == MBEDTLS_ERR_SSL_TIMEOUT) return -2;
         if (rc <= 0) return -1;
         terkirim += (size_t)rc;
@@ -223,5 +341,7 @@ void indkTlsTutup(IndkTls* tls) {
     mbedtls_x509_crt_free(&tls->ca);
     mbedtls_ctr_drbg_free(&tls->drbg);
     mbedtls_entropy_free(&tls->entropy);
+    mbedtls_ssl_session_free(&tls->sesi);
+    free(tls->host);
     free(tls);
 }

@@ -21,6 +21,8 @@
 #include "vm.h"
 #include "native.h"
 #include "scanner.h"
+
+#include "aliran.h"
 #include "arsip.h"
 #include "kompres.h"
 #include "pola.h"
@@ -30,6 +32,8 @@
 VM vm;
 
 static void closeUpvalues(Value* last);
+static void suspendFrameState(ObjGenerator* gen, CallFrame* frame);
+static InterpretResult runWithHandlers(void);
 static ObjInstance* newError(ObjClass* klass, const char* message);
 
 // Magic method names (K19), indexed by MagicKind. Interned into vm.magicNames
@@ -870,6 +874,15 @@ void initVM() {
     defineNative("_arsip_ekstrak", nativeFnArsipEkstrak);
     defineNative("_arsip_buat", nativeFnArsipBuat);
     defineNative("_arsip_jenis", nativeFnArsipJenis);
+    defineNative("_aliran_buka", nativeFnAliranBuka);
+    defineNative("_aliran_baca", nativeFnAliranBaca);
+    defineNative("_aliran_baca_teks", nativeFnAliranBacaTeks);
+    defineNative("_aliran_baca_baris", nativeFnAliranBacaBaris);
+    defineNative("_aliran_tulis", nativeFnAliranTulis);
+    defineNative("_aliran_posisi", nativeFnAliranPosisi);
+    defineNative("_aliran_pindah", nativeFnAliranPindah);
+    defineNative("_aliran_siram", nativeFnAliranSiram);
+    defineNative("_aliran_tutup", nativeFnAliranTutup);
     defineNative("_pola_kompilasi", nativeFnPolaKompilasi);
     defineNative("_pola_cari", nativeFnPolaCari);
     defineNative("_pola_semua", nativeFnPolaSemua);
@@ -880,6 +893,8 @@ void initVM() {
     defineNative("_kripto_aead_buka", nativeFnKriptoAeadBuka);
     defineNative("_kripto_hkdf_sha256", nativeFnKriptoHkdfSha256);
     defineNative("_kripto_sama", nativeFnKriptoSama);
+    defineNative("_kripto_sha256_lanjut", nativeFnKriptoSha256Lanjut);
+    defineNative("_kripto_sha256_akhir", nativeFnKriptoSha256Akhir);
 
     // Sistem operasi (Fase 6 gelombang C2, src/sistem.c). lingkungan,
     // isi_direktori, dan _jalankan_proses ditolak di `indk --sandbox`.
@@ -905,6 +920,9 @@ void initVM() {
     defineNative("_buat_eksklusif", nativeFnBuatEksklusif);
     defineNative("_hapus_tautan", nativeFnHapusTautan);
     defineNative("_sha256_berkas", nativeFnSha256Berkas);
+    defineNative("_baca_potongan", nativeFnBacaPotongan);
+    defineNative("_tls_mulai_sesi", nativeFnTlsMulaiSesi);
+    defineNative("_soket_akhiri_tulis", nativeFnSoketAkhiriTulis);
     defineNative("_soket_baca_kepala", nativeFnSoketBacaKepala);
 
     // Atribut dinamis (setattr/getattr/hasattr).
@@ -2143,8 +2161,7 @@ static bool importModule(ObjString* path, ObjModule* into) {
 // Handlers registered *below* vm.exitFrame belong to a frame that is waiting
 // on a C stack frame (a native running a callback) and must not be unwound
 // to directly — the native converts the error and re-raises it instead.
-static bool throwValue(Value error) {
-    (void)error;
+static bool throwValue(void) {
     if (vm.tryCount == 0) return false;
     if (vm.tryHandlers[vm.tryCount - 1].frameCount <= vm.exitFrame) return false;
 
@@ -2171,7 +2188,7 @@ static int resolveNativeError() {
     Value error = vm.nativeErrorValue;
     vm.nativeErrorValue = KOSONG_VAL;
 
-    if (!throwValue(error)) {
+    if (!throwValue()) {
         if (vm.nativeCallDepth > 0) {
             // Inside a callback invoked from C: let the outer native see it.
             vm.nativeErrorValue = error;
@@ -4332,7 +4349,7 @@ static InterpretResult run() {
                 break;
             case OP_THROW: {
                 Value error = pop();
-                if (!throwValue(error)) {
+                if (!throwValue()) {
                     if (vm.nativeCallDepth > 0) {
                         // Inside a callback invoked from C: hand the value
                         // back to the native, which re-raises it.
@@ -4388,7 +4405,7 @@ static InterpretResult run() {
                 }
                 pop();                        // drop the message expression
                 Value raised = OBJ_VAL(error);
-                if (!throwValue(raised)) {
+                if (!throwValue()) {
                     if (vm.nativeCallDepth > 0) {
                         vm.nativeErrorValue = raised;
                         vm.nativeErrorPending = true;
@@ -4433,7 +4450,12 @@ static InterpretResult run() {
             case OP_IMPORT_MODULE: {
                 ObjString* name = READ_STRING();
                 Value module;
-                if (!loadModule(name, &module)) return INTERPRET_RUNTIME_ERROR;
+                if (!loadModule(name, &module)) {
+                    // The module's own body raised: that error is pending as
+                    // a native error, catchable here like any other.
+                    RESOLVE_MAGIC_ERROR();
+                    return INTERPRET_RUNTIME_ERROR;
+                }
                 push(module);
                 frame = &vm.frames[vm.frameCount - 1];
                 break;
@@ -4485,16 +4507,14 @@ static InterpretResult run() {
                     runtimeError("'hasilkan' dijalankan di luar generator.");
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                Value yielded = pop();
-                int live = (int)(vm.stackTop - frame->slots);
+                Value yielded = peek(0);  // rooted: saving handlers allocates
+                int live = (int)(vm.stackTop - frame->slots) - 1;
                 if (live > GEN_SLOTS_MAX) {
                     runtimeError("Generator memakai terlalu banyak slot (%d > %d) saat 'hasilkan'.",
                                  live, GEN_SLOTS_MAX);
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                // An upvalue closed over a slot we are about to copy away must
-                // be closed now, or it would point into reusable stack space.
-                closeUpvalues(frame->slots);
+                suspendFrameState(gen, frame);
                 for (int i = 0; i < live; i++) gen->slots[i] = frame->slots[i];
                 gen->slotCount = live;
                 gen->ip = frame->ip;
@@ -4545,6 +4565,105 @@ static InterpretResult run() {
 #undef RESOLVE_MAGIC_ERROR
 }
 
+// run() plus the second half of a caught runtimeError(): inside 'coba' it stops
+// run() with only a recorded message, so unwind to the handler, hand it the
+// error and keep running. EVERY entry into run() must go through here, or a
+// 'coba' in that code silently stops catching VM errors. Handlers at or below
+// vm.exitFrame belong to whoever called us through C; those errors stay
+// pending and abortNested() passes them on.
+static InterpretResult runWithHandlers(void) {
+    InterpretResult result = run();
+    while (result == INTERPRET_RUNTIME_ERROR && vm.runtimeErrorPending &&
+           throwValue()) {
+        vm.runtimeErrorPending = false;
+        vm.hadError = false;
+        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
+        vm.runtimeErrorClass = NULL;
+        push(OBJ_VAL(newError(klass, vm.runtimeErrorMessage)));
+        result = run();
+    }
+    return result;
+}
+
+// Code entered from C (callback or generator body) failed: turn a recorded
+// runtimeError() into a pending native error and drop every trace of the
+// aborted frames, so the C caller finds the stack exactly as it left it.
+static void abortNested(int frameBefore, Value* base) {
+    // Before stackTop drops: a closure that outlives the aborted frame must
+    // keep its variables, not point into stack space about to be reused.
+    closeUpvalues(base);
+    if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
+    while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
+        vm.tryCount--;
+    }
+    vm.stackTop = base;
+    if (vm.runtimeErrorPending) {
+        vm.runtimeErrorPending = false;
+        vm.hadError = false;
+        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
+        vm.runtimeErrorClass = NULL;
+        vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
+        vm.nativeErrorPending = true;
+    }
+}
+
+// Move the running frame's captured variables and 'coba' handlers into the
+// generator being suspended.
+static void suspendFrameState(ObjGenerator* gen, CallFrame* frame) {
+    // Count first: growing the array may collect garbage, which must still
+    // see the upvalues on vm.openUpvalues and the slots on the stack.
+    int first = vm.tryCount;
+    while (first > 0 && vm.tryHandlers[first - 1].frameCount >= vm.frameCount) first--;
+    int count = vm.tryCount - first;
+    if (count > gen->handlerCapacity) {
+        gen->handlers = GROW_ARRAY(GeneratorHandler, gen->handlers, gen->handlerCapacity, count);
+        gen->handlerCapacity = count;
+    }
+    for (int i = 0; i < count; i++) {
+        TryHandler* handler = &vm.tryHandlers[first + i];
+        gen->handlers[i].handlerIp = handler->handlerIp;
+        gen->handlers[i].stackOffset = (int)(handler->stackTop - frame->slots);
+    }
+    gen->handlerCount = count;
+    vm.tryCount = first;
+
+    gen->upvalues = NULL;
+    ObjUpvalue** tail = &gen->upvalues;
+    while (vm.openUpvalues != NULL && vm.openUpvalues->location >= frame->slots) {
+        ObjUpvalue* upvalue = vm.openUpvalues;
+        vm.openUpvalues = upvalue->next;
+        upvalue->slot = (int)(upvalue->location - frame->slots);
+        upvalue->closed = *upvalue->location;
+        upvalue->location = &upvalue->closed;
+        upvalue->next = NULL;
+        *tail = upvalue;
+        tail = &upvalue->next;
+    }
+}
+
+// Inverse of suspendFrameState(), once the slots are back on the stack. The
+// frame sits above every open upvalue, so the whole list goes in front.
+static void resumeFrameState(ObjGenerator* gen, CallFrame* frame) {
+    for (int i = 0; i < gen->handlerCount; i++) {
+        TryHandler* handler = &vm.tryHandlers[vm.tryCount++];
+        handler->handlerIp = gen->handlers[i].handlerIp;
+        handler->frameCount = vm.frameCount;
+        handler->stackTop = frame->slots + gen->handlers[i].stackOffset;
+    }
+    gen->handlerCount = 0;
+
+    ObjUpvalue** tail = &gen->upvalues;
+    while (*tail != NULL) {
+        ObjUpvalue* upvalue = *tail;
+        upvalue->location = frame->slots + upvalue->slot;
+        *upvalue->location = upvalue->closed;
+        tail = &upvalue->next;
+    }
+    *tail = vm.openUpvalues;
+    vm.openUpvalues = gen->upvalues;
+    gen->upvalues = NULL;
+}
+
 // Advance a generator by one step. Returns:
 //   1  with *result set to the yielded value
 //   0  the generator finished (exhausted); *result is kosong
@@ -4570,6 +4689,11 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
         return -1;
     }
 
+    if (vm.tryCount + gen->handlerCount > TRY_MAX) {
+        nativeRaiseKelas(vm.galatRekursi, "Terlalu banyak blok 'coba' bersarang.");
+        return -1;
+    }
+
     Value* base = vm.stackTop;
     for (int i = 0; i < gen->slotCount; i++) push(gen->slots[i]);
 
@@ -4577,6 +4701,7 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
     frame->closure = gen->closure;
     frame->ip = gen->state == GEN_BELUM_MULAI ? gen->closure->function->chunk.code : gen->ip;
     frame->slots = base;
+    resumeFrameState(gen, frame);
 
     int frameBefore = vm.frameCount - 1;
     int savedExit = vm.exitFrame;
@@ -4588,39 +4713,18 @@ int resumeGenerator(ObjGenerator* gen, Value* result) {
     // then converted to a catchable native error below.
     vm.nativeCallDepth++;
 
-    InterpretResult ir = run();
+    InterpretResult ir = runWithHandlers();
 
     vm.nativeCallDepth--;
     vm.exitFrame = savedExit;
     vm.currentGenerator = savedGen;
 
-    if (ir != INTERPRET_OK) {
+    if (ir != INTERPRET_OK || vm.nativeErrorPending) {
         // The body raised. The generator is dead; unwind whatever is left of
         // its frame so the caller's stack is exactly as it was.
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
         gen->state = GEN_SELESAI;
         gen->slotCount = 0;
-        if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
-        // Drop any try handlers the dead frame registered.
-        while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
-            vm.tryCount--;
-        }
-        vm.stackTop = base;
-        return -1;
-    }
-
-    if (vm.nativeErrorPending) {   // raised and already converted inside
-        gen->state = GEN_SELESAI;
-        gen->slotCount = 0;
-        if (vm.frameCount > frameBefore) vm.frameCount = frameBefore;
-        vm.stackTop = base;
+        abortNested(frameBefore, base);
         return -1;
     }
 
@@ -4662,17 +4766,7 @@ bool callFromNative(int argCount, Value* result) {
 
     if (!callValue(callee, argCount, NULL)) {
         vm.nativeCallDepth--;
-        // callValue already raised via runtimeError; it was only recorded
-        // (nativeCallDepth/tryCount), convert it to a native error below.
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
-        vm.stackTop = calleeSlot;
+        abortNested(frameBefore, calleeSlot);
         return false;
     }
 
@@ -4686,25 +4780,12 @@ bool callFromNative(int argCount, Value* result) {
 
     int savedExit = vm.exitFrame;
     vm.exitFrame = frameBefore;
-    InterpretResult r = run();
+    InterpretResult r = runWithHandlers();
     vm.nativeCallDepth--;
     vm.exitFrame = savedExit;
 
     if (r != INTERPRET_OK) {
-        if (vm.runtimeErrorPending) {
-            vm.runtimeErrorPending = false;
-            vm.hadError = false;
-            ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-            vm.runtimeErrorClass = NULL;
-            vm.nativeErrorValue = OBJ_VAL(newError(klass, vm.runtimeErrorMessage));
-            vm.nativeErrorPending = true;
-        }
-        // Drop any frames and handlers the aborted callback left behind.
-        vm.frameCount = frameBefore;
-        while (vm.tryCount > 0 && vm.tryHandlers[vm.tryCount - 1].frameCount > frameBefore) {
-            vm.tryCount--;
-        }
-        vm.stackTop = calleeSlot;
+        abortNested(frameBefore, calleeSlot);
         return false;
     }
 
@@ -4827,21 +4908,5 @@ InterpretResult interpret(const char* source) {
     push(OBJ_VAL(closure));
     call(closure, 0, NULL);
 
-    InterpretResult result = run();
-    // A runtimeError() inside 'coba' stops run() with a pending error:
-    // unwind to the handler, hand it the message, and keep running.
-    while (result == INTERPRET_RUNTIME_ERROR && vm.runtimeErrorPending) {
-        vm.runtimeErrorPending = false;
-        vm.hadError = false;
-        if (!throwValue(KOSONG_VAL)) {  // unreachable: a handler existed
-            reportError(vm.runtimeErrorMessage);
-            break;
-        }
-        const char* message = vm.runtimeErrorMessage;
-        ObjClass* klass = vm.runtimeErrorClass != NULL ? vm.runtimeErrorClass : vm.galat;
-        vm.runtimeErrorClass = NULL;
-        push(OBJ_VAL(newError(klass, message)));
-        result = run();
-    }
-    return result;
+    return runWithHandlers();
 }

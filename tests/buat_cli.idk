@@ -267,9 +267,10 @@ fungsi uji_tidak_bisa_dibajak() {
     lapor(h.kode_keluar == 0 dan tidak ("DIBAJAK" dalam h.keluaran) dan jalur.ada(jalur.gabung(d, "aman", "aman.idk")), "proyek tidak bisa mengganti indk buat", h.keluaran + h.galat)
     h = jalan(["paket", "mulai", "jebakan"], d)
     lapor(h.kode_keluar == 0 dan tidak ("DIBAJAK" dalam h.keluaran), "proyek tidak bisa mengganti modul milik indk paket", h.keluaran + h.galat)
-    # Tanpa jaringan pun impornya sudah berjalan sebelum curl dipanggil.
+    # Tanpa jaringan pun impornya sudah berjalan sebelum curl dipanggil, jadi
+    # pesan "tidak dapat memeriksa" juga bukti bahwa modul aslinya yang dipakai.
     h = jalan(["--periksa-pembaruan"], d)
-    lapor("Versi terpasang" dalam h.keluaran dan tidak ("DIBAJAK" dalam h.keluaran), "proyek tidak bisa mengganti --periksa-pembaruan", h.keluaran + h.galat)
+    lapor(("Versi terpasang" dalam h.keluaran atau "Tidak dapat memeriksa pembaruan" dalam h.keluaran) dan tidak ("DIBAJAK" dalam h.keluaran), "proyek tidak bisa mengganti --periksa-pembaruan", h.keluaran + h.galat)
 }
 
 buat_direktori(KERJA)

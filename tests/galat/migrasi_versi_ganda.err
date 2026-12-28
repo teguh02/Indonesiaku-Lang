@@ -1,6 +1,6 @@
 versi migrasi ganda: '001'
-[baris 80, kolom 68] dalam _urut()
+[baris 82, kolom 68] dalam _urut()
     …grasi("versi migrasi ganda: '" + v + "'")
                                              ^
-[baris 107, kolom 41] dalam naikkan_semua()
+[baris 117, kolom 41] dalam naikkan_semua()
 [baris 12, kolom 27] dalam skrip
