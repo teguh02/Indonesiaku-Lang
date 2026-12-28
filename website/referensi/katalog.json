@@ -51,6 +51,7 @@
     {"nama": "mqtt", "impor": "impor mqtt", "ringkas": {"id": "Klien MQTT 3.1.1.", "en": "MQTT 3.1.1 client."}},
     {"nama": "penjadwal", "impor": "impor penjadwal", "ringkas": {"id": "Tugas sekali jalan, berkala, dan cron.", "en": "One-off, periodic, and cron tasks."}},
     {"nama": "antrean", "impor": "impor antrean", "ringkas": {"id": "Antrean tugas latar belakang di atas SQLite.", "en": "A background job queue on top of SQLite."}},
+    {"nama": "asinkron", "impor": "impor asinkron", "ringkas": {"id": "Tugas serentak dalam satu utas.", "en": "Concurrent tasks on one thread."}},
     {"nama": "jaringan", "impor": "impor jaringan", "ringkas": {"id": "Mengunduh berkas lewat HTTP dan HTTPS langsung ke disk.", "en": "Downloads files over HTTP and HTTPS straight to disk."}},
     {"nama": "ftp", "impor": "impor ftp", "ringkas": {"id": "Klien FTP dan FTPS.", "en": "FTP and FTPS client."}},
     {"nama": "kripto", "impor": "impor kripto", "ringkas": {"id": "Enkripsi, hash kata sandi, dan bilangan acak aman.", "en": "Encryption, password hashing, and secure random numbers."}},
@@ -5877,6 +5878,39 @@
           "}"
         ],
         "keluaran": ["Hasil penjumlahan melebihi jangkauan bilangan bulat."]
+      }
+    },
+    {
+      "nama": "GalatDibatalkan",
+      "jenis": "kelas",
+      "kategori": "galat",
+      "modul": null,
+      "signature": "GalatDibatalkan",
+      "ringkas": {"id": "Tiba di titik tunda sebuah tugas asinkron yang dibatalkan. Bukan turunan Galat.", "en": "Arrives at a suspension point of a cancelled asinkron task. Not derived from Galat."},
+      "catatan": [
+        {"id": "kecuali Galat sengaja tidak menangkapnya. Bila Anda menangkapnya, naikkan lagi.", "en": "kecuali Galat deliberately does not catch it. If you catch it, raise it again."}
+      ],
+      "sinonim": ["CancelledError", "cancel"],
+      "terkait": ["asinkron.Tugas", "asinkron.lindungi"],
+      "sejak": null,
+      "sumber": "src/vm.c",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "asinkron.jalankan(fungsi() {",
+          "    asinkron.kelompok(fungsi(k) {",
+          "        t = k.mulai(fungsi() {",
+          "            coba { henti(60) } kecuali GalatDibatalkan sebagai e {",
+          "                cetak(\"dibatalkan\")",
+          "                naikkan e",
+          "            }",
+          "        })",
+          "        henti(0)",
+          "        t.batalkan()",
+          "    })",
+          "})"
+        ],
+        "keluaran": ["dibatalkan"]
       }
     },
     {
@@ -16609,6 +16643,292 @@
           "}"
         ],
         "keluaran": ["zona waktu tidak dikenal: \"asia/jakarta\" (maksudnya \"Asia/Jakarta\"?)"]
+      }
+    },
+    {
+      "nama": "jalankan",
+      "jenis": "fungsi",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "jalankan(kerja)",
+      "ringkas": {"id": "Menjalankan kerja() sebagai tugas pertama sampai selesai.", "en": "Runs kerja() as the first task until it ends."},
+      "parameter": [
+        {"nama": "kerja", "tipe": "fungsi", "wajib": true, "ket": {"id": "Fungsi tanpa parameter.", "en": "A function without parameters."}}
+      ],
+      "kembali": {"tipe": "apa saja", "ket": {"id": "Hasil kerja().", "en": "The result of kerja()."}},
+      "catatan": [
+        {"id": "Fungsi lain di modul ini hanya berlaku di dalam jalankan().", "en": "The other functions of this module only work inside jalankan()."},
+        {"id": "Satu utas: menunggu menjadi serentak, hitungan tidak. TLS, nama host, SQLite, dan berkas tetap menahan semua tugas.", "en": "Single-threaded: waiting is concurrent, computing is not. TLS, host lookups, SQLite, and files still block every task."}
+      ],
+      "sinonim": ["async", "asyncio.run", "event loop", "serentak", "concurrent"],
+      "terkait": ["asinkron.kelompok", "asinkron.tidur"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "cetak(asinkron.jalankan(fungsi() {",
+          "    henti(0.01)",
+          "    kembalikan \"selesai\"",
+          "}))"
+        ],
+        "keluaran": ["selesai"]
+      }
+    },
+    {
+      "nama": "kelompok",
+      "jenis": "fungsi",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "kelompok(kerja, batas = 0)",
+      "ringkas": {"id": "Memanggil kerja(k), lalu menunggu semua tugas yang dimulai lewat k.mulai().", "en": "Calls kerja(k), then waits for every task started with k.mulai()."},
+      "parameter": [
+        {"nama": "kerja", "tipe": "fungsi", "wajib": true, "ket": {"id": "Menerima satu Kelompok.", "en": "Receives one Kelompok."}},
+        {"nama": "batas", "tipe": "angka", "wajib": false, "ket": {"id": "Tugas serentak terbanyak; 0 berarti tanpa batas.", "en": "The most tasks at once; 0 means no limit."}, "bawaan": "0"}
+      ],
+      "kembali": {"tipe": "apa saja", "ket": {"id": "Hasil kerja(k).", "en": "The result of kerja(k)."}},
+      "galat": [
+        {"nama": "GalatNilai", "ket": {"id": "batas bukan bulat >= 0.", "en": "batas is not a whole number >= 0."}}
+      ],
+      "catatan": [
+        {"id": "Galat pertama membatalkan tugas lain di kelompok, lalu dinaikkan sesudah semuanya bersih.", "en": "The first error cancels the other tasks of the group and is raised once all of them have ended."}
+      ],
+      "sinonim": ["TaskGroup", "gather", "nursery", "WaitGroup"],
+      "terkait": ["asinkron.Kelompok", "asinkron.Tugas"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "fungsi ambil(nama) {",
+          "    henti(0.01)",
+          "    kembalikan \"data \" + nama",
+          "}",
+          "cetak(asinkron.jalankan(fungsi() {",
+          "    kembalikan asinkron.kelompok(fungsi(k) {",
+          "        a = k.mulai(fungsi() { kembalikan ambil(\"stok\") })",
+          "        b = k.mulai(fungsi() { kembalikan ambil(\"harga\") })",
+          "        kembalikan [a.tunggu(), b.tunggu()]",
+          "    })",
+          "}))"
+        ],
+        "keluaran": ["[\"data stok\", \"data harga\"]"]
+      }
+    },
+    {
+      "nama": "Kelompok",
+      "jenis": "kelas",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "Kelompok(batas, lingkup)",
+      "ringkas": {"id": "Pemilik sekumpulan tugas; dibuat oleh kelompok(), bukan langsung.", "en": "Owns a set of tasks; created by kelompok(), not directly."},
+      "parameter": [
+        {"nama": "batas", "tipe": "angka", "wajib": true, "ket": {"id": "Tugas serentak terbanyak.", "en": "The most tasks at once."}},
+        {"nama": "lingkup", "tipe": "apa saja", "wajib": true, "ket": {"id": "Diisi oleh kelompok().", "en": "Filled in by kelompok()."}}
+      ],
+      "metode": [
+        {"signature": "mulai(kerja, nama = kosong)", "ringkas": {"id": "Memulai kerja() sebagai Tugas; menunggu bila kelompok penuh.", "en": "Starts kerja() as a Tugas; waits while the group is full."}}
+      ],
+      "catatan": [
+        {"id": "galat_lain berisi galat yang muncul sesudah galat pertama.", "en": "galat_lain holds the errors raised after the first one."}
+      ],
+      "sinonim": ["TaskGroup", "create_task", "spawn"],
+      "terkait": ["asinkron.kelompok", "asinkron.Tugas"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "asinkron.jalankan(fungsi() {",
+          "    asinkron.kelompok(fungsi(k) {",
+          "        cetak(adalah_instansi(k, asinkron.Kelompok))",
+          "        untuk n dalam [\"a\", \"b\", \"c\"] {",
+          "            k.mulai(fungsi() { cetak(\"tugas\") })",
+          "        }",
+          "    }, batas = 2)",
+          "})",
+          "cetak(\"semua selesai\")"
+        ],
+        "keluaran": ["benar", "tugas", "tugas", "tugas", "semua selesai"]
+      }
+    },
+    {
+      "nama": "Tugas",
+      "jenis": "kelas",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "Tugas(nama)",
+      "ringkas": {"id": "Satu tugas yang sedang atau sudah berjalan; dibuat oleh k.mulai().", "en": "One running or finished task; created by k.mulai()."},
+      "parameter": [
+        {"nama": "nama", "tipe": "teks", "wajib": true, "ket": {"id": "Nama untuk pesan dan cetak.", "en": "The name for messages and printing."}}
+      ],
+      "metode": [
+        {"signature": "tunggu()", "ringkas": {"id": "Hasil tugas, atau menaikkan galatnya. Boleh dipanggil berulang.", "en": "The result of the task, or raises its error. May be called again."}},
+        {"signature": "batalkan()", "ringkas": {"id": "Meminta tugas berhenti di titik tunda berikutnya; tidak menunggu.", "en": "Asks the task to stop at its next suspension point; does not wait."}},
+        {"signature": "selesai()", "ringkas": {"id": "Apakah tugas sudah berakhir.", "en": "Whether the task has ended."}}
+      ],
+      "sinonim": ["Task", "Future", "Promise", "cancel"],
+      "terkait": ["asinkron.kelompok", "GalatDibatalkan"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "asinkron.jalankan(fungsi() {",
+          "    asinkron.kelompok(fungsi(k) {",
+          "        t = k.mulai(fungsi() { kembalikan 42 }, nama = \"hitung\")",
+          "        cetak(t.selesai(), t.tunggu())",
+          "        cetak(t, adalah_instansi(t, asinkron.Tugas))",
+          "    })",
+          "})"
+        ],
+        "keluaran": ["salah 42", "<Tugas hitung: selesai> benar"]
+      }
+    },
+    {
+      "nama": "tidur",
+      "jenis": "fungsi",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "tidur(detik)",
+      "ringkas": {"id": "Menunda tugas ini; sama dengan henti().", "en": "Suspends this task; the same as henti()."},
+      "parameter": [
+        {"nama": "detik", "tipe": "angka", "wajib": true, "ket": {"id": "Lama menunggu; 0 hanya menyerahkan giliran.", "en": "How long to wait; 0 only yields to other tasks."}}
+      ],
+      "kembali": {"tipe": "kosong"},
+      "sinonim": ["sleep", "yield"],
+      "terkait": ["henti", "asinkron.jalankan"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "asinkron.jalankan(fungsi() {",
+          "    asinkron.kelompok(fungsi(k) {",
+          "        k.mulai(fungsi() { cetak(\"a1\"); asinkron.tidur(0); cetak(\"a2\") })",
+          "        k.mulai(fungsi() { cetak(\"b1\") })",
+          "    })",
+          "})"
+        ],
+        "keluaran": ["a1", "b1", "a2"]
+      }
+    },
+    {
+      "nama": "batas_waktu",
+      "jenis": "fungsi",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "batas_waktu(detik, kerja)",
+      "ringkas": {"id": "Hasil kerja(), atau GalatBatasWaktu sesudah membatalkannya.", "en": "The result of kerja(), or GalatBatasWaktu after cancelling it."},
+      "parameter": [
+        {"nama": "detik", "tipe": "angka", "wajib": true, "ket": {"id": "Batas waktu, >= 0.", "en": "The time limit, >= 0."}},
+        {"nama": "kerja", "tipe": "fungsi", "wajib": true, "ket": {"id": "Fungsi tanpa parameter.", "en": "A function without parameters."}}
+      ],
+      "kembali": {"tipe": "apa saja"},
+      "galat": [
+        {"nama": "GalatNilai", "ket": {"id": "detik bukan angka >= 0.", "en": "detik is not a number >= 0."}},
+        {"nama": "asinkron.GalatBatasWaktu", "ket": {"id": "Waktunya habis.", "en": "The time ran out."}}
+      ],
+      "sinonim": ["timeout", "wait_for", "deadline", "tenggat"],
+      "terkait": ["asinkron.lindungi", "asinkron.GalatBatasWaktu"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "dari asinkron impor jalankan, batas_waktu, GalatBatasWaktu",
+          "jalankan(fungsi() {",
+          "    coba {",
+          "        batas_waktu(0.01, fungsi() { henti(60) })",
+          "    } kecuali GalatBatasWaktu sebagai e {",
+          "        cetak(e.pesan)",
+          "    }",
+          "})"
+        ],
+        "keluaran": ["batas_waktu() melewati batas 0.01 detik"]
+      }
+    },
+    {
+      "nama": "lindungi",
+      "jenis": "fungsi",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "lindungi(detik, kerja)",
+      "ringkas": {"id": "Menjalankan pembersihan yang perlu menunggu walau tugasnya sudah dibatalkan.", "en": "Runs cleanup that has to wait even though the task was cancelled."},
+      "parameter": [
+        {"nama": "detik", "tipe": "angka", "wajib": true, "ket": {"id": "Batas waktu, >= 0.", "en": "The time limit, >= 0."}},
+        {"nama": "kerja", "tipe": "fungsi", "wajib": true, "ket": {"id": "Pembersihan, tanpa parameter.", "en": "The cleanup, without parameters."}}
+      ],
+      "kembali": {"tipe": "apa saja"},
+      "galat": [
+        {"nama": "GalatNilai", "ket": {"id": "detik bukan angka >= 0.", "en": "detik is not a number >= 0."}},
+        {"nama": "asinkron.GalatBatasWaktu", "ket": {"id": "Pembersihannya melewati batas.", "en": "The cleanup took too long."}}
+      ],
+      "sinonim": ["shield", "cleanup", "rollback"],
+      "terkait": ["asinkron.batas_waktu", "GalatDibatalkan"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "asinkron.jalankan(fungsi() {",
+          "    asinkron.kelompok(fungsi(k) {",
+          "        t = k.mulai(fungsi() {",
+          "            coba { henti(60) } akhirnya {",
+          "                asinkron.lindungi(5, fungsi() { henti(0.01); cetak(\"bersih\") })",
+          "            }",
+          "        })",
+          "        henti(0)",
+          "        t.batalkan()",
+          "    })",
+          "})"
+        ],
+        "keluaran": ["bersih"]
+      }
+    },
+    {
+      "nama": "GalatBatasWaktu",
+      "jenis": "kelas",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "GalatBatasWaktu(pesan)",
+      "ringkas": {"id": "Batas batas_waktu() atau lindungi() terlewati; turunan Galat.", "en": "The limit of batas_waktu() or lindungi() passed; a subclass of Galat."},
+      "parameter": [
+        {"nama": "pesan", "tipe": "teks", "wajib": true, "ket": {"id": "Penjelasan galat.", "en": "Error description."}}
+      ],
+      "sinonim": ["TimeoutError"],
+      "terkait": ["asinkron.batas_waktu"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "dari asinkron impor GalatBatasWaktu",
+          "coba {",
+          "    naikkan GalatBatasWaktu(\"terlalu lama\")",
+          "} kecuali Galat sebagai e {",
+          "    cetak(e.pesan)",
+          "}"
+        ],
+        "keluaran": ["terlalu lama"]
+      }
+    },
+    {
+      "nama": "GalatDibatalkan",
+      "jenis": "variabel",
+      "kategori": "tugas",
+      "modul": "asinkron",
+      "signature": "GalatDibatalkan",
+      "ringkas": {"id": "Kelas bawaan GalatDibatalkan, supaya bisa diimpor bersama nama lain dari modul ini.", "en": "The built-in GalatDibatalkan class, so that it can be imported with the other names of this module."},
+      "kembali": {"tipe": "kelas"},
+      "sinonim": ["CancelledError"],
+      "terkait": ["GalatDibatalkan"],
+      "sejak": null,
+      "sumber": "pustaka/asinkron.idk",
+      "contoh": {
+        "kode": [
+          "impor asinkron",
+          "cetak(asinkron.GalatDibatalkan adalah GalatDibatalkan)"
+        ],
+        "keluaran": ["benar"]
       }
     }
   ]

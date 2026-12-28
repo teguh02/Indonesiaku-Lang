@@ -621,7 +621,7 @@ baris dengan batas panjang, pakai modul `aliran` (§2.43).
 | `tanggal()` | Kamus `{tahun, bulan, hari, jam, menit, detik, hari_minggu, hari_tahun}` |
 | `format_tanggal(pola)` | Format waktu sekarang dengan pola `strftime` |
 | `jam()` | Waktu CPU yang dipakai proses (detik), bukan waktu dinding: tidak bertambah selama `henti()`. Untuk mengukur waktu dinding pakai `waktu()` |
-| `henti(detik)` | Jeda eksekusi. Di dalam tugas [`asinkron`](#243-pustakaasinkronidk--tugas-serentak-dalam-satu-utas) hanya tugas itu yang berhenti |
+| `henti(detik)` | Jeda eksekusi. Di dalam tugas [`asinkron`](#247-pustakaasinkronidk--tugas-serentak-dalam-satu-utas) hanya tugas itu yang berhenti |
 
 Untuk mengurai/menulis ISO 8601, offset UTC dan aritmetika tanggal, pakai
 modul `tanggal_waktu` (§2.31).
