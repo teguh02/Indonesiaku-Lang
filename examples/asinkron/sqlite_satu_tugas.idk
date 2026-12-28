@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu pegangan SQLite dipakai banyak tugas. Transaksi yang terbuka milik tugas
+# yang membukanya: tugas lain ditolak, bukan ikut masuk lalu hilang saat
+# transaksi itu dibatalkan.
+impor asinkron
+impor db
+
+fungsi baru() {
+    d = db_buka(":memory:")
+    db_eksekusi(d, "CREATE TABLE t (isi TEXT)")
+    kembalikan d
+}
+fungsi isi(d) {
+    kembalikan [b["isi"] untuk b dalam db_ambil_semua(d, "SELECT isi FROM t ORDER BY isi")]
+}
+fungsi tulis(d, teks) {
+    coba {
+        db_eksekusi(d, "INSERT INTO t VALUES (?)", [teks])
+        kembalikan "masuk"
+    } kecuali Galat sebagai e {
+        kembalikan e.pesan
+    }
+}
+# Tugas pertama membuka transaksi dengan buka(), menunggu, lalu membatalkannya.
+fungsi sela(d, buka, tutup) {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            buka()
+            tulis(d, "pemilik")
+            henti(0.05)
+            tutup()
+        })
+        henti(0.01)
+        hasil = tulis(d, "tamu")
+        coba { db_batal(d) } kecuali Galat { hasil = hasil + " (batal juga)" }
+        kembalikan hasil
+    })
+}
+
+asinkron.jalankan(fungsi() {
+    # Tanpa transaksi, pegangan bebas dipakai bergantian.
+    d = baru()
+    asinkron.kelompok(fungsi(k) {
+        untuk _ dalam rentang(3) {
+            k.mulai(fungsi() { henti(0.001); tulis(d, "x") })
+        }
+    })
+    cetak("tanpa transaksi:", panjang(isi(d)))
+
+    d = baru()
+    cetak("db_mulai:", sela(d, fungsi() { db_mulai(d) }, fungsi() { db_batal(d) }))
+    cetak(tulis(d, "sesudahnya"), isi(d))
+
+    d = baru()
+    cetak("BEGIN:", sela(d, fungsi() { db_eksekusi(d, "BEGIN") }, fungsi() { db_komit(d) }))
+    cetak(tulis(d, "sesudahnya"), isi(d))
+
+    d = baru()
+    cetak("SAVEPOINT:", sela(d, fungsi() { db_eksekusi(d, "SAVEPOINT s") }, fungsi() { db_eksekusi(d, "RELEASE s") }))
+    cetak(isi(d))
+
+    # Lewat pustaka/db.idk aturannya sama.
+    k1 = db.sambung({"jenis": "sqlite", "berkas": ":memory:"})
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() { k1.mulai(); henti(0.05); k1.komit() })
+        henti(0.01)
+        coba { k1.ambil_satu("SELECT 1") } kecuali Galat sebagai e { cetak("db.idk:", e.pesan) }
+    })
+
+    # Tugas yang berakhir tanpa menutup transaksinya: pemakaian berikutnya
+    # diberi tahu sekali, lalu pegangannya bisa dipakai lagi.
+    d = baru()
+    asinkron.kelompok(fungsi(k) {
+        t = k.mulai(fungsi() { db_mulai(d); tulis(d, "hilang"); henti(60) })
+        henti(0.01)
+        t.batalkan()
+    })
+    cetak("ditinggal:", tulis(d, "tamu"))
+    cetak(tulis(d, "tamu"), isi(d))
+})
+
+# Di luar tugas tidak ada pemakai lain, jadi tidak ada yang ditolak.
+d = baru()
+db_mulai(d)
+asinkron.jalankan(fungsi() { cetak("dari luar:", tulis(d, "a")) })
+db_komit(d)
+asinkron.jalankan(fungsi() { db_mulai(d); tulis(d, "b") })
+db_komit(d)
+cetak(isi(d))
+
+# Dipakai di luar tugas sesudah ditinggal: transaksinya diteruskan, bukan
+# dibatalkan oleh jalankan() berikutnya.
+d = baru()
+asinkron.jalankan(fungsi() { db_mulai(d) })
+tulis(d, "luar")
+asinkron.jalankan(fungsi() { cetak("diteruskan:", tulis(d, "dalam")) })
+db_komit(d)
+cetak(isi(d))

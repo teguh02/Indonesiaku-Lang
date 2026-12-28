@@ -208,6 +208,9 @@ static void blackenObject(Obj* object) {
             markObject((Obj*)((ObjFile*)object)->path);
             break;
         case OBJ_DB:
+            // Kept alive so that its address cannot be reused by another task.
+            markObject((Obj*)((ObjDb*)object)->pemilik);
+            break;
         case OBJ_SOCKET:
             break;
         case OBJ_RANGE:   // holds only numbers

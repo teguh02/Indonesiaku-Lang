@@ -10,6 +10,7 @@
 #include <string.h>
 #include "native.h"
 #include "vm.h"
+#include "tugas.h"
 #include "sqlite3.h"
 
 #define DB_EXACT_INT 9007199254740992LL
@@ -17,6 +18,38 @@
 static Value dbError(sqlite3* db) {
     nativeRaiseKelas(vm.galatNilai, "SQLite: %s", sqlite3_errmsg(db));
     return KOSONG_VAL;
+}
+
+// A transaction belongs to the asinkron task that opened it. No db_* call
+// suspends, but its task may wait in the middle of the transaction; another
+// task writing through the same handle would silently join it and lose its work
+// on ROLLBACK. SQLite itself knows whether one is open, so a plain "BEGIN" or
+// "SAVEPOINT" counts too. Outside tasks nobody can interleave: no owner.
+static bool dbMilikTugasIni(ObjDb* db) {
+    // Used outside tasks: whoever does that has taken the transaction over.
+    if (vm.tugas == NULL || sqlite3_get_autocommit(db->db)) db->pemilik = NULL;
+    if (db->pemilik == NULL || db->pemilik == vm.tugas) return true;
+    if (db->pemilik->status != TUGAS_SELESAI) {
+        nativeRaiseKelas(vm.galatNilai,
+                         "db: handle sedang dipakai transaksi tugas lain; "
+                         "buka satu handle untuk tiap tugas");
+        return false;
+    }
+    // Nobody is left to end it. Undo it as closing the handle would, but say so.
+    if (sqlite3_exec(db->db, "ROLLBACK", NULL, NULL, NULL) != SQLITE_OK) {
+        dbError(db->db);
+        return false;
+    }
+    db->pemilik = NULL;
+    nativeRaiseKelas(vm.galatNilai,
+                     "db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya");
+    return false;
+}
+
+// After any statement: remember who opened the transaction that is now open.
+static void dbCatatPemilik(ObjDb* db, bool sudahTerbuka) {
+    if (sqlite3_get_autocommit(db->db)) db->pemilik = NULL;
+    else if (!sudahTerbuka) db->pemilik = vm.tugas;
 }
 
 static ObjDb* dbHandle(int count, Value* args, int min, int max) {
@@ -29,6 +62,7 @@ static ObjDb* dbHandle(int count, Value* args, int min, int max) {
         nativeRaiseKelas(vm.galatNilai, "db: handle sudah ditutup");
         return NULL;
     }
+    if (!dbMilikTugasIni(db)) return NULL;
     return db;
 }
 
@@ -340,6 +374,7 @@ static Value dbQuery(int count, Value* args, int mode) {
     }
     sqlite3_stmt* stmt = dbPrepare(db->db, args[1], count == 3 ? args[2] : KOSONG_VAL);
     if (stmt == NULL) return KOSONG_VAL;
+    bool terbuka = !sqlite3_get_autocommit(db->db);
     Value result = mode == 2 ? OBJ_VAL(newList()) : KOSONG_VAL;
     push(result);
     int rc;
@@ -379,6 +414,7 @@ static Value dbQuery(int count, Value* args, int mode) {
 done:
     rc = sqlite3_finalize(stmt);
     if (rc != SQLITE_OK && !vm.nativeErrorPending) dbError(db->db);
+    dbCatatPemilik(db, terbuka);
     pop();
     return vm.nativeErrorPending ? KOSONG_VAL : result;
 }
@@ -399,12 +435,14 @@ Value nativeFnDbIdTerakhir(int n, Value* a) {
 static Value dbTransaction(int n, Value* a, const char* sql) {
     ObjDb* db = dbHandle(n, a, 1, 1);
     if (db == NULL) return KOSONG_VAL;
+    bool terbuka = !sqlite3_get_autocommit(db->db);
     sqlite3_stmt* stmt = NULL;
     int rc = sqlite3_prepare_v2(db->db, sql, -1, &stmt, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) dbError(db->db);
     int finish = sqlite3_finalize(stmt);
     if (finish != SQLITE_OK && !vm.nativeErrorPending) dbError(db->db);
+    dbCatatPemilik(db, terbuka);
     return KOSONG_VAL;
 }
 Value nativeFnDbMulai(int n, Value* a) { return dbTransaction(n, a, "BEGIN"); }

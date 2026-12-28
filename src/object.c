@@ -257,6 +257,7 @@ ObjDb* newDb(void) {
     db->db = NULL;
     db->waitLimit = 0;
     db->waited = 0;
+    db->pemilik = NULL;
     return db;
 }
 

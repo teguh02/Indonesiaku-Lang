@@ -1,0 +1,14 @@
+tanpa transaksi: 3
+db_mulai: db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas (batal juga)
+masuk ["sesudahnya"]
+BEGIN: db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas (batal juga)
+masuk ["pemilik", "sesudahnya"]
+SAVEPOINT: db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas (batal juga)
+["pemilik"]
+db.idk: db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+ditinggal: db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya
+masuk ["tamu"]
+dari luar: masuk
+["a", "b"]
+diteruskan: masuk
+["dalam", "luar"]

@@ -352,6 +352,7 @@ typedef struct {
     sqlite3* db; // NULL after close; no VM-owned children.
     int waitLimit;  // ms, set by db_batas_tunggu(); see dbBusyHandler in db.c
     int waited;     // ms already spent on the lock being waited for
+    struct ObjTugas* pemilik; // task that opened the transaction; see db.c
 } ObjDb;
 
 ObjDb* newDb(void);
