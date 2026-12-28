@@ -259,6 +259,13 @@ agents alike:
 ## GC / debugging the VM
 
 - Mark-sweep GC is always on. To verify GC correctness after touching allocation/stack code, build with `-DDEBUG_STRESS_GC` (collects on every allocation) and run all examples — output must be unchanged. This is the single most valuable check for VM changes.
+- **`src/indk.h` is a frozen ABI (`docs/KEBIJAKAN_ABI.md`).** `Value`'s layout,
+  the `VAL_*` tag values, and every `indk_*` signature are baked into compiled
+  hosts, so reordering `ValueType` or changing `Value` is a major API break even
+  when every golden stays green. `tests/abi.sh` guards it; never edit
+  `tests/abi/host_beku_1_0.c`. Adding a function means a line in
+  `tests/abi/simbol.txt` and a higher `INDK_API_MINOR`. `defineNative()` uses
+  `vm.stack[0]` as scratch space, so it may only run while no script does.
 - Other flags in `src/common.h`: `DEBUG_LOG_GC`, `DEBUG_PRINT_CODE`, `DEBUG_TRACE_EXECUTION`.
 - **The standard library is found from the INTERPRETER, not the cwd.** Module search: importer's dir → `INDK_PATH` → `pustaka/` in the cwd → `findInInterpreterRoots` (`<exe>/pustaka`, `<exe>/../pustaka`, `<exe>/../share/indonesiaku/pustaka`; exe path from `sistemJalurInterpreter` in `src/sistem.c`, shared with `jalur_indk()`). String imports `impor "pustaka/x.idk"` fall back to the same roots when the path does not exist as written. Keep the first three steps first: they are the old order, so the change only rescues imports that used to fail. The Windows installer must ship `pustaka\` next to `bin\`, and the Docker image keeps it in `/usr/local/share/indonesiaku/pustaka` (`/opt/indonesiaku/pustaka` is a symlink the playground relies on). `tests/test_impor_lokasi.{sh,ps1}` copy the binary into each layout and import from a different cwd.
 - **Modules own their globals (Fase 3).** `vm.globals` is now the BUILTIN table
@@ -772,7 +779,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 ## Website (`website/`) vs language planning (`docs/`)
 
 - **Two separate folders, two separate jobs.** `website/` = everything users see (usage docs, site, playground). `docs/` = internal language planning (roadmap, spec, per-feature plans) — **all development planning goes here, nowhere else**. Never put user guides in `docs/` and never put roadmap/planning in `website/panduan/`. Both must be updated when a feature lands: `docs/` records the decision, `website/panduan/` teaches the user.
-- `website/` pages: `index.html` (landing), `about.html`, `author.html`, `docs.html` (markdown reader), `playground/index.html`, shared `assets/`, and the user guides in `website/panduan/*.md`. There is no Netlify anymore — the site is self-hosted.
+- `website/` pages: `index.html` (landing), `about.html`, `author.html`, `docs.html` (markdown reader), `playground/index.html`, `referensi/index.html`, `tutorial/index.html`, shared `assets/`, and the user guides in `website/panduan/*.md`. There is no Netlify anymore — the site is self-hosted.
 - **Frontend stack (no build step):** Tailwind Play CDN + tokens in `assets/tailwind-config.js`, Alpine.js components in `assets/app.js`, and **Senna.js 2.7.3** (globals build) as the SPA engine. Every page is still a complete HTML document with its own URL (crawlable/SEO); Senna only swaps the `#konten` surface. Navigation must never rely on `#konten` being re-parsed by hand — Senna evaluates inline scripts inside the surface, so page scripts MUST be wrapped in an IIFE.
 - **Bilingual:** all UI strings live in `assets/i18n.json` (`id` + `en`, identical keys). `app.js` fetches it **before** loading Alpine and only then calls `Alpine.data('shell', …)`; never add an Alpine `<script>` tag to a page. Long-form prose on `/about` and `/author` is duplicated as two `<article>` blocks toggled by `x-show="lang === 'id'"`.
 - **Theme:** `darkMode: 'class'`; the inline pre-paint script in each `<head>` applies `dark` from `localStorage['indk-theme']` or `prefers-color-scheme`. Never move that script below the stylesheet or the page flashes light.
@@ -787,6 +794,16 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   external server carries `contoh.tidak_dijalankan` (`id` + `en` reason) instead
   of output and is only compiled; never invent its output. When tagging a release, fill
   the `sejak` of entries that the checker prints under `CATAT`.
+- **`/tutorial/` renders `website/tutorial/<id>.md`** (order and titles in
+  `daftar.json`, page code in `assets/tutorial.js`). A lesson is a runnable
+  program: every fence is executed by `tests/tutorial.sh`, twice, and its
+  ` ```keluaran ` must match byte for byte. The info string carries the
+  contract (`berkas=x.idk`, `coba`, `server=/path`), and `lanjutan` starts a
+  lesson from the files of the previous one, so changing a file taught in one
+  web lesson affects all later ones. Paste real output, never type it. Features
+  with `sejak: null` in the catalog need a `> **Belum dirilis.**` note in that
+  lesson. Every lesson keeps `## Tujuan`, `## Latihan` with an answer, and
+  `## Referensi terkait`.
 - **Aset statis diberi versi: `assets/site.css?v=1.0.0`.** Cloudflare men-cache
   `assets/*` sampai 4 jam, jadi tanpa query ini HTML baru bisa berpasangan
   dengan CSS/JS lama dan tata letak rusak di produksi (pernah terjadi pada

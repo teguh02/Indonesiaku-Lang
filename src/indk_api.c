@@ -20,16 +20,33 @@
 #include "object.h"
 #include "vm.h"
 
+// Kode Indonesiaku yang sedang berjalan memakai stack dan frame VM. Memanggil
+// interpret() lagi dari fungsi C yang dipanggilnya merusak keduanya, dan
+// defineNative() memakai dasar stack sebagai tempat sementara.
+static bool sedangBerjalan = false;
+
+static bool ditolakSaatBerjalan(const char* fungsi) {
+    if (!sedangBerjalan) return false;
+    fprintf(stderr, "%s(): ditolak, tidak boleh dipanggil dari fungsi C "
+                    "yang sedang dipanggil skrip\n", fungsi);
+    return true;
+}
+
 void indk_mulai(void) {
     initVM();
 }
 
 void indk_selesai(void) {
     freeVM();
+    vm.mainModule = NULL;  // sudah dibebaskan; indk_ambil_global_teks memeriksanya
 }
 
 const char* indk_versi(void) {
     return INDK_VERSION;
+}
+
+int indk_api_versi(void) {
+    return INDK_API_VERSI;
 }
 
 static IndkHasil terjemahkan(InterpretResult hasil) {
@@ -43,13 +60,22 @@ static IndkHasil terjemahkan(InterpretResult hasil) {
     }
 }
 
+static IndkHasil jalankanSumber(const char* sumber) {
+    sedangBerjalan = true;
+    IndkHasil hasil = terjemahkan(interpret(sumber));
+    sedangBerjalan = false;
+    return hasil;
+}
+
 IndkHasil indk_jalankan(const char* sumber) {
     if (sumber == NULL) return INDK_GALAT_KOMPILASI;
-    return terjemahkan(interpret(sumber));
+    if (ditolakSaatBerjalan("indk_jalankan")) return INDK_GALAT_RUNTIME;
+    return jalankanSumber(sumber);
 }
 
 IndkHasil indk_jalankan_berkas(const char* jalur) {
     if (jalur == NULL) return INDK_GALAT_KOMPILASI;
+    if (ditolakSaatBerjalan("indk_jalankan_berkas")) return INDK_GALAT_RUNTIME;
 
     FILE* berkas = fopen(jalur, "rb");
     if (berkas == NULL) return INDK_GALAT_KOMPILASI;
@@ -79,13 +105,14 @@ IndkHasil indk_jalankan_berkas(const char* jalur) {
     }
     sumber[terbaca] = '\0';
 
-    IndkHasil hasil = terjemahkan(interpret(sumber));
+    IndkHasil hasil = jalankanSumber(sumber);
     free(sumber);
     return hasil;
 }
 
 void indk_daftar_fungsi(const char* nama, IndkFungsiC fungsi) {
     if (nama == NULL || fungsi == NULL) return;
+    if (ditolakSaatBerjalan("indk_daftar_fungsi")) return;
     defineNative(nama, (NativeFn)fungsi);
 }
 

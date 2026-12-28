@@ -59,6 +59,7 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
         <a href="../index.html" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_home')">Beranda</a>
         <a href="../about.html" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_about')">Tentang</a>
         <a href="../author.html" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_author')">Penulis</a>
+        <a href="../tutorial/" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_tut')">Tutorial</a>
         <a href="../docs.html" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_docs')">Dokumentasi</a>
         <a href="../referensi/" class="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] hover:text-ink dark:text-paper/70 dark:hover:bg-white/5 dark:hover:text-paper" x-text="t('nav_ref')">Referensi</a>
         <a href="index.html" class="rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 dark:text-brand-300" x-text="t('nav_playground')">Playground</a>
@@ -74,7 +75,7 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
         </button>
         <a href="https://github.com/teguh02/Indonesiaku-Lang" target="_blank" rel="noopener" class="hidden items-center gap-2 rounded-full border border-ink/10 px-3.5 py-1.5 text-sm font-semibold text-ink-2 transition hover:border-ink/25 hover:text-ink dark:border-white/15 dark:text-paper/70 dark:hover:border-white/30 dark:hover:text-paper md:flex">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
-          GitHub
+          <span class="lg:sr-only xl:not-sr-only">GitHub</span>
         </a>
         <button type="button" @click="menu = !menu" :aria-expanded="menu" :aria-label="t('nav_menu')" class="grid h-9 w-9 place-items-center rounded-full border border-ink/10 text-ink-2 dark:border-white/15 dark:text-paper/70 lg:hidden">
           <svg x-show="!menu" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -87,6 +88,7 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
         <a href="../index.html" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_home')">Beranda</a>
         <a href="../about.html" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_about')">Tentang</a>
         <a href="../author.html" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_author')">Penulis</a>
+        <a href="../tutorial/" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_tut')">Tutorial</a>
         <a href="../docs.html" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_docs')">Dokumentasi</a>
         <a href="../referensi/" class="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-2 hover:bg-ink/[0.04] dark:text-paper/80 dark:hover:bg-white/5" x-text="t('nav_ref')">Referensi</a>
       </nav>
@@ -360,6 +362,18 @@ cetak("Rata-rata:", (1 + 2 + 3) / 3)
     // (lihat assets/app.js) — label tombol ikut diterjemahkan ulang.
     // Di titik ini kamus sudah pasti siap, jadi penjaga di atas tidak menahan.
     document.documentElement.addEventListener("indk:lang", bangunTemplat);
+
+    // Kode titipan dari halaman tutorial ("coba di playground"): dipasang di
+    // editor sekali, tidak pernah dijalankan sendiri.
+    try {
+      const titip = JSON.parse(sessionStorage.getItem("indk-titip-kode") || "null");
+      sessionStorage.removeItem("indk-titip-kode");
+      if (titip && typeof titip.kode === "string") {
+        kodeEl.value = titip.kode;
+        stdinEl.value = String(titip.masukan || "");
+        perbaruiSorot();
+      }
+    } catch (e) { /* penyimpanan diblokir: biarkan kode bawaan */ }
 
     function setStatus(teks, jenis) {
       statusEl.textContent = teks;

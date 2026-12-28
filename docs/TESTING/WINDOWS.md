@@ -3406,6 +3406,8 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-43 | `lengkapi_shell.sh` (belum dirilis) | `lengkapi_shell.sh: SEMUA LULUS` — skrip autocomplete `cli` dijalankan di Bash, zsh, fish, dan PowerShell yang terpasang. Shell yang tidak ada ditulis `LEWAT`: catat sebagai belum terbukti, bukan lulus |
 | OTO-44 | `indk uji examples/administrasi_mahasiswa/uji_aplikasi.idk` (belum dirilis) | `4/4 uji lulus` — masuk ber-CSRF, unggah dan unduh PNG identik, snapshot halaman, dan peran, tanpa port dan tanpa berkas basis data |
 | OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (belum dirilis) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
+| OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
+| OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
 
 ## 6. Uji khusus Windows
 

@@ -35,7 +35,8 @@ if ! command -v "$CC" >/dev/null 2>&1; then
     exit 0
 fi
 
-INC="-Isrc -Isrc/vendor/mbedtls/include"
+# EMBED_FLAGS: flag host tambahan, mis. sanitizer yang sama dengan libindk.a.
+INC="-Isrc -Isrc/vendor/mbedtls/include ${EMBED_FLAGS:-}"
 
 # Windows menaut soket dan kripto dari pustaka sistem terpisah; tanpa ini
 # penautan gagal dengan undefined reference ke __imp_WSAStartup dkk.
@@ -46,7 +47,7 @@ case "$(uname -s 2>/dev/null)" in
 esac
 
 # --- 1. libindk.a terbentuk -------------------------------------------------
-if make -s libindk.a >/dev/null 2>&1 && [ -f libindk.a ]; then
+if "${MAKE:-make}" -s libindk.a >/dev/null 2>&1 && [ -f libindk.a ]; then
     ok "libindk.a terbentuk"
 else
     gagal "libindk.a gagal dibangun"
@@ -86,7 +87,8 @@ else
 fi
 
 if [ -x "$TMP/halo" ]; then
-    KELUARAN="$("$TMP/halo" 2>/dev/null | tr -d '\r')"
+    KELUARAN="$("$TMP/halo" 2>"$TMP/halo.err" | tr -d '\r'; exit "${PIPESTATUS[0]}")" ||
+        { gagal "halo berhenti dengan galat"; tail -20 "$TMP/halo.err"; }
     # 42 bulat, bukan 42.0: fungsi C wajib bisa mengembalikan VAL_INT.
     if echo "$KELUARAN" | grep -qx '42'; then
         ok "fungsi C terpanggil dari Indonesiaku, bilangan bulat terjaga"
@@ -109,6 +111,19 @@ cat > "$TMP/uji.c" <<'EOF'
 static Value selalu_tujuh(int jumlah, Value* argumen) {
     (void)jumlah; (void)argumen;
     return INT_VAL(7);
+}
+
+/* Dari dalam fungsi C: menjalankan kode dan mendaftarkan fungsi ditolak tanpa
+   merusak VM; membaca global tetap boleh. */
+static Value bersarang(int jumlah, Value* argumen) {
+    (void)jumlah; (void)argumen;
+    char b[16] = "";
+    int a = (int)indk_jalankan("cetak(\"bersarang\")");
+    int f = (int)indk_jalankan_berkas("examples/hello.idk");
+    indk_daftar_fungsi("gelap", selalu_tujuh);
+    bool ada = indk_ambil_global_teks("x", b, sizeof b);
+    printf("H%d%d%d%s\n", a, f, ada ? 1 : 0, b);
+    return INT_VAL(5);
 }
 
 int main(void) {
@@ -139,7 +154,16 @@ int main(void) {
     indk_ambil_global_teks("panjangsekali", kecil, sizeof kecil);
     printf("F%s|%d\n", kecil, (int)strlen(kecil));
 
+    indk_daftar_fungsi("bersarang", bersarang);
+    printf("I%d\n", (int)indk_jalankan("fungsi f(n) {\n y = bersarang()\n kembalikan n + y\n}\nz = f(10)"));
+    if (indk_ambil_global_teks("z", buf, sizeof buf)) printf("J%s\n", buf);
+    printf("K%d\n", (int)indk_jalankan("gelap()"));
+    indk_daftar_fungsi("terang", selalu_tujuh);
+    printf("L%d\n", (int)indk_jalankan("terang()"));
+
     indk_selesai();
+
+    printf("M%d\n", indk_ambil_global_teks("x", buf, sizeof buf) ? 1 : 0);
 
     /* siklus kedua di proses yang sama harus bersih */
     indk_mulai();
@@ -151,7 +175,10 @@ EOF
 
 if "$CC" "$TMP/uji.c" libindk.a $INC $TAUT -o "$TMP/uji" 2>"$TMP/cc2.log"; then
     ok "program uji terkompilasi"
-    HASIL="$("$TMP/uji" 2>/dev/null | tr -d '\r')"
+    # Kode keluar ikut diperiksa: kebocoran atau crash di indk_selesai() baru
+    # muncul sesudah semua baris hasil tercetak.
+    HASIL="$("$TMP/uji" 2>"$TMP/uji.err" | tr -d '\r'; exit "${PIPESTATUS[0]}")" ||
+        { gagal "program uji berhenti dengan galat"; tail -20 "$TMP/uji.err"; }
     periksa() {
         if echo "$HASIL" | grep -qx "$1"; then ok "$2"
         else gagal "$2 (dapat: $(echo "$HASIL" | tr '\n' ' '))"; fi
@@ -162,11 +189,45 @@ if "$CC" "$TMP/uji.c" libindk.a $INC $TAUT -o "$TMP/uji" 2>"$TMP/cc2.log"; then
     periksa "D7" "fungsi C terdaftar dipanggil dari skrip"
     periksa "E0" "global tak dikenal -> false"
     periksa "Fabcd|4" "pemotongan buffer aman"
+    periksa "H2211" "dari dalam fungsi C: jalankan ditolak, global terbaca"
+    periksa "I0" "skrip luar selesai normal setelah penolakan"
+    periksa "J15" "stack skrip luar utuh setelah penolakan"
+    periksa "K2" "pendaftaran dari dalam fungsi C ditolak"
+    periksa "L0" "pendaftaran di luar skrip kembali diterima"
+    periksa "M0" "global setelah indk_selesai -> false"
     periksa "G0" "mulai/selesai dua siklus tetap jalan"
 else
     gagal "program uji gagal kompilasi"
     sed 's/^/      /' "$TMP/cc2.log"
 fi
+
+# --- 4. setiap blok C di panduan dikompilasi, dijalankan, dan dicocokkan ----
+# Blok ```c tanpa main() dibungkus indk_mulai()/indk_selesai(); blok ```text
+# sesudahnya adalah stdout yang dijanjikan panduan.
+mkdir -p "$TMP/panduan"
+tr -d '\r' < website/panduan/09_EMBEDDING.md | awk -v d="$TMP/panduan" '
+    /^```c$/    { n++; f = sprintf("%s/%02d.c", d, n); printf "" > f; next }
+    /^```text$/ { f = sprintf("%s/%02d.out", d, n); printf "" > f; next }
+    /^```/      { if (f != "") close(f); f = ""; next }
+    f != ""     { print > f }'
+echo 'cetak("aturan dimuat")' > "$TMP/panduan/aturan.idk"
+JUMLAH=0
+for c in "$TMP"/panduan/*.c; do
+    [ -f "$c" ] || continue
+    JUMLAH=$((JUMLAH+1)); nama="blok panduan $(basename "$c" .c)"
+    if ! grep -q 'int main' "$c"; then
+        { printf '#include <stdio.h>\n#include "indk.h"\nint main(void) {\nindk_mulai();\n'
+          cat "$c"; printf 'indk_selesai();\nreturn 0;\n}\n'; } > "$c.tmp" && mv "$c.tmp" "$c"
+    fi
+    if [ ! -f "${c%.c}.out" ]; then gagal "$nama tidak punya blok text berisi keluarannya"; continue; fi
+    if ! "$CC" "$c" libindk.a $INC $TAUT -o "$TMP/panduan/p.exe" 2>"$TMP/cc3.log"; then
+        gagal "$nama gagal kompilasi"; sed 's/^/      /' "$TMP/cc3.log"; continue
+    fi
+    HASIL="$(cd "$TMP/panduan" && ./p.exe 2>/dev/null | tr -d '\r'; exit "${PIPESTATUS[0]}")"; KODE=$?
+    if [ "$KODE" -eq 0 ] && [ "$HASIL" = "$(cat "${c%.c}.out")" ]; then ok "$nama berjalan sesuai panduan"
+    else gagal "$nama: kode $KODE, keluaran: $HASIL"; fi
+done
+[ "$JUMLAH" -gt 0 ] || gagal "tidak ada blok C yang ditemukan di 09_EMBEDDING.md"
 
 echo "FAILED=$GAGAL"
 [ "$GAGAL" -eq 0 ]

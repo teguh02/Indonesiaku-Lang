@@ -20,6 +20,10 @@ Baru pertama kali ke sini? Mulai dari video singkat ini.
 
 ## 📖 Daftar Isi
 
+> **Baru mulai?** Ikuti [Tutorial](https://idk-lang.web.id/tutorial/): 14
+> pelajaran pendek berurutan dengan latihan, dari program pertama sampai
+> aplikasi web. Panduan di bawah ini menjelaskan setiap fitur lebih lengkap.
+
 ### 1. [Perkenalan](01_PERKENALAN.md)
 Pengenalan umum tentang Bahasa Pemrograman Indonesiaku, sejarah, visi, dan misi.
 - Apa itu Bahasa Pemrograman Indonesiaku?

@@ -104,9 +104,17 @@ body {
 /* ------------------------------------------------------------
    Reader dokumentasi (markdown via marked + typography plugin)
    ------------------------------------------------------------ */
-.doc-body :where(code)::before,
-.doc-body :where(code)::after {
+/* Tanpa :where(): Tailwind disisipkan sesudah berkas ini, jadi kekhususan yang
+   sama membuat backtick milik .prose menang. */
+.doc-body code::before,
+.doc-body code::after {
   content: none;
+}
+
+/* Warna komentar bawaan atom-one-dark hanya 3,2:1; WCAG AA minta 4,5:1. */
+.hljs-comment,
+.hljs-quote {
+  color: #9aa2b1;
 }
 
 .doc-body :where(pre) {

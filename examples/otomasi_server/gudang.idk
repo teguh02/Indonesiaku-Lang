@@ -1,0 +1,390 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Gudang: direktori tempat cadangan disimpan. SEMUA penghapusan berkas aplikasi
+# ini ada di sini, dan masing-masing hanya menyentuh jalur
+# <gudang>/<nama yang cocok polanya> yang berupa berkas atau direktori biasa.
+#
+#   .otomasi-server           penanda: tanpa ini direktori tidak pernah disentuh
+#   .kunci.db                 kunci antarproses
+#   .kerja-<acak>/            direktori kerja; sisa proses mati dibersihkan
+#   <nama>-<UTC>-<acak>.cad   wadah terenkripsi
+#   <nama>-<UTC>-<acak>.json  catatan ber-HMAC: waktu, ukuran, SHA-256
+#   <nama>-<UTC>-<acak>.hapus catatan yang cadangannya sedang dihapus
+
+impor berkas
+impor jalur
+impor json
+impor kripto
+impor bita
+impor pola
+impor tanggal_waktu
+dari wadah impor GalatRusak
+
+_PENANDA = ".otomasi-server"
+_MAKS_CATATAN = 4096
+_TOLERANSI_JAM = 3600
+
+kelas GalatGudang < Galat {
+    init(pesan) { diri.pesan = pesan }
+}
+
+# Proses lain sedang memakai gudang.
+kelas GalatTerkunci < GalatGudang { }
+
+# Pembaca tanpa kunci (daftar, pulihkan) bisa mendapati berkas yang baru saja
+# dihapus proses lain; itu sama dengan tidak ada catatan.
+fungsi _baca_json(j) {
+    variabel i = _info_lengkap(j)
+    jika i adalah kosong atau i[0] != "berkas" atau i[1] > _MAKS_CATATAN {
+        kembalikan kosong
+    }
+    coba {
+        kembalikan json.json_urai(baca_semua(j))
+    } kecuali e {
+        kembalikan kosong
+    }
+}
+
+fungsi _ada(j) {
+    kembalikan _info_lengkap(j) bukan adalah kosong
+}
+
+# Waktunya di masa depan: jam mesin pernah salah. Cadangan seperti ini tidak
+# ikut menghitung retensi, supaya tidak menggusur cadangan yang baru.
+fungsi _masa_depan(c) {
+    kembalikan c["waktu"] > waktu() + _TOLERANSI_JAM
+}
+
+# pilih_simpan(cadangan, aturan, offset) -> himpunan nama yang disimpan.
+# Untuk harian/mingguan/bulanan: cadangan terbaru dari masing-masing n periode
+# terakhir yang punya cadangan. Hari dihitung pada `offset` (menit dari UTC).
+fungsi pilih_simpan(cadangan, aturan, offset) {
+    variabel waktu_nama = {}
+    untuk c dalam cadangan { waktu_nama[c["nama"]] = c["waktu"] }
+    variabel periode = {
+        "terakhir": fungsi(n, w) { kembalikan n },
+        "harian": fungsi(n, w) { kembalikan (w + offset * 60) // 86400 },
+        # Hari 0 epoch adalah Kamis; +3 membuat minggu dimulai hari Senin.
+        "mingguan": fungsi(n, w) { kembalikan ((w + offset * 60) // 86400 + 3) // 7 },
+        "bulanan": fungsi(n, w) {
+            w = tanggal_waktu.dari_unix(w, offset)
+            kembalikan w.tahun * 12 + w.bulan
+        }
+    }
+    variabel simpan = himpunan()
+    untuk jenis_periode dalam periode {
+        variabel hitung = periode[jenis_periode]
+        variabel terpakai = himpunan()
+        # Nama memuat waktu UTC berlebar tetap: urut nama = urut waktu.
+        untuk n dalam terbalik(terurut(kunci(waktu_nama))) {
+            variabel p = hitung(n, waktu_nama[n])
+            jika panjang(terpakai) < aturan[jenis_periode] dan p tidak dalam terpakai {
+                tambah(terpakai, p)
+                tambah(simpan, n)
+            }
+        }
+    }
+    kembalikan simpan
+}
+
+fungsi sudah_disiapkan(direktori) {
+    kembalikan _ada(jalur.gabung(direktori, _PENANDA))
+}
+
+kelas Gudang {
+    init(direktori, nama, kunci_induk) {
+        diri.direktori = direktori
+        diri.nama = nama
+        # Kunci terpisah dari kunci isi, supaya satu tidak membocorkan yang lain.
+        diri._kunci_catatan = kripto.hkdf_sha256(kunci_induk, 32, "", "indk otomasi_server catatan v1")
+        diri._pola = pola.kompilasi(pola.lolos(nama) + "-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
+        diri._pola_kerja = pola.kompilasi("\\.kerja-[0-9a-f]{16}")
+        diri._kunci = kosong
+    }
+
+    jalur(nama_berkas) {
+        kembalikan jalur.gabung(diri.direktori, nama_berkas)
+    }
+
+    # siapkan(): menandai direktori kosong (atau baru) sebagai gudang.
+    siapkan() {
+        jika tidak _ada(diri.direktori) {
+            buat_direktori(diri.direktori)
+        }
+        jika _ada(diri.jalur(_PENANDA)) {
+            kembalikan diri._cek_penanda()
+        }
+        jika berkas.info(diri.direktori)["jenis"] != "direktori" atau isi_direktori(diri.direktori) != [] {
+            naikkan GalatGudang(f"gudang '{diri.direktori}' harus direktori kosong saat disiapkan")
+        }
+        tulis_semua(diri.jalur(_PENANDA), json.json_teks({"versi": 1, "nama": diri.nama}) + "\n")
+    }
+
+    _cek_penanda() {
+        jika tidak _ada(diri.direktori) atau berkas.info(diri.direktori)["jenis"] != "direktori" atau tidak _ada(diri.jalur(_PENANDA)) {
+            naikkan GalatGudang(f"'{diri.direktori}' bukan gudang; jalankan perintah siapkan")
+        }
+        variabel p = _baca_json(diri.jalur(_PENANDA))
+        jika jenis(p) != "kamus" atau ambil(p, "versi", kosong) != 1 atau ambil(p, "nama", kosong) != diri.nama {
+            naikkan GalatGudang(f"gudang '{diri.direktori}' milik cadangan dengan nama lain")
+        }
+    }
+
+    # _masuk_/_keluar_: kunci antarproses. Transaksi eksklusif SQLite dilepas
+    # sistem operasi bila proses mati, jadi tidak ada kunci basi. Tidak bisa
+    # diandalkan di NFS.
+    _masuk_() {
+        diri._cek_penanda()
+        variabel k = db_buka(diri.jalur(".kunci.db"))
+        coba {
+            db_eksekusi(k, "BEGIN EXCLUSIVE")
+        } kecuali Galat sebagai e {
+            db_tutup(k)
+            # SQLite tidak memberi kode galat terpisah, hanya teksnya.
+            jika "database is locked" dalam e.pesan {
+                naikkan GalatTerkunci("proses lain sedang memakai gudang ini")
+            }
+            naikkan GalatGudang("gudang tidak bisa dikunci: " + e.pesan)
+        }
+        diri._kunci = k
+        coba {
+            diri._buang_sisa()
+        } kecuali Galat sebagai e {
+            diri._keluar_()
+            naikkan e
+        }
+        kembalikan diri
+    }
+
+    _keluar_() {
+        db_tutup(diri._kunci)
+        diri._kunci = kosong
+    }
+
+    _wajib_terkunci() {
+        jika diri._kunci adalah kosong {
+            naikkan GalatGudang("operasi ini butuh kunci gudang")
+        }
+    }
+
+    # ---- direktori kerja: di gudang supaya rename ke nama akhir atomik
+
+    kerja() {
+        diri._wajib_terkunci()
+        kembalikan berkas.direktori_sementara(".kerja-", diri.direktori)
+    }
+
+    buang_kerja(j) {
+        diri._wajib_terkunci()
+        jika diri._pola_kerja.cocok_penuh(jalur.nama_dasar(j)) adalah kosong {
+            naikkan GalatGudang(f"bukan direktori kerja: {j}")
+        }
+        berkas.hapus_direktori_bertingkat(diri.jalur(jalur.nama_dasar(j)))
+    }
+
+    # Sisa proses yang mati. Kunci sudah dipegang, jadi tidak ada pemilik lain.
+    _buang_sisa() {
+        untuk n dalam isi_direktori(diri.direktori) {
+            jika diri._pola_kerja.cocok_penuh(n) bukan adalah kosong dan berkas.info(diri.jalur(n))["jenis"] == "direktori" {
+                diri.buang_kerja(n)
+            }
+            variabel b = jalur.pisah_ekstensi(n)
+            jika b[1] == ".hapus" dan diri.nama_sah(b[0]) dan diri.baca_catatan(diri.jalur(n), b[0]) bukan adalah kosong {
+                diri._tuntaskan_hapus(b[0])
+            }
+        }
+    }
+
+    # ---- catatan
+
+    # waktu_baru() -> detik Unix yang belum dipakai cadangan lain, supaya dua
+    # cadangan dalam satu detik tetap berurutan.
+    waktu_baru() {
+        variabel terpakai = [c["waktu"] untuk c dalam diri.daftar_cadangan()]
+        variabel w = ke_bulat(waktu())
+        selagi w dalam terpakai { w += 1 }
+        kembalikan w
+    }
+
+    nama_baru(detik) {
+        kembalikan diri.nama + "-" + format_tanggal_utc(detik) + "-" + kripto.token_heksa(4)
+    }
+
+    nama_sah(nama) {
+        kembalikan diri._pola.cocok_penuh(nama) bukan adalah kosong
+    }
+
+    _tanda(c) {
+        variabel isi = teks_gabung(["v1", c["nama"], ke_teks(c["waktu"]), ke_teks(c["ukuran"]), c["sha256"]], "\n")
+        kembalikan bita.ke_heksa(kripto.hmac_sha256(diri._kunci_catatan, isi))
+    }
+
+    # baca_catatan(j, nama) -> kamus, atau kosong bila tidak sah untuk `nama`.
+    baca_catatan(j, nama) {
+        variabel c = _baca_json(j)
+        jika jenis(c) != "kamus" {
+            kembalikan kosong
+        }
+        untuk k dalam ["nama", "sha256", "tanda"] {
+            jika jenis(ambil(c, k, kosong)) != "teks" { kembalikan kosong }
+        }
+        untuk k dalam ["waktu", "ukuran"] {
+            variabel v = ambil(c, k, kosong)
+            jika jenis(v) != "angka" atau ke_bulat(v) bukan adalah v { kembalikan kosong }
+        }
+        jika c["nama"] != nama atau tidak kripto.sama_aman(c["tanda"], diri._tanda(c)) {
+            kembalikan kosong
+        }
+        kembalikan c
+    }
+
+    # terbitkan(kerja, wadah, nama, waktu, segel): memindahkan wadah jadi ke
+    # nama akhirnya, lalu catatannya. Mati di antaranya meninggalkan .cad tanpa
+    # catatan: dilaporkan daftar(), tidak dihitung, dan tidak pernah dihapus.
+    terbitkan(kerja, wadah, nama, waktu_buat, hasil_segel) {
+        diri._wajib_terkunci()
+        variabel c = {"versi": 1, "nama": nama, "waktu": waktu_buat, "ukuran": hasil_segel["ukuran"], "sha256": hasil_segel["sha256"]}
+        c["tanda"] = diri._tanda(c)
+        variabel sementara = jalur.gabung(kerja, "catatan.json")
+        tulis_semua(sementara, json.json_teks(c) + "\n")
+        berkas.ganti_nama(wadah, diri.jalur(nama + ".cad"))
+        diri.pasang_catatan(sementara, nama)
+        kembalikan c
+    }
+
+    pasang_catatan(sementara, nama, timpa = salah) {
+        berkas.ganti_nama(sementara, diri.jalur(nama + ".json"), timpa = timpa)
+    }
+
+    # daftar_cadangan() -> daftar kamus terurut dari yang terlama:
+    # {"nama", "keadaan", "waktu", "ukuran", "sha256"}. Keadaan:
+    #   "sah"      catatan ber-HMAC cocok dan ukuran wadahnya sama
+    #   "rusak"    catatan tidak sah (juga: kunci lain) atau ukuran berbeda
+    #   "hilang"   ada catatan sah, wadahnya tidak ada
+    #   "tanpa catatan"
+    daftar_cadangan() {
+        diri._cek_penanda()
+        variabel isi = isi_direktori(diri.direktori)
+        variabel nama_nama = himpunan()
+        untuk n dalam isi {
+            variabel b = jalur.pisah_ekstensi(n)
+            jika b[1] dalam [".cad", ".json"] dan diri.nama_sah(b[0]) {
+                tambah(nama_nama, b[0])
+            }
+        }
+        kembalikan [diri._keadaan(n) untuk n dalam terurut(daftar(nama_nama))]
+    }
+
+    _keadaan(nama) {
+        variabel j = diri.jalur(nama + ".json")
+        variabel w = _info_lengkap(diri.jalur(nama + ".cad"))
+        variabel c = diri.baca_catatan(j, nama) jika _ada(j) selain kosong
+        variabel keadaan = "sah"
+        jika tidak _ada(j) {
+            keadaan = "tanpa catatan"
+        } jika_lain c adalah kosong {
+            keadaan = "rusak"
+        } jika_lain w adalah kosong {
+            keadaan = "hilang"
+        } jika_lain w[0] != "berkas" atau w[1] != c["ukuran"] {
+            keadaan = "rusak"
+        }
+        jika c adalah kosong {
+            c = {"nama": nama, "waktu": 0, "ukuran": 0, "sha256": ""}
+        }
+        c["keadaan"] = keadaan
+        kembalikan c
+    }
+
+    cari(nama) {
+        untuk c dalam diri.daftar_cadangan() {
+            jika c["nama"] == nama { kembalikan c }
+        }
+        naikkan GalatGudang(f"cadangan '{nama}' tidak ada di gudang")
+    }
+
+    terbaru() {
+        variabel sah = diri.yang_sah()
+        jika sah == [] {
+            naikkan GalatGudang("belum ada cadangan yang sah di gudang")
+        }
+        variabel wajar = [c untuk c dalam sah jika tidak _masa_depan(c)]
+        kembalikan wajar[-1] jika wajar != [] selain sah[-1]
+    }
+
+    yang_sah() {
+        kembalikan [c untuk c dalam diri.daftar_cadangan() jika c["keadaan"] == "sah"]
+    }
+
+    # utuh(c) -> benar bila seluruh isi wadah cocok dengan hash di catatannya.
+    utuh(c) {
+        kembalikan c["keadaan"] == "sah" dan berkas.sha256(diri.jalur(c["nama"] + ".cad")) == c["sha256"]
+    }
+
+    # ---- retensi
+
+    # rencana_retensi(aturan, offset, baru=kosong) -> (disimpan, dihapus), hanya
+    # yang sah dan tidak bertanggal masa depan. `baru` selalu disimpan, juga
+    # bila jam yang mundur membuatnya tampak lama.
+    rencana_retensi(aturan, offset, baru = kosong) {
+        variabel sah = [c untuk c dalam diri.yang_sah() jika tidak _masa_depan(c)]
+        variabel simpan = pilih_simpan(sah, aturan, offset)
+        jika baru bukan adalah kosong { tambah(simpan, baru) }
+        kembalikan ([c untuk c dalam sah jika c["nama"] dalam simpan], [c untuk c dalam sah jika c["nama"] tidak dalam simpan])
+    }
+
+    retensi(aturan, offset, baru = kosong) {
+        diri._wajib_terkunci()
+        variabel r = diri.rencana_retensi(aturan, offset, baru)
+        jika r[1] == [] {
+            kembalikan []
+        }
+        # Dari yang terbaru; berhenti di yang pertama utuh.
+        variabel aman = salah
+        untuk c dalam terbalik(r[0]) {
+            jika diri.utuh(c) {
+                aman = benar
+                hentikan
+            }
+        }
+        jika tidak aman {
+            naikkan GalatRusak("tidak ada cadangan yang akan disimpan lolos pemeriksaan hash; tidak ada yang dihapus")
+        }
+        untuk c dalam r[1] {
+            diri._hapus(c["nama"])
+        }
+        kembalikan [c["nama"] untuk c dalam r[1]]
+    }
+
+    # Catatannya diganti nama dulu sebagai tanda niat: penghapusan yang
+    # terputus dituntaskan pemegang kunci berikutnya, dan tidak pernah tampak
+    # sebagai cadangan yang hilang.
+    _hapus(nama) {
+        berkas.ganti_nama(diri.jalur(nama + ".json"), diri.jalur(nama + ".hapus"))
+        diri._tuntaskan_hapus(nama)
+    }
+
+    _tuntaskan_hapus(nama) {
+        diri._wajib_terkunci()
+        untuk akhiran dalam [".cad", ".hapus"] {
+            variabel j = diri.jalur(nama + akhiran)
+            variabel i = _info_lengkap(j)
+            jika i bukan adalah kosong {
+                jika i[0] != "berkas" {
+                    naikkan GalatGudang(f"'{j}' bukan berkas biasa; tidak dihapus")
+                }
+                hapus_berkas(j)
+            }
+        }
+    }
+}
+
+# format_tanggal_utc(1798387841) -> "20261227T144041Z"
+fungsi format_tanggal_utc(detik) {
+    variabel t = tanggal_waktu.dari_unix(detik, 0).iso()  # 2026-12-27T14:40:41...
+    kembalikan ganti(ganti(t[: 19], "-", ""), ":", "") + "Z"
+}

@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Salinan di luar mesin: kirim ke server FTPS, ambil dari server HTTPS.
+
+impor berkas
+impor ftp
+impor jalur
+impor jaringan
+dari gudang impor GalatGudang
+dari wadah impor GalatRusak
+
+_JEDA_MAKS = 300
+
+# dengan_ulang(apa, aturan, pencatat, f) -> f(), dicoba lagi dengan jeda yang
+# berlipat dua. Yang pasti gagal lagi (login, izin) tidak diulang.
+# Sertifikat salah ikut diulang: `ftp` dan `jaringan` tidak membedakannya dari
+# koneksi putus. Sandi belum dikirim pada tahap itu.
+fungsi dengan_ulang(apa, aturan, pencatat, f) {
+    variabel jeda = aturan["jeda"]
+    variabel ke = 1
+    selagi benar {
+        coba {
+            kembalikan f()
+        } kecuali GalatOS sebagai e {
+            jika ke >= aturan["percobaan"] atau tidak _layak_diulang(e) {
+                naikkan e
+            }
+            pencatat.peringatan(f"{apa} gagal, akan dicoba lagi", {"galat": e.pesan, "percobaan": ke, "jeda_detik": jeda})
+        }
+        henti(jeda)
+        jeda = min(jeda * 2, _JEDA_MAKS)
+        ke += 1
+    }
+}
+
+fungsi _layak_diulang(e) {
+    jika adalah_instansi(e, GalatIzin) atau adalah_instansi(e, ftp.GalatKeamananFtp) {
+        kembalikan salah
+    }
+    jika adalah_instansi(e, ftp.GalatBalasanFtp) {
+        # Mengulang login yang ditolak bisa mengunci akunnya.
+        kembalikan e.sementara dan tidak adalah_instansi(e, ftp.GalatAutentikasiFtp)
+    }
+    kembalikan benar
+}
+
+# kirim(g, k, ulang, pencatat) -> daftar nama yang baru dikirim. Yang sudah
+# lengkap di server dilewati, jadi pengiriman yang gagal kemarin disusulkan.
+# Satu cadangan bermasalah tidak menahan yang lain; galatnya dinaikkan di akhir.
+fungsi kirim(g, k, ulang, pencatat) {
+    variabel terkirim = []
+    variabel masalah = {}
+    dengan_ulang("pengiriman FTPS", ulang, pencatat, fungsi() {
+            dengan ftp.Klien(k["host"], port = k["port"], pengguna = k["pengguna"], sandi = k["sandi"]) sebagai s {
+                variabel ada = {}
+                untuk e dalam s.daftar(k["direktori"]) {
+                    ada[e["nama"]] = e["ukuran"]
+                }
+                untuk c dalam g.yang_sah() {
+                    coba {
+                        jika _kirim_satu(g, s, k["direktori"], c, ada) {
+                            tambah(terkirim, c["nama"])
+                            pencatat.info("cadangan terkirim", {"cadangan": c["nama"], "ukuran": c["ukuran"]})
+                        }
+                    } kecuali (GalatGudang, GalatRusak) sebagai e {
+                        masalah[c["nama"]] = e
+                    }
+                }
+            }
+        })
+    untuk nama dalam masalah {
+        pencatat.galat("cadangan tidak dikirim", {"cadangan": nama, "galat": masalah[nama].pesan})
+    }
+    jika panjang(masalah) > 0 {
+        naikkan masalah[kunci(masalah)[-1]]
+    }
+    kembalikan terkirim
+}
+
+fungsi _kirim_satu(g, s, dir_jauh, c, ada) {
+    variabel perlu = []
+    # Catatan terakhir: adanya .json di server berarti wadahnya sudah lengkap.
+    untuk akhiran dalam [".cad", ".json"] {
+        variabel n = c["nama"] + akhiran
+        variabel ukuran = jalur.ukuran(g.jalur(n))
+        jika n tidak dalam ada {
+            tambah(perlu, n)
+        } jika_lain ada[n] bukan adalah kosong dan ada[n] != ukuran {
+            naikkan GalatGudang(f"'{n}' di server berukuran {ada[n]} bita, seharusnya {ukuran}; tidak ditimpa")
+        }
+    }
+    jika perlu == [] {
+        kembalikan salah
+    }
+    jika tidak g.utuh(c) {
+        naikkan GalatRusak(f"cadangan '{c['nama']}' rusak; tidak dikirim")
+    }
+    untuk n dalam perlu {
+        variabel tujuan = jalur.gabung(dir_jauh, n)
+        s.unggah(g.jalur(n), tujuan + ".sebagian")
+        s.ganti_nama(tujuan + ".sebagian", tujuan)
+    }
+    kembalikan benar
+}
+
+# ambil_cadangan(g, u, nama, ulang, pencatat) -> catatan. Catatannya diunduh
+# dan diperiksa HMAC-nya dulu; ukuran dan SHA-256 wadah diambil dari sana.
+fungsi ambil_cadangan(g, u, nama, ulang, pencatat) {
+    jika tidak g.nama_sah(nama) {
+        naikkan GalatGudang(f"bukan nama cadangan: {repr(nama)}")
+    }
+    variabel kepala = {"Authorization": "Bearer " + u["token"]} jika u["token"] != "" selain kosong
+    variabel kerja = g.kerja()
+    coba {
+        variabel sementara = jalur.gabung(kerja, "catatan.json")
+        dengan_ulang("unduhan catatan", ulang, pencatat, fungsi() {
+                jaringan.unduh(u["url"] + "/" + nama + ".json", sementara, maks_ukuran = 4096, kepala = kepala)
+            })
+        variabel c = g.baca_catatan(sementara, nama)
+        jika c adalah kosong {
+            naikkan GalatRusak(f"catatan '{nama}' dari server tidak sah atau kuncinya lain")
+        }
+        # Salinan lokal yang rusak diganti; SHA-256 diperiksa sebelum mengganti.
+        # Yang sudah benar (terputus sebelum catatannya terpasang) dipakai.
+        variabel cad = g.jalur(nama + ".cad")
+        variabel i = _info_lengkap(cad)
+        jika i adalah kosong atau i[0] != "berkas" atau i[1] != c["ukuran"] atau berkas.sha256(cad) != c["sha256"] {
+            dengan_ulang("unduhan cadangan", ulang, pencatat, fungsi() {
+                    jaringan.unduh(u["url"] + "/" + nama + ".cad", cad, timpa = benar, maks_ukuran = c["ukuran"],
+                        sha256 = c["sha256"], kepala = kepala, lanjutkan = benar)
+                })
+        }
+        g.pasang_catatan(sementara, nama, timpa = benar)
+        kembalikan c
+    } akhirnya {
+        g.buang_kerja(kerja)
+    }
+}

@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Salin menjadi otomasi.toml. Setiap kunci bisa ditimpa lingkungan, misalnya
+# simpan.harian oleh OTOMASI_SIMPAN_HARIAN.
+nama = "toko"
+gudang = "/var/cadangan/toko"
+# Di luar gudang. Simpan salinannya di luar mesin ini.
+berkas_kunci = "/etc/otomasi/toko.kunci"
+offset = "+07:00"
+
+[direktori]
+unggahan = "/srv/toko/unggahan"
+
+# Disalin sebagai snapshot yang konsisten, walau sedang ditulis.
+[basis_data]
+toko = "/srv/toko/toko.db"
+
+[simpan]
+terakhir = 3
+harian = 7
+mingguan = 4
+bulanan = 6
+
+[ulang]
+percobaan = 3
+jeda = 5            # detik, berlipat dua
+
+# Kosongkan host bila tidak dipakai. Sandinya lewat OTOMASI_FTPS_SANDI.
+[ftps]
+host = ""
+pengguna = "cadangan"
+direktori = "/toko"
+
+# Untuk perintah ambil. Token Bearer lewat OTOMASI_UNDUH_TOKEN.
+[unduh]
+url = ""
+
+[jadwal]
+cron = "0 2 * * *"

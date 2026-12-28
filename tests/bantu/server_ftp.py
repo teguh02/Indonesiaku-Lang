@@ -259,12 +259,12 @@ class Sesi:
                 self.kirim("500 tidak dikenal")
 
 
-def layani(dir_, nama, pendengar):
+def layani(dir_, nama, pendengar, kelas=Sesi):
     while True:
         s, _ = pendengar.accept()
 
         def satu(s=s):
-            sesi = Sesi(dir_, nama, s)
+            sesi = kelas(dir_, nama, s)
             try:
                 sesi.jalan()
             except (OSError, ConnectionError, ssl.SSLError) as e:
@@ -297,4 +297,5 @@ def utama(dir_):
     time.sleep(300)
 
 
-utama(sys.argv[1])
+if __name__ == "__main__":
+    utama(sys.argv[1])

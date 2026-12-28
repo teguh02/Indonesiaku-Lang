@@ -8,7 +8,7 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
 
 # Rencana Fitur: validasi aplikasi dunia nyata
 
-- **Status:** dikerjakan. Aplikasi 1 (administrasi mahasiswa SSR) dan 2 (REST API perpustakaan) selesai; aplikasi 3 (otomasi server) belum dimulai.
+- **Status:** dikerjakan. Aplikasi 1 (administrasi mahasiswa SSR) dan 2 (REST API perpustakaan) selesai; 3 (otomasi server) selesai kecuali SSH/SFTP, yang belum ada di bahasa ini. Uji beban panjang belum.
 - **Target versi:** 1.9.0
 - **Pemilik:** milestone lintas fase di [ROADMAP](../ROADMAP.md)
 
@@ -173,10 +173,68 @@ sesekali satu permintaan menunggu sampai sekitar satu detik di Linux. Memori
 diukur sesudah 100 permintaan pemanasan; uji sesingkat ini tidak bisa
 membuktikan tidak ada kebocoran jangka panjang.
 
-## 4b. Aplikasi 3
+## 4b. Aplikasi 3: otomasi server
 
-Matriksnya ditulis saat aplikasinya dibuat. Mengisinya sekarang hanya akan
-menebak.
+`examples/otomasi_server/`, rencana dan keputusannya di
+[otomasi_server.md](selesai/otomasi_server.md). Bukti di bawah menunjuk bagian
+`tests/otomasi_server.sh` (`lokal`, `retensi`, `proses`, `jaringan`, `jadwal`).
+
+### Kebutuhan aplikasi
+
+| Kebutuhan | Status | Bukti |
+|---|---|---|
+| Mencadangkan direktori dan SQLite yang sedang ditulis | tersedia | `lokal`; snapshot lewat `VACUUM INTO` |
+| Arsip terenkripsi, dibaca ulang sebelum dianggap jadi | sebagian | `lokal`; format wadah bertahapnya ditulis aplikasi, bukan `kripto` |
+| Memori tidak mengikuti ukuran berkas | tersedia | `proses`; 120 MB dengan ruang alamat 64 MB (Linux) |
+| Retensi yang tidak menghapus berkas asing dan cadangan sah terakhir | tersedia | `retensi` |
+| Pemulihan sama persis ke direktori baru | sebagian | `lokal`; izin, pemilik, waktu ubah, dan tautan tidak dipulihkan |
+| Wadah, catatan, atau kunci rusak ditolak | tersedia | `lokal` |
+| Dua proses, `kill -9` di tengah, disk penuh | tersedia | `proses`; kuncinya menumpang SQLite |
+| Kirim lewat FTPS, putus, ulang dengan jeda | tersedia | `jaringan` |
+| Unduh lewat HTTPS dengan SHA-256, lanjut setelah putus | tersedia | `jaringan` |
+| Jadwal cron | tersedia | `jadwal` |
+| Log JSON tanpa rahasia, kode keluar per sebab | tersedia | semua bagian |
+| SSH/SFTP dengan verifikasi kunci host | belum | tidak ada modulnya; tidak ditiru lewat perintah `ssh` |
+
+### Bug pustaka yang ditemukan
+
+Tidak ada bug baru yang membuat pustaka menyimpang dari dokumentasinya. Yang
+ditemukan adalah kemampuan yang belum ada, didaftar di bawah.
+
+### Celah yang masih ada
+
+| Celah | Status | Reproduksi | Pemilik |
+|---|---|---|---|
+| SSH/SFTP | belum | `impor ssh` → modul tidak ditemukan | Fase 17 |
+| Kunci antarproses (`flock`) | belum | tidak ada fungsinya; aplikasi memakai `BEGIN EXCLUSIVE` SQLite | Fase 17 |
+| `fsync` dan ruang disk bebas | belum | tidak ada fungsinya; mati listrik sesaat sesudah cadangan jadi bisa merusaknya | Fase 23 |
+| Enkripsi berkas bertahap di `kripto` | belum | `aead_enkripsi` hanya menerima seluruh isi sekaligus | Fase 18 |
+| Galat disk penuh tidak menyebut "disk penuh" | belum | `aliran.buka("/dev/full", "t")`, tulis, tutup → `gagal ditulis` | Fase 23 |
+| `GalatUnduhan` tanpa kode status; sertifikat salah tidak dibedakan dari koneksi putus, juga di `ftp` | belum | unduh URL yang 404, lalu yang 503: hanya teks pesannya yang berbeda, jadi 404 ikut diulang | Fase 17 |
+| `arsip.buat` menimpa tujuan yang ada, dan galat tulisnya `GalatArsip`, bukan `GalatOS` | belum | panggil dua kali dengan jalur yang sama | Fase 23 |
+| `arsip.buat` melewati tautan dan berkas khusus tanpa memberi tahu | belum | arsipkan direktori berisi symlink; aplikasi menyalin sendiri supaya bisa melaporkannya | Fase 23 |
+| Satu nama berisi `:`, `\`, atau bita bukan UTF-8 menggagalkan seluruh `arsip.buat` | belum | arsipkan direktori Linux yang berisi `log 10:30.txt`; aplikasi menulisnya sebagai `%3A` dan membaliknya saat memulihkan (`lokal`) | Fase 23 |
+| `arsip.ekstrak` bawaannya menolak arsip sendiri yang mudah dimampatkan | belum | arsipkan 3 MB nol, lalu ekstrak → rasio melebihi 200; aplikasi menaikkan batasnya | Fase 23 |
+| Arsip tidak memulihkan izin, pemilik, dan waktu ubah | belum | `chmod 700` sebuah berkas, arsipkan, ekstrak | Fase 23 |
+| Membuka SQLite hanya-baca; kode galat SQLite | belum | `db_buka("salah.db")` membuat berkas kosong; "terkunci" hanya dikenali dari teksnya | Fase 10 |
+| Berkas baca-saja menggagalkan `hapus_direktori_bertingkat` di Windows | tidak didukung | terdokumentasi di `07_PUSTAKA_STANDAR.md` §2.33 | Fase 17 |
+| Argumen posisi yang opsional di `cli` | belum | `argumen("nama", wajib=salah)` tetap menuntut nilai; aplikasi memakai `--nama` | Fase 25 |
+| `konfigurasi` tidak menolak kunci tak dikenal, dan tanpa `min`/`maks` | belum | `harain = 7` lolos dari `muat()` | Fase 24 |
+| `terurut` untuk daftar berisi daftar atau tupel | belum | `terurut([[2, "a"], [1, "b"]])` → galat | Fase 19 |
+| `kecuali modul.Galat` | belum | galat kompilasi; perlu `dari modul impor Galat` | Fase 7 |
+| SIGTERM | belum | `kill PID` saat mencadangkan meninggalkan `.kerja-*` sampai perintah berikutnya | Fase 22 |
+
+### Pengukuran
+
+Satu berkas acak, satu kali jalan, laptop yang dipakai sesi lain juga
+(2026-12-27). `cadangkan` mencakup verifikasi baca ulang. Hanya laporan.
+
+| Lingkungan | Ukuran | `cadangkan` | `pulihkan` | Memori puncak |
+|---|---|---|---|---|
+| Windows 11 | 1 MB | 0,7 s | 0,3 s | 19,4 MB |
+| Windows 11 | 100 MB | 36,3 s | 12,5 s | 16,4 MB |
+| Linux (WSL 2) | 1 MB | 0,2 s | 0,1 s | 15,1 MB |
+| Linux (WSL 2) | 100 MB | 16,7 s | 6,8 s | 13,3 MB |
 
 ## 5. Pengujian
 
@@ -186,6 +244,7 @@ menebak.
   `src/native.c` dan `src/sistem.c` disentuh.
 - `tests/api_perpustakaan.sh` di Linux, macOS, dan Windows;
   `tests/api_perpustakaan_pg.sh` di mesin dengan Docker.
+- `tests/otomasi_server.sh` di Linux, macOS, dan Windows.
 - Tampilan diperiksa di peramban pada lebar desktop dan 375 px.
 
 Langkah 6 milestone baru sebagian: latensi dan memori REST API sudah dilaporkan

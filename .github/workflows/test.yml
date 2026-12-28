@@ -253,6 +253,46 @@ jobs:
           done
           exit $rc
 
+  # Matriks kompiler untuk host yang memakai libindk.a. Pustakanya dibangun
+  # satu kompiler, host-nya oleh semuanya: ABI C harus sama di antara mereka.
+  # ABI_CC/ABI_CXX membuat kompiler yang hilang menjadi kegagalan, bukan LEWAT.
+  abi:
+    name: ABI embedding (${{ matrix.pustaka }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        pustaka: [gcc-12, clang-18]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make gcc-12 g++-12 gcc-14 g++-14 clang-16 clang-18
+
+      - name: ABI and embedding tests
+        env:
+          ABI_CC: gcc-12 gcc-14 clang-16 clang-18
+          ABI_CXX: g++-12 g++-14 clang++-16 clang++-18
+        run: |
+          make CC=${{ matrix.pustaka }} libindk.a
+          bash tests/abi.sh
+          CC=${{ matrix.pustaka }} bash tests/embedding.sh
+
+      - name: Same tests under ASan + UBSan + stress GC
+        env:
+          SAN: -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          make clean
+          make CC=${{ matrix.pustaka }} EXTRA_CFLAGS="$SAN -DDEBUG_STRESS_GC" libindk.a
+          ABI_CC=${{ matrix.pustaka }} ABI_CXX="$(echo ${{ matrix.pustaka }} | sed 's/gcc/g++/; s/clang/clang++/')" \
+            ABI_FLAGS="$SAN" bash tests/abi.sh
+          CC=${{ matrix.pustaka }} EMBED_FLAGS="$SAN" bash tests/embedding.sh
+
   valgrind:
     name: Valgrind leak check
     runs-on: ubuntu-latest
@@ -516,6 +556,7 @@ jobs:
           for t in tests/builtin_konsisten.sh \
                    tests/referensi_api.sh \
                    tests/lokalisasi_cldr.sh \
+                   tests/tutorial.sh \
                    tests/acak_aman.sh \
                    tests/test_anotasi_bytecode.sh \
                    tests/test_baris_panjang.sh \
@@ -534,6 +575,7 @@ jobs:
                    tests/templat_diagnosis.sh \
                    tests/sandbox.sh \
                    tests/embedding.sh \
+                   tests/abi.sh \
                    tests/web_kuki_sesi.sh \
                    tests/web_csrf.sh \
                    tests/web_auth.sh \
@@ -544,6 +586,7 @@ jobs:
                    tests/keamanan_app.sh \
                    tests/administrasi_mahasiswa.sh \
                    tests/api_perpustakaan.sh \
+                   tests/otomasi_server.sh \
                    tests/versi_konsisten.sh \
                    tests/http_pengalihan_server.sh \
                    tests/tls_lokal.sh \
