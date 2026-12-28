@@ -907,6 +907,9 @@ void initVM() {
     defineNative("_buat_eksklusif", nativeFnBuatEksklusif);
     defineNative("_hapus_tautan", nativeFnHapusTautan);
     defineNative("_sha256_berkas", nativeFnSha256Berkas);
+    defineNative("_baca_potongan", nativeFnBacaPotongan);
+    defineNative("_tls_mulai_sesi", nativeFnTlsMulaiSesi);
+    defineNative("_soket_akhiri_tulis", nativeFnSoketAkhiriTulis);
     defineNative("_soket_baca_kepala", nativeFnSoketBacaKepala);
 
     // Atribut dinamis (setattr/getattr/hasattr).

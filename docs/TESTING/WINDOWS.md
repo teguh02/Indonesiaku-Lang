@@ -2583,6 +2583,72 @@ Kopi ☕ a;b.png 89504e470d0a1a0aff00
 
 Byte pertama PNG (`89`) sering hilang di versi lama, dan `é` pernah menjadi `Ã©`.
 
+#### FTP-01 — Modul `ftp`: bawaan aman dan validasi (tanpa server)
+
+Berkas `FTP-01.idk`:
+
+```indonesiaku
+# Bawaan FTPS dan aturan yang diperiksa sebelum koneksi dibuka
+impor ftp
+k = ftp.Klien("ftp.contoh.id", pengguna="toko", sandi="RAHASIA")
+cetak(k.keamanan, k.port)
+fungsi gagal(f) {
+    coba { f() } kecuali Galat sebagai e { cetak(e.pesan) }
+}
+gagal(fungsi() { ftp.Klien("ftp.contoh.id", keamanan="ssl") })
+gagal(fungsi() { ftp.Klien("ftp.contoh.id", pengguna="toko") })
+gagal(fungsi() { k.daftar("/") })
+cetak(adalah_instansi(ftp.GalatFtp("x"), GalatOS))
+```
+
+Jalankan `indk FTP-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+tls 21
+Klien(): keamanan harus "tls" atau "polos"
+Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)
+klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()
+benar
+```
+
+stderr kosong. Tidak butuh internet. Transfer, TLS, dan server yang rusak
+diuji otomatis oleh `tests/ftp_server.sh`.
+
+#### FTP-02 — Penyuntikan perintah FTP lewat jalur ditolak
+
+Berkas `FTP-02.idk`:
+
+```indonesiaku
+# CRLF di jalur tidak boleh menjadi perintah DELE kedua
+impor ftp
+cetak("sebelum")
+ftp.Klien("ftp.contoh.id").hapus("/a\r\nDELE /b")
+cetak("tidak tercetak")
+```
+
+Jalankan `indk FTP-02.idk`. **Kode keluar: `70`.**
+
+stdout yang diharapkan:
+
+```text
+sebelum
+```
+
+stderr yang diharapkan:
+
+```text
+hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\nDELE /b"
+[baris 84, kolom 116] dalam _jalur_jauh()
+    … memuat karakter kontrol: {repr(nilai)}")
+                                             ^
+[baris 867, kolom 50] dalam hapus()
+[baris 4, kolom 49] dalam skrip
+```
+
+Nomor baris pada jejak menunjuk `pustaka/ftp.idk`.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2657,6 +2723,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-26 | `jaringan.unduh` ke tujuan ber-backslash | Git Bash: `bash tests/unduh_server.sh` dengan `indk` rilis di akar repo. Skenario "jalur OS" memakai tujuan seperti `C:\Users\…\w.bin` | `ok   jaringan.unduh() terhadap server lokal` |
 | WIN-23 | Modul `surel` terhadap server SMTP lokal (Fase 21) | Git Bash: `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 | WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
+| WIN-25 | Modul `ftp` terhadap server FTP/FTPS lokal (Fase 17) | Git Bash: `bash tests/ftp_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   ftp terhadap server FTP/FTPS lokal` |
 
 ## 7. Hasil uji terakhir — `1.6.2`, 2026-11-11
 

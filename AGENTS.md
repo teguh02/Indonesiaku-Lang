@@ -646,6 +646,20 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   match offset, total AND validator must restart from zero, never append. A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
+- **FTP/FTPS (Fase 17) is `pustaka/ftp.idk`.** Every command goes through
+  `_perintah()` (rejects control characters, refuses unsolicited replies); the
+  data channel always connects to `soket_alamat_peer(control)`, never to the
+  address in a PASV reply. Any failure mid-transfer must close the control
+  channel, or later replies are off by one. FTPS data channels must resume the
+  control session (`_tls_mulai_sesi(data, control)`): vsftpd/ProFTPD refuse them
+  otherwise. In TLS 1.3 the session exists only after a ticket arrives, which
+  `mbedtls_ssl_read` reports as WANT_READ -- the same code as a socket timeout;
+  `terimaBita` in `src/tls.c` is the only place that can tell them apart. Our
+  sockets always block, but mbedTLS reports their timeout as a broken connection,
+  so `terimaBita`/`kirimBita` map it to WANT_*; never `continue` on that, or a
+  silent peer hangs the program. End an upload with
+  `_soket_akhiri_tulis` and read to EOF before closing, or unread tickets turn
+  the close into an RST that drops the tail.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
   (MIME, no network).** Every header value goes through `_satu_baris` and every
   command through `_perintah`, which both reject CR/LF -- never write to the

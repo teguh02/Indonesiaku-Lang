@@ -26,6 +26,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   dihitung atas seluruh berkas dan tujuan tetap diganti secara atomik. Tanpa
   opsi ini perilakunya tidak berubah. Hasil `unduh()` mendapat kunci
   `"dilanjutkan_dari"`. Panduan: `07_PUSTAKA_STANDAR.md` §2.34.
+- **Klien FTP/FTPS: modul `ftp` (Fase 17 langkah 4, V1).** `ftp.Klien` untuk
+  daftar direktori, unduh, unggah, ganti nama, hapus, dan buat direktori lewat
+  mode pasif. Bawaannya FTPS eksplisit dengan sertifikat terverifikasi dan
+  kanal data terenkripsi; server yang menolaknya adalah galat. FTP polos hanya
+  dengan `keamanan="polos"` dan selalu memperingatkan. Sesi TLS diteruskan ke
+  kanal data, alamat IP dari `PASV` diabaikan, CR/LF di jalur ditolak, unduhan
+  mengganti berkas secara atomik, dan sandi tidak pernah muncul di galat.
+  **Belum ada:** FTPS implisit, mode aktif, resume, hapus direktori, SFTP.
+  Diuji `tests/ftp_server.sh`. Panduan: `07_PUSTAKA_STANDAR.md` §2.40.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
@@ -110,6 +119,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diperbaiki
 
+- **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
+  diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
+  berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
+  untuk HTTPS, SMTP, dan Redis juga. Diuji `tests/ftp_server.sh`.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.

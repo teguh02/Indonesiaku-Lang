@@ -3561,8 +3561,8 @@ untuk percobaan dalam rentang(5) {
 > **Belum tersedia:** batas waktu untuk
 > *membuka* koneksi dan batas waktu total (yang ada adalah batas per operasi
 > baca/tulis), serta HTTP/1.1 *chunked* (permintaan dikirim sebagai HTTP/1.0,
-> jadi server tidak boleh memakainya). FTP/FTPS, SSH, dan SFTP direncanakan
-> (Fase 17 langkah 4–6) dan belum ada.
+> jadi server tidak boleh memakainya). SSH dan SFTP direncanakan
+> (Fase 17 langkah 5–6) dan belum ada; untuk FTP/FTPS lihat §2.40.
 
 ### 2.35 `pustaka/surel.idk` — mengirim email (SMTP)
 
@@ -4000,6 +4000,93 @@ untuk isi dalam ["[db]\nsandi = rahasia123", "[a]\n[a]", "a = 1\na = 2"] {
 
 > **Belum tersedia:** YAML dan sintaks baru TOML 1.1 (tabel sebaris beberapa
 > baris, escape `\e` dan `\xHH`, detik opsional).
+
+### 2.40 `pustaka/ftp.idk` — klien FTP/FTPS
+
+Memindahkan berkas ke dan dari server FTP. Tersedia sejak rilis sesudah 1.8.0
+(Fase 17 langkah 4).
+
+```indonesiaku
+impor ftp
+
+fungsi tukar_berkas() {
+    dengan ftp.Klien("ftp.contoh.id", pengguna="toko",
+                     sandi=ambil_lingkungan("FTP_SANDI")) sebagai k {
+        untuk e dalam k.daftar("/masuk") {
+            cetak(e["nama"], e["jenis"], e["ukuran"])
+        }
+        k.unduh("/masuk/stok.csv", "stok.csv", timpa=benar, maks_ukuran=10000000)
+
+        # Unggah ke nama lain dulu: unggahan yang putus tidak merusak yang lama.
+        k.unggah("nota.pdf", "/keluar/nota.baru")
+        k.ganti_nama("/keluar/nota.baru", "/keluar/nota.pdf")
+    }
+}
+cetak("siap")      # panggil tukar_berkas() dengan server Anda
+```
+
+**Aman secara bawaan.** Koneksi memakai FTPS eksplisit (`AUTH TLS`): sertifikat
+server selalu diverifikasi, sandi baru dikirim sesudah TLS aktif, dan isi berkas
+ikut dienkripsi. Server yang tidak mendukungnya menghasilkan
+`GalatKeamananFtp`; klien tidak pernah beralih diam-diam ke koneksi polos.
+Untuk CA internal, isi variabel lingkungan `INDK_CA_BUNDLE`.
+
+**FTP polos** hanya untuk server lama di jaringan tepercaya. Sandi dan isi
+berkas bisa dibaca siapa pun di jalurnya, jadi harus diminta terang-terangan
+dan setiap koneksi menulis peringatan ke stderr:
+
+```indonesiaku-takjalan
+ftp.Klien("192.168.1.20", pengguna="u", sandi=s, keamanan="polos")
+```
+
+| Metode | Keterangan |
+|--------|-----------|
+| `Klien(host, port=21, pengguna, sandi, keamanan="tls", batas_waktu=30)` | Tanpa `pengguna` dan `sandi`: login anonim. `batas_waktu` dalam detik per operasi soket dan per balasan |
+| `sambung()` / `tutup()` | Dipanggil otomatis oleh `dengan` |
+| `daftar(jalur=".")` | Daftar kamus `nama`, `jenis` (`"berkas"`, `"direktori"`, `"tautan"`, `"lain"`), `ukuran`, `waktu_ubah` (ISO 8601 UTC). Yang tidak diberikan server bernilai `kosong` |
+| `ukuran(jalur)` | Bita, atau `kosong` bila server tidak mendukung `SIZE` |
+| `unduh(jauh, lokal, timpa=salah, maks_ukuran, sha256, kemajuan)` | Kamus `jalur`, `ukuran`, `sha256`. Tujuan hanya diganti sesudah transfer terbukti lengkap |
+| `unggah(lokal, jauh, maks_ukuran, kemajuan)` | Jumlah bita. **Menimpa** berkas di server |
+| `ganti_nama(asal, tujuan)`, `hapus(jalur)`, `buat_direktori(jalur)` | Operasi di server |
+
+`kemajuan(terkirim, total)` dipanggil tiap potongan; kembalikan `salah` untuk
+membatalkan. Berkas besar tidak dimuat ke memori.
+
+**Galat.** Semuanya turunan `GalatFtp`, yang turunan `GalatOS`:
+
+| Kelas | Kapan |
+|-------|-------|
+| `GalatKeamananFtp` | Server menolak TLS atau perlindungan kanal data |
+| `GalatSambunganFtp` | Koneksi, sertifikat, batas waktu, balasan rusak, transfer terputus |
+| `GalatAutentikasiFtp` | Login ditolak |
+| `GalatBalasanFtp` | Server menolak perintah; lihat `.kode` dan `.sementara` (benar untuk 4xx) |
+| `GalatTransferFtp` | Batas ukuran, dibatalkan, SHA-256 salah, tujuan sudah ada |
+
+```indonesiaku
+dari ftp impor Klien, GalatBalasanFtp, GalatFtp
+
+fungsi hapus_bila_ada(k, jalur_jauh) {
+    coba {
+        k.hapus(jalur_jauh)
+    } kecuali GalatBalasanFtp sebagai e {
+        jika e.kode != 550 { naikkan e }
+    }
+}
+
+coba {
+    Klien("ftp.contoh.id").hapus("/a\r\nDELE /b")
+} kecuali Galat sebagai e {
+    cetak(e.pesan)      # CR/LF ditolak: tidak bisa menjadi perintah kedua
+}
+```
+
+Koneksi yang gagal di tengah transfer ditutup; panggil `sambung()` untuk
+mencoba lagi. Ditolak (`GalatIzin`) di `--sandbox`.
+
+> **Belum tersedia:** FTPS implisit (port 990), mode aktif, melanjutkan
+> transfer, menghapus direktori, dan batas waktu untuk *membuka* koneksi.
+> **SFTP bukan FTPS**: SFTP berjalan di atas SSH dan masih direncanakan
+> (Fase 17 langkah 5–6).
 
 ### 2.42 `pustaka/antrean.idk` — antrean tugas latar belakang
 

@@ -246,6 +246,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `http.server` | `http.server` | 🟡 `pustaka/http.idk` + `todo_server.idk` | P2 |
 | `urllib.request.urlopen` / `http.client` | `http_ambil(url)` (klien) | ✅ `http://` saja, `Respons`, `GalatJaringan` | HTTPS butuh TLS (embed mbedTLS) → P3 |
 | `urllib.parse` (`quote`, `urlencode`, `urlparse`) | `url.kutip`, `url.enkode_kueri`, `url.urai` | | P2 |
+| `ftplib` | `ftp` | ✅ `pustaka/ftp.idk` (FTPS bawaan) | |
 | `smtplib`, `email` | `surel` | ✅ `pustaka/surel.idk` (kirim saja) | |
 
 ## 16. Pengujian & pengembangan
