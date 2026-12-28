@@ -142,7 +142,9 @@ cetak("null=" + ke_teks(u["nilai"] == kosong))
 # Transaksi benar-benar berpengaruh
 k.mulai()
 k.eksekusi("INSERT INTO siswa (nama, nilai) VALUES ($1, $2)", ["Sementara", 1])
+cetak("tx_buka=" + ke_teks(k._transaksi))
 k.batal()
+cetak("tx_tutup=" + ke_teks(k._transaksi))
 cetak("rollback=" + ke_teks(panjang(k.ambil_semua("SELECT * FROM siswa WHERE nama = $1", ["Sementara"]))))
 k.mulai()
 k.eksekusi("INSERT INTO siswa (nama, nilai) VALUES ($1, $2)", ["Tetap", 2])
@@ -190,6 +192,7 @@ else
     periksa "unicode utuh"          "O'Brien 世界 😀" "$(ambil unicode)"
     periksa "NULL jadi kosong"      "benar" "$(ambil null)"
     periksa "rollback batal"        "0"  "$(ambil rollback)"
+    periksa "transaksi terlihat dari status server" "benar salah" "$(ambil tx_buka) $(ambil tx_tutup)"
     periksa "komit tersimpan"       "1"  "$(ambil komit)"
     periksa "galat tertangkap"      "tertangkap" "$(ambil galat)"
     periksa "koneksi hidup setelah galat" "42" "$(ambil hidup)"

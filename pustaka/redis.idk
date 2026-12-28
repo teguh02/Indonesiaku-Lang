@@ -389,6 +389,9 @@ kelas Klien {
         diri._soket = kosong
         diri._pembaca = kosong
         diri._sebab = "belum tersambung"
+        diri._sibuk = salah       # ada pertukaran yang belum selesai
+        diri._transaksi = ""      # "MULTI", "WATCH", atau "" bila tidak ada
+        diri._pemilik = kosong    # tugas yang memulai transaksi itu
         diri.sambung_ulang()
     }
 
@@ -408,12 +411,47 @@ kelas Klien {
         diri._soket = kosong
         diri._pembaca = kosong
         diri._sebab = sebab
+        diri._catat_transaksi("")
         soket_tutup(s)
+    }
+
+    # Menjalankan satu pertukaran sendirian. Soketnya satu aliran: dua tugas
+    # asinkron yang memakainya sekaligus akan menerima balasan yang tertukar.
+    # MULTI dan WATCH juga milik satu tugas sampai EXEC atau DISCARD.
+    _sendirian(kerja) {
+        jika diri._sibuk {
+            naikkan GalatRedis("koneksi Redis sedang dipakai tugas lain; " +
+                               "buka satu koneksi untuk tiap tugas")
+        }
+        # Di luar tugas tidak ada pemakai lain, jadi transaksinya boleh diteruskan.
+        variabel kini = _tugas_kini()
+        jika kini bukan adalah kosong dan diri._pemilik bukan adalah kosong dan diri._pemilik bukan adalah kini {
+            jika tidak _tugas_selesai(diri._pemilik) {
+                naikkan GalatRedis("koneksi Redis sedang dipakai transaksi tugas lain; " +
+                                   "buka satu koneksi untuk tiap tugas")
+            }
+            # Pemiliknya sudah tidak ada, jadi tidak ada yang akan menutup
+            # transaksi itu. Memutus koneksi membuat server membatalkannya.
+            diri._putus("tugasnya selesai tanpa menutup transaksi")
+        }
+        diri._sibuk = benar
+        coba { kembalikan kerja() } akhirnya { diri._sibuk = salah }
+    }
+
+    _catat_transaksi(keadaan) {
+        jika keadaan == "" {
+            diri._pemilik = kosong
+        } jika_lain diri._transaksi == "" {
+            diri._pemilik = _tugas_kini()
+        }
+        diri._transaksi = keadaan
     }
 
     # Buka koneksi baru dengan konfigurasi yang sama. Sengaja tidak otomatis:
     # hanya pemanggil yang tahu apakah perintah yang gagal aman diulang.
-    sambung_ulang() {
+    sambung_ulang() { diri._sendirian(fungsi() { diri._sambung() }) }
+
+    _sambung() {
         diri._putus("disambung ulang")
         variabel konf = diri._konf
         variabel s = kosong
@@ -437,9 +475,9 @@ kelas Klien {
             jika konf["sandi"] != "" {
                 variabel kredensial = [konf["sandi"]]
                 jika konf["pengguna"] != "" { kredensial = [konf["pengguna"], konf["sandi"]] }
-                diri.perintah("AUTH", kredensial)
+                diri._satu(["AUTH"] + kredensial)
             }
-            jika konf["basisdata"] != 0 { diri.perintah("SELECT", [konf["basisdata"]]) }
+            jika konf["basisdata"] != 0 { diri._satu(["SELECT", konf["basisdata"]]) }
         } kecuali GalatRedis sebagai e {
             # Koneksi yang gagal AUTH/SELECT tidak boleh dipakai: SELECT yang
             # gagal berarti perintah berikutnya menulis ke basis data 0.
@@ -449,6 +487,12 @@ kelas Klien {
     }
 
     # --- pertukaran ---
+
+    # Untuk _sambung(), yang sudah memegang koneksinya.
+    _satu(p) {
+        variabel balasan = diri._tukar([p], salah)[0]
+        jika adalah_instansi(balasan, GalatRedis) { naikkan balasan }
+    }
 
     # Kirim beberapa perintah sekaligus, baca balasan sebanyak itu. Galat apa
     # pun selama pertukaran menutup soket: posisi aliran tidak lagi diketahui,
@@ -467,18 +511,33 @@ kelas Klien {
                                       "); panggil sambung_ulang()")
         }
         variabel hasil = daftar()
+        variabel tuntas = salah
         coba {
             jika diri._pembaca.tersisa() > 0 {
                 naikkan GalatProtokolRedis("server Redis mengirim balasan yang tidak diminta")
             }
             soket_tulis(diri._soket, data)
             untuk n dalam nama { tambah(hasil, diri._saring(n, diri._pembaca.baca(bita))) }
+            tuntas = benar
         } kecuali GalatRedis sebagai e {
             diri._putus("terputus")
             naikkan e
         } kecuali Galat sebagai e {
             diri._putus("terputus")
             naikkan GalatKoneksiRedis("koneksi Redis terputus: " + e.pesan)
+        } akhirnya {
+            # GalatDibatalkan sengaja bukan turunan Galat, jadi lolos dari atas.
+            jika tidak tuntas { diri._putus("dibatalkan di tengah perintah") }
+        }
+        untuk i dalam rentang(panjang(nama)) {
+            variabel n = nama[i]
+            # Ditolak server berarti keadaannya tidak berubah, kecuali EXECABORT.
+            jika adalah_instansi(hasil[i], GalatServerRedis) dan hasil[i].kode != "EXECABORT" { lanjut }
+            jika n == "MULTI" atau (n == "WATCH" dan diri._transaksi == "") {
+                diri._catat_transaksi(n)
+            } jika_lain n == "EXEC" atau n == "DISCARD" atau (n == "UNWATCH" dan diri._transaksi == "WATCH") {
+                diri._catat_transaksi("")
+            }
         }
         kembalikan hasil
     }
@@ -501,7 +560,7 @@ kelas Klien {
             }
             untuk a dalam argumen { tambah(p, a) }
         }
-        variabel balasan = diri._tukar([p], bita)[0]
+        variabel balasan = diri._sendirian(fungsi() { kembalikan diri._tukar([p], bita)[0] })
         jika adalah_instansi(balasan, GalatRedis) { naikkan balasan }
         kembalikan balasan
     }
@@ -513,7 +572,7 @@ kelas Klien {
         jika jenis(perintah_perintah) != "daftar" dan jenis(perintah_perintah) != "tupel" {
             naikkan GalatTipe("redis: pipa() memerlukan daftar perintah")
         }
-        kembalikan diri._tukar(perintah_perintah, bita)
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._tukar(perintah_perintah, bita) })
     }
 
     ping() { kembalikan diri.perintah("PING") == "PONG" }

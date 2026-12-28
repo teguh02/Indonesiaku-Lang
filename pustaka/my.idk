@@ -291,6 +291,66 @@ kelas Koneksi {
         diri.urut = 0
         diri.sisa = daftar()
         diri.tertutup = salah
+        diri._sebab = ""         # tidak kosong bila sudah ditutup
+        diri._sibuk = salah      # ada pertukaran yang belum selesai
+        diri._sinkron = benar    # salah selama jawaban server belum habis dibaca
+        diri._transaksi = salah
+        diri._pemilik = kosong   # tugas yang membuka transaksi
+    }
+
+    # Menjalankan satu pertukaran sendirian. Soketnya satu aliran: dua tugas
+    # asinkron yang memakainya sekaligus akan menerima jawaban yang tertukar.
+    # Transaksi yang terbuka juga milik satu tugas, supaya tugas lain tidak ikut
+    # masuk lalu terbawa ROLLBACK.
+    #
+    # Pertukaran yang terputus di tengah (batas waktu, tugas dibatalkan) menutup
+    # koneksi: jawabannya yang terlambat akan terbaca sebagai jawaban berikutnya.
+    _sendirian(kerja) {
+        jika diri._sibuk {
+            naikkan GalatMy("koneksi MySQL sedang dipakai tugas lain; " +
+                      "buka satu koneksi untuk tiap tugas")
+        }
+        # Di luar tugas tidak ada pemakai lain, jadi transaksinya boleh diteruskan.
+        variabel kini = _tugas_kini()
+        jika kini bukan adalah kosong dan diri._pemilik bukan adalah kosong dan diri._pemilik bukan adalah kini {
+            jika tidak _tugas_selesai(diri._pemilik) {
+                naikkan GalatMy("koneksi MySQL sedang dipakai transaksi tugas lain; " +
+                                "buka satu koneksi untuk tiap tugas")
+            }
+            # Pemiliknya sudah tidak ada, jadi tidak ada yang akan menutup
+            # transaksi itu. Memutus koneksi membuat server membatalkannya.
+            diri._putus("tugasnya selesai tanpa menutup transaksi")
+            diri._periksa_hidup()
+        }
+        diri._sibuk = benar
+        coba {
+            kembalikan kerja()
+        } akhirnya {
+            diri._sibuk = salah
+            jika tidak diri._sinkron { diri._putus("terputus di tengah kueri") }
+        }
+    }
+
+    # Status transaksi menurut server, jadi BEGIN lewat eksekusi() ikut terlihat.
+    _catat_transaksi(terbuka) {
+        jika terbuka dan tidak diri._transaksi { diri._pemilik = _tugas_kini() }
+        jika tidak terbuka { diri._pemilik = kosong }
+        diri._transaksi = terbuka
+    }
+
+    _periksa_hidup() {
+        jika diri._sebab != "" {
+            naikkan GalatMy("koneksi MySQL sudah ditutup" + diri._sebab)
+        }
+    }
+
+    _putus(sebab) {
+        jika diri._sebab == "" {
+            diri._sebab = " (" + sebab + ")"
+            diri.tertutup = benar
+            diri._pemilik = kosong
+            soket_tutup(diri.s)
+        }
     }
 
     _kirim(isi) {
@@ -321,12 +381,12 @@ kelas Koneksi {
         untuk x dalam potongan { tambah(diri.sisa, x) }
     }
 
-    _periksa_hidup() {
-        jika diri.tertutup { naikkan GalatMy("koneksi MySQL sudah ditutup") }
-    }
-
+    # Paket galat selalu mengakhiri jawaban, jadi koneksi tetap bisa dipakai.
     _galat(p) {
+        diri._sinkron = benar
         variabel kode = _baca_le16(p, 1)
+        # Deadlock: server sudah membatalkan seluruh transaksinya.
+        jika kode == 1213 { diri._catat_transaksi(salah) }
         variabel i = 3
         jika panjang(p) > 3 dan p[3] == 35 { i = 9 }
         naikkan GalatMy("[" + ke_teks(kode) + "] " +
@@ -453,7 +513,11 @@ kelas Koneksi {
     kueri(sql, parameter = kosong) {
         diri._periksa_hidup()
         jika parameter == kosong { parameter = daftar() }
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._tukar(sql, parameter) })
+    }
 
+    _tukar(sql, parameter) {
+        diri._sinkron = salah
         diri.urut = 0
         diri._kirim(_gabung([[22], _teks_bita(sql)]))
         variabel siap = diri._terima()
@@ -471,6 +535,7 @@ kelas Koneksi {
             selagi z < sisa { diri._terima(); z = z + 1 }
             jika n_param > 0 { diri._terima() }
             jika n_kolom > 0 { diri._terima() }
+            diri._sinkron = benar
             naikkan GalatMy("query butuh " + ke_teks(n_param) +
                             " parameter, diberikan " + ke_teks(panjang(parameter)))
         }
@@ -507,7 +572,11 @@ kelas Koneksi {
         variabel p = diri._terima()
         jika p[0] == 255 { diri._galat(p) }
         jika p[0] == 0 atau p[0] == 254 {
-            variabel terp = _baca_lenenc(p, 1)[0]
+            # OK: terpengaruh, id terakhir, lalu 2 byte status.
+            variabel terp = _baca_lenenc(p, 1)
+            variabel letak = _baca_lenenc(p, terp[1])[1]
+            diri._catat_transaksi(p[letak] % 2 == 1)      # SERVER_STATUS_IN_TRANS
+            terp = terp[0]
             diri._tutup_stmt(id_stmt)
             kembalikan {"baris": daftar(), "terpengaruh": terp}
         }
@@ -519,6 +588,8 @@ kelas Koneksi {
             variabel r = diri._terima()
             jika r[0] == 255 { diri._galat(r) }
             jika r[0] == 254 dan panjang(r) < 9 {
+                # EOF: 2 byte peringatan, lalu 2 byte status.
+                diri._catat_transaksi(r[3] % 2 == 1)
                 jalan = salah
             } selain {
                 tambah(baris, diri._baris_biner(r, meta["kolom"]))
@@ -533,6 +604,7 @@ kelas Koneksi {
     _tutup_stmt(id_stmt) {
         diri.urut = 0
         diri._kirim(_gabung([[25], id_stmt]))
+        diri._sinkron = benar          # COM_STMT_CLOSE tidak dijawab server
     }
 
     # jenis() memudahkan kode portabel mengenali backend tanpa menebak dari
@@ -555,12 +627,12 @@ kelas Koneksi {
 
     mulai() { diri.eksekusi("START TRANSACTION", kosong) }
     komit() { diri.eksekusi("COMMIT", kosong) }
-    batal() { diri.eksekusi("ROLLBACK", kosong) }
-
-    tutup() {
-        jika diri.tertutup == salah {
-            diri.tertutup = benar
-            soket_tutup(diri.s)
-        }
+    # Koneksi yang sudah ditutup sudah dibatalkan server. Galat di sini hanya
+    # akan menutupi galat asli yang sedang ditangani pemanggil.
+    batal() {
+        jika diri._sebab == "" { diri.eksekusi("ROLLBACK", kosong) }
     }
+
+    # Tugas lain yang sedang menunggu jawaban di koneksi ini menerima galat.
+    tutup() { diri._putus("tutup() dipanggil") }
 }

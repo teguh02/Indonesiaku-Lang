@@ -136,8 +136,68 @@ fungsi _sha256_bita(d) {
 kelas Koneksi {
     init(soket) {
         diri.s = soket
-        diri.terbuka = benar
         diri.sisa = daftar()   # byte yang sudah terbaca tapi belum terpakai
+        diri.terbuka = benar
+        diri._sebab = ""         # tidak kosong bila sudah ditutup
+        diri._sibuk = salah      # ada pertukaran yang belum selesai
+        diri._sinkron = benar    # salah selama jawaban server belum habis dibaca
+        diri._transaksi = salah
+        diri._pemilik = kosong   # tugas yang membuka transaksi
+    }
+
+    # Menjalankan satu pertukaran sendirian. Soketnya satu aliran: dua tugas
+    # asinkron yang memakainya sekaligus akan menerima jawaban yang tertukar.
+    # Transaksi yang terbuka juga milik satu tugas, supaya tugas lain tidak ikut
+    # masuk lalu terbawa ROLLBACK.
+    #
+    # Pertukaran yang terputus di tengah (batas waktu, tugas dibatalkan) menutup
+    # koneksi: jawabannya yang terlambat akan terbaca sebagai jawaban berikutnya.
+    _sendirian(kerja) {
+        jika diri._sibuk {
+            naikkan GalatPg("koneksi PostgreSQL sedang dipakai tugas lain; " +
+                      "buka satu koneksi untuk tiap tugas")
+        }
+        # Di luar tugas tidak ada pemakai lain, jadi transaksinya boleh diteruskan.
+        variabel kini = _tugas_kini()
+        jika kini bukan adalah kosong dan diri._pemilik bukan adalah kosong dan diri._pemilik bukan adalah kini {
+            jika tidak _tugas_selesai(diri._pemilik) {
+                naikkan GalatPg("koneksi PostgreSQL sedang dipakai transaksi tugas lain; " +
+                                "buka satu koneksi untuk tiap tugas")
+            }
+            # Pemiliknya sudah tidak ada, jadi tidak ada yang akan menutup
+            # transaksi itu. Memutus koneksi membuat server membatalkannya.
+            diri._putus("tugasnya selesai tanpa menutup transaksi")
+            diri._periksa_hidup()
+        }
+        diri._sibuk = benar
+        coba {
+            kembalikan kerja()
+        } akhirnya {
+            diri._sibuk = salah
+            jika tidak diri._sinkron { diri._putus("terputus di tengah kueri") }
+        }
+    }
+
+    # Status transaksi menurut server, jadi BEGIN lewat eksekusi() ikut terlihat.
+    _catat_transaksi(terbuka) {
+        jika terbuka dan tidak diri._transaksi { diri._pemilik = _tugas_kini() }
+        jika tidak terbuka { diri._pemilik = kosong }
+        diri._transaksi = terbuka
+    }
+
+    _periksa_hidup() {
+        jika diri._sebab != "" {
+            naikkan GalatPg("koneksi PostgreSQL sudah ditutup" + diri._sebab)
+        }
+    }
+
+    _putus(sebab) {
+        jika diri._sebab == "" {
+            diri._sebab = " (" + sebab + ")"
+            diri.terbuka = salah
+            diri._pemilik = kosong
+            soket_tutup(diri.s)
+        }
     }
 
     # Baca tepat n byte, menggabung beberapa paket TCP. Satu recv() TIDAK
@@ -293,6 +353,11 @@ kelas Koneksi {
     # PROTOKOL: tidak pernah dirangkai ke teks SQL, jadi tidak ada yang perlu
     # di-escape dan tidak ada jalan untuk injeksi.
     _jalankan(sql, parameter) {
+        diri._periksa_hidup()
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._tukar(sql, parameter) })
+    }
+
+    _tukar(sql, parameter) {
         # Daftar bilangan bulat 0-255 adalah byte mentah (lihat bita.idk,
         # soket_baca_bita, driver SQLite). Nilai seperti itu harus dikirim apa
         # adanya: melewatkannya ke ke_teks() akan menyimpan teks "[255, 254]"
@@ -318,7 +383,7 @@ kelas Koneksi {
             }
         }
 
-        diri._kirim(_gabung_bita([
+        variabel pesan = _gabung_bita([
             # Parse: statement tanpa nama, 0 tipe parameter (server yang menebak)
             _pesan("P", _gabung_bita([[0], _teks_nul(sql), _i16(0)])),
             # Bind: portal & statement tanpa nama, lalu satu format kode per
@@ -330,7 +395,9 @@ kelas Koneksi {
             _pesan("D", _gabung_bita([bita.ke_bita("P"), [0]])),
             _pesan("E", _gabung_bita([[0], _i32(0)])),
             _pesan("S", daftar())
-        ]))
+        ])
+        diri._sinkron = salah
+        diri._kirim(pesan)
 
         variabel kolom = daftar()
         variabel baris = daftar()
@@ -386,6 +453,8 @@ kelas Koneksi {
                 # dan meninggalkannya di buffer merusak query BERIKUTNYA.
                 galat = diri._galat_dari(isi)
             } jika_lain tipe == "Z" {               # ReadyForQuery
+                diri._sinkron = benar
+                diri._catat_transaksi(chr(isi[0]) != "I")
                 jika galat != kosong { naikkan galat }
                 kembalikan [kolom, baris, terpengaruh]
             }
@@ -419,18 +488,25 @@ kelas Koneksi {
 
     mulai() { diri.eksekusi("BEGIN") }
     komit() { diri.eksekusi("COMMIT") }
-    batal() { diri.eksekusi("ROLLBACK") }
+    # Koneksi yang sudah ditutup sudah dibatalkan server. Galat di sini hanya
+    # akan menutupi galat asli yang sedang ditangani pemanggil.
+    batal() {
+        jika diri._sebab == "" { diri.eksekusi("ROLLBACK") }
+    }
 
     # tutup() idempoten: dipanggil dua kali bukan galat, sama seperti db_tutup().
+    # Tugas lain yang sedang menunggu jawaban di koneksi ini menerima galat.
     tutup() {
-        jika diri.terbuka == salah { kembalikan kosong }
-        diri.terbuka = salah
-        coba {
-            diri._kirim(_pesan("X", daftar()))     # Terminate
-        } kecuali e {
-            # Server mungkin sudah menutup duluan; tetap tutup soketnya.
+        jika diri._sebab != "" { kembalikan kosong }
+        jika tidak diri._sibuk {
+            diri._sibuk = benar
+            coba {
+                diri._kirim(_pesan("X", daftar()))     # Terminate
+            } kecuali e {
+                # Server mungkin sudah menutup duluan; tetap tutup soketnya.
+            } akhirnya { diri._sibuk = salah }
         }
-        soket_tutup(diri.s)
+        diri._putus("tutup() dipanggil")
     }
 }
 

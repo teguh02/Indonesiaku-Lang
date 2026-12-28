@@ -583,6 +583,15 @@ Value nativeTugasParkir(int argCount, Value* args) {
     return KOSONG_VAL;
 }
 
+// _tugas_selesai(tugas): did it end (also by failing or being cancelled)?
+Value nativeTugasSelesai(int argCount, Value* args) {
+    if (argCount != 1 || !IS_TUGAS(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_tugas_selesai() memerlukan tugas");
+        return KOSONG_VAL;
+    }
+    return BOOL_VAL(AS_TUGAS(args[0])->status == TUGAS_SELESAI);
+}
+
 Value nativeTugasBangunkan(int argCount, Value* args) {
     if (argCount != 1 || !IS_TUGAS(args[0])) {
         nativeRaiseKelas(vm.galatTipe, "_tugas_bangunkan() memerlukan tugas");
