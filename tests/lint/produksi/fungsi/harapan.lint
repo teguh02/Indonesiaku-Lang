@@ -1,0 +1,7 @@
+utama.idk:2  peringatan: fungsi 'mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:3  peringatan: fungsi 'rekursif' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:4  peringatan: fungsi 'pangkal' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:5  peringatan: fungsi 'ujung' hanya dipakai kode yang juga tidak terpakai; hapus, atau tandai '# periksa: abai'
+utama.idk:6  peringatan: fungsi 'bayangan' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:7  peringatan: fungsi 'total' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+6 temuan

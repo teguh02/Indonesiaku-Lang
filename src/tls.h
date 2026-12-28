@@ -28,6 +28,20 @@ typedef struct IndkTls IndkTls;
 // Indonesia yang menjelaskan sebabnya, mis. sertifikat kedaluwarsa).
 IndkTls* indkTlsMulai(long long fd, const char* host, char* galat, size_t galatUkuran);
 
+// Seperti indkTlsMulai, tetapi sesi yang terbentuk disimpan supaya koneksi lain
+// ke server yang sama bisa meneruskannya. Dipakai kanal kendali FTPS.
+IndkTls* indkTlsMulaiInduk(long long fd, const char* host, char* galat, size_t galatUkuran);
+
+// Handshake yang meneruskan sesi `induk` (dari indkTlsMulaiInduk) ke host yang
+// SAMA; host sengaja bukan parameter, sebab sesi yang diteruskan melewati
+// pemeriksaan sertifikat dan hanya sah untuk nama yang dulu diverifikasi.
+// Server yang menolak meneruskan mendapat handshake penuh dengan verifikasi.
+IndkTls* indkTlsMulaiAnak(long long fd, const IndkTls* induk, char* galat, size_t galatUkuran);
+
+// Mengirim close_notify tanpa membebaskan: tidak ada lagi yang akan ditulis,
+// tetapi masih boleh membaca.
+void indkTlsAkhiriTulis(IndkTls* tls);
+
 // Mengembalikan jumlah bita yang dibaca, 0 bila koneksi ditutup rapi,
 // -1 bila galat, -2 bila batas waktu terlampaui.
 int indkTlsBaca(IndkTls* tls, char* buf, size_t ukuran);

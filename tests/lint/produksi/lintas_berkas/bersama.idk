@@ -1,0 +1,2 @@
+fungsi dari_bersama() { kembalikan dibaca_bersama() }
+fungsi bersama_mati() { kembalikan 1 }

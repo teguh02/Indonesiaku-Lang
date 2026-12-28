@@ -1,0 +1,11 @@
+aplikasi.yaml:3:3: kunci 'port' ganda
+[baris 199, kolom 71] dalam galat()
+    …an, diri.sumber, baris, akhir - awal + 1)
+                                             ^
+[baris 467, kolom 67] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 470, kolom 63] dalam _pemetaan_blok()
+[baris 427, kolom 60] dalam _nilai_blok()
+[baris 252, kolom 60] dalam dokumen()
+[baris 962, kolom 104] dalam urai()
+[baris 3, kolom 57] dalam skrip

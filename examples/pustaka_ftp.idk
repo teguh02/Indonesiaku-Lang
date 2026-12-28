@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien FTP/FTPS (modul `ftp`). Contoh ini tidak menyentuh jaringan: fungsi
+# cadangkan() menunjukkan alur lengkapnya, sisanya aturan yang diperiksa
+# sebelum koneksi dibuka. Transfer sungguhan diuji tests/ftp_server.sh.
+
+impor ftp
+
+fungsi cadangkan(host, pengguna, sandi, berkas_lokal) {
+    dengan ftp.Klien(host, pengguna=pengguna, sandi=sandi) sebagai k {
+        # Unggah ke nama sementara dulu: unggahan yang putus tidak merusak
+        # cadangan lama di server.
+        k.unggah(berkas_lokal, "/cadangan/db.baru")
+        k.ganti_nama("/cadangan/db.baru", "/cadangan/db.sqlite")
+        kembalikan [e["nama"] untuk e dalam k.daftar("/cadangan")]
+    }
+}
+cetak(jenis(cadangkan))
+
+fungsi gagal(f) {
+    coba {
+        f()
+        cetak("TIDAK GAGAL")
+    } kecuali Galat sebagai e {
+        cetak(e.pesan)
+    }
+}
+
+k = ftp.Klien("ftp.contoh.id", pengguna="toko", sandi="RAHASIA")
+cetak(k.keamanan, k.port, k.batas_waktu)
+k.tutup()                                  # aman walau belum tersambung
+
+gagal(fungsi() { ftp.Klien("contoh.id", keamanan="ssl") })
+gagal(fungsi() { ftp.Klien("contoh.id", port=0) })
+gagal(fungsi() { ftp.Klien("contoh.id\r\nDELE x") })
+gagal(fungsi() { ftp.Klien("contoh.id", batas_waktu=0) })
+# Sandi kosong (variabel lingkungan lupa disetel) bukan login anonim.
+gagal(fungsi() { ftp.Klien("contoh.id", pengguna="toko") })
+gagal(fungsi() { ftp.Klien("contoh.id", pengguna="toko", sandi="RAHASIA\r\nDELE x") })
+gagal(fungsi() { k.hapus("/a\r\nDELE /b") })
+gagal(fungsi() { k.unduh("/a", "a", maks_ukuran=0 - 1) })
+gagal(fungsi() { k.daftar("/") })
+
+cetak(adalah_instansi(ftp.GalatBalasanFtp("penuh", 452), GalatOS), ftp.GalatBalasanFtp("penuh", 452).sementara)

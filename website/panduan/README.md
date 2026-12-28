@@ -95,6 +95,12 @@ Memakai pustaka orang lain tanpa menyalin folder dengan tangan.
 - Pasang ulang yang identik di semua mesin, bisa tanpa jaringan dari cache
 - Tanpa skrip pasca-pasang; batas sadar V1: belum ada registri dan rentang versi
 
+### 11. [Membuat Proyek: `indk buat`](11_MEMBUAT_PROYEK.md)
+Memulai dari proyek yang langsung jalan.
+- Aplikasi REST dengan SQLite, konfigurasi, dan tes
+- Pustaka dan plugin yang bisa dipasang dengan `indk paket`
+- Tes, contoh, dokumentasi awal, dan CI tiga OS sudah disiapkan
+
 ### 9. [Embedding: Menjalankan Indonesiaku dari Program C](09_EMBEDDING.md)
 Memakai Indonesiaku sebagai bahasa skrip di dalam aplikasi C Anda.
 - Membangun `libindk.a` dan menaut program sendiri terhadapnya
@@ -155,6 +161,7 @@ cetak("Hasil penjumlahan:", jumlah)
 - **[08_DEPLOYMENT.md](08_DEPLOYMENT.md)** - Docker, reverse proxy, TLS, isolasi
 - **[09_EMBEDDING.md](09_EMBEDDING.md)** - API embedding C (`libindk.a`), fungsi C sebagai builtin
 - **[10_MANAJER_PAKET.md](10_MANAJER_PAKET.md)** - `indk paket`: manifest, kunci, dependensi git/lokal
+- **[11_MEMBUAT_PROYEK.md](11_MEMBUAT_PROYEK.md)** - `indk buat`: templat aplikasi, pustaka, plugin
 - **[CHANGELOG.md](../CHANGELOG.md)** - Riwayat perubahan tiap versi
 - **[QUICKSTART.md](../QUICKSTART.md)** - Panduan cepat memulai
 - **[examples/](../examples/)** - 50+ contoh program siap jalan

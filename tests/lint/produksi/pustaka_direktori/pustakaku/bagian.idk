@@ -1,0 +1,3 @@
+fungsi kecil(tak_dipakai) { kembalikan 1 }
+fungsi _pecah(tak_dipakai) { kembalikan 2 }
+fungsi besar() { kembalikan _pecah(1) }

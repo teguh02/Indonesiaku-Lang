@@ -34,13 +34,14 @@
     {"nama": "bita", "ringkas": {"id": "Data biner", "en": "Binary data"}},
     {"nama": "cli", "ringkas": {"id": "Aplikasi baris perintah", "en": "Command-line applications"}},
     {"nama": "csv", "ringkas": {"id": "Membaca dan menulis CSV", "en": "Reading and writing CSV"}},
+    {"nama": "ftp", "ringkas": {"id": "Klien FTP dan FTPS", "en": "FTP and FTPS client"}},
     {"nama": "fungsional", "ringkas": {"id": "Alat fungsi tingkat tinggi", "en": "Higher-order function tools"}},
     {"nama": "iterasi", "ringkas": {"id": "Alat iterasi", "en": "Iteration tools"}},
     {"nama": "jalur", "ringkas": {"id": "Mengolah jalur berkas", "en": "File path handling"}},
     {"nama": "jaringan", "ringkas": {"id": "Unduhan berkas", "en": "File downloads"}},
     {"nama": "koleksi", "ringkas": {"id": "Struktur koleksi tambahan", "en": "Extra collection types"}},
     {"nama": "kompres", "ringkas": {"id": "gzip dan zlib", "en": "gzip and zlib"}},
-    {"nama": "konfigurasi", "ringkas": {"id": "Konfigurasi .env, INI, dan TOML", "en": ".env, INI, and TOML configuration"}},
+    {"nama": "konfigurasi", "ringkas": {"id": "Konfigurasi .env, INI, TOML, dan YAML", "en": ".env, INI, TOML, and YAML configuration"}},
     {"nama": "kripto", "ringkas": {"id": "Enkripsi terautentikasi", "en": "Authenticated encryption"}},
     {"nama": "kura", "ringkas": {"id": "Gambar kura-kura", "en": "Turtle graphics"}},
     {"nama": "log", "ringkas": {"id": "Pencatatan", "en": "Logging"}},
@@ -62,9 +63,10 @@
     {"nama": "uji_http", "ringkas": {"id": "Pengujian aplikasi web", "en": "Web application testing"}},
     {"nama": "unicode", "ringkas": {"id": "Huruf besar dan kecil Unicode", "en": "Unicode case mapping"}},
     {"nama": "validasi", "ringkas": {"id": "Validasi masukan", "en": "Input validation"}},
-    {"nama": "xml", "ringkas": {"id": "Membaca dan menulis XML", "en": "Reading and writing XML"}}
+    {"nama": "xml", "ringkas": {"id": "Membaca dan menulis XML", "en": "Reading and writing XML"}},
+    {"nama": "yaml", "ringkas": {"id": "Membaca dan menulis YAML", "en": "Reading and writing YAML"}}
   ],
-  "internal": ["paket", "pembaruan"],
+  "internal": ["buat", "buat_templat", "paket", "pembaruan"],
   "entri": [
     {
       "nama": "cetak",
@@ -5221,6 +5223,35 @@
           "soket_tutup(server)"
         ],
         "keluaran": ["halo"]
+      }
+    },
+    {
+      "nama": "tambah_header",
+      "jenis": "fungsi",
+      "kategori": "web",
+      "modul": "web",
+      "signature": "tambah_header(res, nama, nilai)",
+      "ringkas": {"id": "Menambah satu header ke respons yang sudah jadi.", "en": "Adds one header to a finished response."},
+      "parameter": [
+        {"nama": "res", "tipe": "teks", "wajib": true, "ket": {"id": "Respons HTTP.", "en": "HTTP response."}},
+        {"nama": "nama", "tipe": "teks", "wajib": true, "ket": {"id": "Nama header.", "en": "Header name."}},
+        {"nama": "nilai", "tipe": "teks", "wajib": true, "ket": {"id": "Nilai header.", "en": "Header value."}}
+      ],
+      "kembali": {"tipe": "teks", "ket": {"id": "Respons baru.", "en": "A new response."}},
+      "galat": [
+        {"nama": "GalatWeb", "ket": {"id": "Nama atau nilai memuat baris baru.", "en": "The name or value contains a line break."}}
+      ],
+      "sinonim": ["response header"],
+      "terkait": ["web.set_kuki"],
+      "sejak": null,
+      "sumber": "pustaka/web.idk",
+      "contoh": {
+        "kode": [
+          "impor web",
+          "variabel r = web.tambah_header(web.teks(200, \"ok\"), \"Cache-Control\", \"no-store\")",
+          "cetak(\"Cache-Control: no-store\" dalam r)"
+        ],
+        "keluaran": ["benar"]
       }
     },
     {

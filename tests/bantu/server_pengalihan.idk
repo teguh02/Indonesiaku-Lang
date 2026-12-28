@@ -16,6 +16,26 @@ impor "pustaka/teks.idk"
 # Indonesiaku belum punya akses ke argumen CLI, jadi dipakai lingkungan.
 variabel PORT = ke_bulat(ambil_lingkungan("IDK_PORT"))
 variabel SISA = ke_bulat(ambil_lingkungan("IDK_SISA"))
+variabel PORT_LAIN = ambil_lingkungan("IDK_PORT_LAIN")
+
+# Pengalihan ke /gema, yang membalas header rahasia yang sampai.
+variabel KE_GEMA = {
+    "/ke-sama": "/gema",
+    "/ke-port": f"http://127.0.0.1:{PORT_LAIN}/gema",
+    "/ke-host": f"http://localhost:{PORT}/gema",
+    "/ke-balik": f"http://127.0.0.1:{PORT_LAIN}/ke-port"
+}
+
+fungsi gema(mentah) {
+    variabel ada = []
+    untuk b dalam teks_pisah(teks_pisah(mentah, "\r\n\r\n")[0], "\r\n") {
+        variabel nama = huruf_kecil(teks_pisah(b, ":")[0])
+        jika nama dalam ["authorization", "cookie", "proxy-authorization", "x-uji"] {
+            ada.tambah(nama)
+        }
+    }
+    kembalikan teks_gabung(terurut(ada), ",")
+}
 
 fungsi balasan_untuk(jalur) {
     jika jalur == "/mulai" {
@@ -68,6 +88,12 @@ selagi sisa > 0 {
             variabel badan = "metode=" + metode
             soket_tulis(klien, "HTTP/1.0 200 OK\r\nContent-Length: "
                         + ke_teks(panjang(badan)) + "\r\n\r\n" + badan)
+        } jika_lain jalur == "/gema" {
+            variabel badan = gema(mentah)
+            soket_tulis(klien, "HTTP/1.0 200 OK\r\nContent-Length: "
+                        + ke_teks(panjang(badan)) + "\r\n\r\n" + badan)
+        } jika_lain jalur dalam KE_GEMA {
+            soket_tulis(klien, f"HTTP/1.0 302 Found\r\nLocation: {KE_GEMA[jalur]}\r\nContent-Length: 0\r\n\r\n")
         } selain {
             soket_tulis(klien, balasan_untuk(jalur))
         }

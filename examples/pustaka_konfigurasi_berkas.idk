@@ -45,8 +45,8 @@ coba {
     cetak(e.pesan, "| sumber", e.sumber, "| baris", e.baris)
 }
 
-# Berkas wajib yang tidak ada, dan format yang belum didukung.
-untuk j dalam ["_tidak_ada.env", "aplikasi.yaml"] {
+# Berkas wajib yang tidak ada, dan format yang tidak dikenal.
+untuk j dalam ["_tidak_ada.env", "aplikasi.xml"] {
     coba {
         konfigurasi.muat(berkas = j)
     } kecuali GalatKonfigurasi sebagai e {

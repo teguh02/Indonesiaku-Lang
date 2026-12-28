@@ -1,0 +1,3 @@
+# Pengguna tanpa sandi bukan login anonim, dan nilainya tidak dicetak.
+impor ftp
+ftp.Klien("127.0.0.1", pengguna="toko")

@@ -15,7 +15,78 @@ variabel PORT = ke_bulat(ambil_lingkungan("IDK_PORT"))
 variabel SISA = ke_bulat(ambil_lingkungan("IDK_SISA"))
 variabel BADAN = data_unduh()
 
-fungsi kirim(klien, jalur) {
+# /r/<skenario>: permintaan pertama selalu putus sesudah 100000 byte;
+# permintaan berikut menjawab Range menurut skenarionya. /r-log/<skenario>
+# mengembalikan header Range/If-Range yang benar-benar diterima.
+variabel KE = {}
+variabel CATATAN = {}
+variabel PUTUS_DI = 100000
+variabel DATE = "Date: Sun, 27 Dec 2026 10:00:00 GMT\r\n"
+variabel VALIDATOR = {
+    "waktu": DATE + "Last-Modified: Sat, 26 Dec 2026 10:00:00 GMT\r\n",
+    "waktu-lemah": DATE + "Last-Modified: Sun, 27 Dec 2026 10:00:00 GMT\r\n",
+    "lemah": "ETag: W/\"v1\"\r\n",
+}
+
+fungsi penuh(klien, validator, isi, sampai) {
+    soket_tulis(klien, "HTTP/1.0 200 OK\r\n" + validator + "Content-Length: " + ke_teks(panjang(isi)) + "\r\n\r\n")
+    soket_tulis(klien, isi[:panjang(isi) jika sampai adalah kosong selain sampai])
+}
+
+fungsi sebagian(klien, validator, dari_byte, tertulis, isi, sampai) {
+    variabel n = panjang(isi)
+    soket_tulis(klien, "HTTP/1.0 206 Partial Content\r\n" + validator + f"Content-Range: bytes {tertulis}-{n - 1}/{n}\r\n"
+                + f"Content-Length: {n - dari_byte}\r\n\r\n")
+    soket_tulis(klien, isi[dari_byte:panjang(isi) jika sampai adalah kosong selain sampai])
+}
+
+fungsi kirim_r(klien, nama, kepala) {
+    variabel n = ambil(KE, nama, 0) + 1
+    KE[nama] = n
+    CATATAN[nama] = ambil(CATATAN, nama, "") + f"{n}: {ambil(kepala, 'range', '-')} {ambil(kepala, 'if-range', '-')}\n"
+    variabel validator = ambil(VALIDATOR, nama, "ETag: \"v1\"\r\n")
+    jika n == 1 dan nama != "p-baru" {
+        kembalikan penuh(klien, validator, BADAN, PUTUS_DI)
+    }
+    jika tidak "range" dalam kepala {
+        kembalikan penuh(klien, validator, BADAN, kosong)
+    }
+    variabel d = ke_bulat(ganti(ganti(kepala["range"], "bytes=", ""), "-", ""))
+    jika nama == "berubah" {
+        kembalikan penuh(klien, "ETag: \"v2\"\r\n", BADAN[:8], kosong)
+    }
+    jika nama == "rentang-salah" { kembalikan sebagian(klien, validator, d, 0, BADAN, kosong) }
+    jika nama == "etag-beda" { kembalikan sebagian(klien, "ETag: \"v2\"\r\n", d, d, BADAN, kosong) }
+    jika nama == "total-beda" { kembalikan sebagian(klien, validator, d, d, BADAN + [1], kosong) }
+    jika nama == "416" {
+        kembalikan soket_tulis(klien, "HTTP/1.0 416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n")
+    }
+    jika nama == "503" dan n == 2 {
+        kembalikan soket_tulis(klien, "HTTP/1.0 503 Sibuk\r\nContent-Length: 0\r\n\r\n")
+    }
+    jika nama == "dua-kali" dan n == 2 { kembalikan sebagian(klien, validator, d, d, BADAN, 200000) }
+    jika nama == "rusak" { kembalikan sebagian(klien, validator, d, d, [0 untuk _ dalam BADAN], kosong) }
+    sebagian(klien, validator, d, d, BADAN, kosong)
+}
+
+fungsi kirim(klien, jalur, kepala) {
+    jika jalur[:3] == "/r/" {
+        kembalikan kirim_r(klien, teks_pisah(jalur[3:], "?")[0], kepala)
+    }
+    # /pindah/<nama>: pertama ke /r/<nama>, sesudahnya ke berkas lain dengan
+    # validator yang sama. /tetap/<nama>: berkas sama, kueri berubah.
+    jika jalur[:8] == "/pindah/" atau jalur[:7] == "/tetap/" {
+        variabel n = ambil(KE, jalur, 0) + 1
+        KE[jalur] = n
+        variabel nama = teks_pisah(jalur, "/")[2]
+        variabel akhiran = f"?ttd={n}" jika jalur[:7] == "/tetap/" selain ("" jika n == 1 selain "-baru")
+        soket_tulis(klien, "HTTP/1.0 302 Found\r\nLocation: /r/" + nama + akhiran + "\r\nContent-Length: 0\r\n\r\n")
+        kembalikan kosong
+    }
+    jika jalur[:7] == "/r-log/" {
+        soket_tulis(klien, "HTTP/1.0 200 OK\r\n\r\n" + CATATAN[jalur[7:]])
+        kembalikan kosong
+    }
     jika jalur == "/biner" {
         soket_tulis(klien, "HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: "
                     + ke_teks(panjang(BADAN)) + "\r\n\r\n")
@@ -57,13 +128,18 @@ selagi sisa > 0 {
     coba {
         variabel mentah = soket_baca(klien)
         variabel jalur = "/"
+        variabel kepala = {}
         jika mentah != "" {
             variabel bagian = teks_pisah(teks_pisah(mentah, "\r\n")[0], " ")
             jika panjang(bagian) >= 2 {
                 jalur = bagian[1]
             }
+            untuk b dalam teks_pisah(mentah, "\r\n")[1:] {
+                variabel kv = teks_pisah(b, ": ")
+                jika panjang(kv) == 2 { kepala[huruf_kecil(kv[0])] = kv[1] }
+            }
         }
-        kirim(klien, jalur)
+        kirim(klien, jalur, kepala)
     } kecuali e {
         # Klien yang membatalkan di tengah jalan menutup koneksinya lebih dulu.
     } akhirnya {

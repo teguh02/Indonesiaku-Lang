@@ -1,0 +1,4 @@
+murni.idk:1  peringatan: variabel global 'A' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+murni.idk:2  peringatan: kelas 'Q' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:4  peringatan: impor 'murni' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+3 temuan

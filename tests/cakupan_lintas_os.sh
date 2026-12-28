@@ -74,7 +74,9 @@ tests/web_kuki_sesi.sh
 tests/web_csrf.sh
 tests/web_auth.sh
 tests/web_cors.sh
+tests/web_statis_server.sh
 tests/keamanan_app.sh
+tests/administrasi_mahasiswa.sh
 tests/versi_konsisten.sh
 tests/http_pengalihan_server.sh
 tests/antrean_pekerja.sh
