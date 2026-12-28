@@ -786,7 +786,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   done with it (`terima()`/`akui()`, never `tutup()`), nor one that arrived on an
   earlier connection: packet ids are per connection. `waktu()` has 1 s
   resolution, hence `_Tenggat`. `tests/galat/mqtt_*.err` contain line numbers.
-- **`pg`, `my`, `redis`, `surel.Klien` and `mqtt.Klien` connections belong to one task at a time.** Every
+- **`pg`, `my`, `redis`, `surel.Klien`, `mqtt.Klien` and `ftp.Klien` connections belong to one task at a time.** Every
   exchange goes through `_sendirian()`, which rejects a second task and one that
   would join another task's transaction (`_pemilik`; pg/my read the state from
   the server's status, redis tracks MULTI/WATCH). In pg/my set `_sinkron = salah`

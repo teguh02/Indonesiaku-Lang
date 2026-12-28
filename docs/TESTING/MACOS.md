@@ -3192,6 +3192,60 @@ benar
 
 Memakai port 127.0.0.1:18723.
 
+#### ASN-08 — Satu `ftp.Klien` hanya untuk satu tugas
+
+Berkas `ASN-08.idk`:
+
+```indonesiaku
+# Satu ftp.Klien hanya untuk satu tugas pada satu waktu. Servernya tiruan.
+impor asinkron
+impor ftp
+
+fungsi server(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_tulis(s, "220 tiruan\r\n")
+        selagi benar {
+            b = soket_baca(s)
+            jika b == "" { hentikan }
+            henti(0.05)
+            kode = {"USER": "230 masuk", "SIZE": "213 42", "OPTS": "200 ok", "TYPE": "200 ok", "QUIT": "221 dadah"}
+            soket_tulis(s, kode[b[:4]] + "\r\n")
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18724)
+        k.mulai(fungsi() { server(dengar) })
+        klien = ftp.Klien("127.0.0.1", port = 18724, keamanan = "polos")
+        klien.sambung()
+        a = k.mulai(fungsi() { kembalikan klien.ukuran("laporan.csv") })
+        henti(0.02)
+        coba { klien.ukuran("lain.csv") } kecuali Galat sebagai e { cetak(e.pesan) }
+        cetak(a.tunggu(), klien.ukuran("laporan.csv"))
+        klien.tutup()
+    })
+})
+```
+
+Jalankan `indk ASN-08.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+klien FTP sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+42 42
+```
+
+stderr yang diharapkan:
+
+```text
+PERINGATAN: FTP polos ke 127.0.0.1: sandi dan isi berkas bisa dibaca siapa pun di jaringan
+```
+
+Memakai port 127.0.0.1:18724.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400

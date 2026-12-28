@@ -17,6 +17,11 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Satu `ftp.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase 20).**
+  Tugas `asinkron` lain menerima `GalatFtp`. Tanpa ini balasan dua perintah bisa
+  tertukar atau memutus koneksi yang sehat, dan sesudah unduhan dibatalkan klien
+  menolak semua perintah, termasuk sesudah `sambung()`. Diuji
+  `tests/ftp_server.sh`.
 - **Satu `mqtt.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase 20).**
   Tugas `asinkron` lain menerima `GalatMqtt`. Tanpa ini, `ping()` selagi tugas
   lain menunggu di `terima()` tidak pernah melihat jawabannya dan memutus koneksi

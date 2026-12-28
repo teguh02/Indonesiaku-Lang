@@ -483,6 +483,8 @@ bisa diubah sebelum langkah 2 dirilis.
   di V2.
 - `mqtt.Klien` memakai penjaga yang sama, tetapi `terima()` yang dibatalkan
   tidak menutup koneksi: ia hanya menunggu, tidak ada jawaban yang tertinggal.
+- `ftp.Klien` memakai penjaga yang sama. Pemanggilan dari `kemajuan()` tetap
+  mendapat pesannya sendiri: pemakainya tugas yang sama.
 - `surel.Klien` memakai penjaga yang sama: dialog SMTP dua tugas yang bercampur
   bisa mengirim isi email ke penerima tugas lain.
 - Transaksi SQLite dijaga di `src/db.c`, bukan di pustaka, supaya `BEGIN` dan

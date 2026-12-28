@@ -1080,6 +1080,11 @@ lagi untuk menerbitkan, dengan `id_klien` yang berbeda (bawaannya memang acak).
 di tengah menutupnya. `tutup()` boleh dipanggil tugas mana pun: tugas yang sedang
 memakai klien itu menerima galat.
 
+**FTP.** Satu `ftp.Klien` juga hanya untuk satu tugas: tugas kedua menerima
+`GalatFtp`, dan transfer yang sedang berjalan tidak terganggu. Transfer yang
+dibatalkan menutup koneksinya; panggil `sambung()` untuk memakainya lagi.
+`tutup()` dari tugas lain menghentikan transfer itu dengan galat.
+
 **SQLite.** Panggilan `db_*` tidak pernah disela, jadi satu pegangan boleh
 dipakai bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
 dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai
