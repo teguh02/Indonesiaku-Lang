@@ -210,7 +210,8 @@ static void reportError(const char* message) {
     }
 
     // The REPL and the embedding API keep running after this error, and a
-    // closure stored in a global still points at these slots.
+    // closure stored in a global still points at these slots. Tasks have their
+    // own contexts: tugas.c closes those before it frees them.
     closeUpvalues(vm.konteks.stack);
     resetStack();
 }

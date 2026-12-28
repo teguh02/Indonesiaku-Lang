@@ -58,5 +58,54 @@ x = ["a", "b", "c"]
 cetak(simpan())
 EOF
 
+# Tugas asinkron punya tumpukan sendiri. Galat dari tugas gagal menembus sampai
+# atas, sementara closure bisa berasal dari pemanggil jalankan(), dari tugas yang
+# gagal, atau dari tugas lain yang sedang menunggu lalu dibatalkan.
+periksa "closure pemanggil jalankan() bertahan saat tugasnya gagal" "[luar, 2]" <<'EOF'
+impor asinkron
+fungsi buat() {
+    variabel a = "luar"
+    variabel n = 0
+    global baca, naik
+    baca = fungsi() { kembalikan "[" + a + ", " + ke_teks(n) + "]" }
+    naik = fungsi() {
+        nonlokal n
+        n = n + 1
+    }
+    asinkron.jalankan(fungsi() { naikkan GalatNilai })
+}
+buat()
+sampah = ["a", "b", "c", "d"]
+naik()
+naik()
+cetak(baca())
+EOF
+
+periksa "closure tugas gagal dan tugas yang dibatalkan bertahan" "gagal menunggu 1" <<'EOF'
+impor asinkron
+simpan = {}
+fungsi isi(k) {
+    k.mulai(fungsi() {
+        variabel b = "menunggu"
+        variabel n = 0
+        simpan["lain"] = fungsi() {
+            nonlokal n
+            n = n + 1
+            kembalikan b + " " + ke_teks(n)
+        }
+        henti(30)
+    })
+    k.mulai(fungsi() {
+        variabel c = "gagal"
+        simpan["gagal"] = fungsi() { kembalikan c }
+        henti(0.01)
+        kembalikan [1][9]
+    })
+}
+asinkron.jalankan(fungsi() { asinkron.kelompok(isi) })
+sampah = ["a" * 300, "b" * 300, [1, 2], {"a": 1}]
+cetak(simpan["gagal"](), simpan["lain"]())
+EOF
+
 echo "FAILED=$GAGAL"
 [ "$GAGAL" -eq 0 ]
