@@ -3,6 +3,7 @@ bersamaan: ditolak Slambat
 bergantian: Sketiga
 transaksi: ditolak Smilik transaksi Ssesudah
 transaksi ditolak: ERR salah argumen Skeempat
+ditutup selagi menyambung: galat salah
 sesudah dibatalkan: putus
 ditutup tugas lain: putus
 ditinggal: koneksi Redis tidak tersedia (tugasnya selesai tanpa menutup transaksi); panggil sambung_ulang()
