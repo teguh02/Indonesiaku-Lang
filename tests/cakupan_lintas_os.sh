@@ -66,6 +66,7 @@ tests/referensi_api.sh
 tests/lokalisasi_cldr.sh
 tests/acak_aman.sh
 tests/test_stdin_bom.sh
+tests/repl_galat.sh
 tests/test_format.sh
 tests/test_lint.sh
 tests/test_uji.sh
@@ -86,6 +87,7 @@ tests/http_pengalihan_server.sh
 tests/mqtt_broker.sh
 tests/antrean_pekerja.sh
 tests/aliran_besar.sh
+tests/zona_waktu.sh
 "
 
 # Baris bersambung (\ di ujung) digabung dulu, kalau tidak nama tes yang

@@ -117,6 +117,7 @@ Siapkan berkas pendukungnya lebih dulu (isi ada di kolom "Persiapan").
 | CLI-17 | folder kosong | `indk buat pustaka sapa`, lalu di `sapa/`: `indk examples/penggunaan.idk`, `indk uji tests/uji_sapa.idk`, `indk periksa sapa.idk` | `dibuat pustaka 'sapa' di ./sapa` dan tiga perintah lanjutan; `Halo, Budi!`; `3/3 uji lulus`; `0 temuan`; semuanya kode keluar 0 |
 | CLI-18 | folder CLI-17 | `indk buat pustaka sapa`, `indk buat pustaka jika`, `indk buat pustaka ../luar`, `indk buat` | stderr `galat: './sapa' sudah ada; tidak ada yang diubah`; `galat: nama 'jika' adalah kata kunci bahasa, jadi tidak bisa diimpor`; `galat: nama paket '../luar' harus diawali huruf kecil atau '_'`; `galat: sub-perintah wajib diberikan (pilih dari aplikasi, pustaka, plugin)`. Kode keluar 1, 1, 1, 2; tidak ada berkas baru |
 | CLI-19 | folder CLI-17 | `indk buat aplikasi toko`, lalu di `toko/`: `indk uji tests/uji_aplikasi.idk`; `indk utama.idk` dan dari terminal lain buka `http://127.0.0.1:8080/health` | `6/6 uji lulus`, kode keluar 0; server menjawab 200 |
+| CLI-20 | — | kirim ke stdin `indk` (REPL), satu perintah per baris: `fungsi buat() {`, `variabel r = 42`, `global baca`, `baca = fungsi() { kembalikan r }`, `naikkan GalatNilai`, `}`, `buat()`, `sampah = [1, 2, 3]`, `cetak(baca())` | stderr diawali `Kesalahan tak tertangani.` dan `[baris 5, kolom 9] dalam buat()`; stdout memuat `42`; kode keluar 0 |
 
 ## 4. Katalog kasus bahasa
 
@@ -3351,6 +3352,55 @@ pesan "tak_ada" tidak ada untuk "en" maupun bahasa bawaan "id"
 
 Yang diperiksa: `fr-FR` jatuh ke bahasa bawaan dengan tata bahasanya, isi parameter tidak diurai ulang, dan parameter atau kunci yang hilang adalah galat.
 
+### ZON — Zona waktu (Fase 19)
+
+#### ZON-01 — Modul `zona_waktu`: DST, jam ambigu dan terlewat, sebelum 1970 dan sesudah 2037
+
+Berkas `ZON-01.idk`:
+
+```indonesiaku
+# Zona waktu IANA: DST, jam ambigu dan terlewat, nama berbahaya
+impor tanggal_waktu
+impor zona_waktu
+fungsi z(nama) { kembalikan zona_waktu.zona(nama, "bawaan") }
+variabel w = tanggal_waktu.dari_iso("2026-07-01T12:00:00Z")
+untuk nama dalam ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "America/New_York", "Europe/London", "Australia/Lord_Howe"] {
+    cetak(nama, z(nama).ubah(w), z(nama).singkatan(w))
+}
+variabel ny = z("America/New_York")
+cetak(ny.buat(2026, 11, 1, 1, 30), ny.buat(2026, 11, 1, 1, 30, lipatan = 1))
+cetak(ny.buat(2026, 3, 8, 2, 30), ny.status(tanggal_waktu.buat(2026, 3, 8, 2, 30)))
+cetak(z("Asia/Jakarta").buat(1900, 1, 1), ny.buat(2050, 7, 1), ny.buat(1960, 7, 1))
+untuk nama dalam ["../etc/passwd", "asia/jakarta", "Mars/Olympus"] {
+    coba {
+        zona_waktu.zona(nama)
+    } kecuali e {
+        cetak(e.pesan)
+    }
+}
+```
+
+Jalankan `indk ZON-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+Asia/Jakarta 2026-07-01T19:00:00+07:00 WIB
+Asia/Makassar 2026-07-01T20:00:00+08:00 WITA
+Asia/Jayapura 2026-07-01T21:00:00+09:00 WIT
+America/New_York 2026-07-01T08:00:00-04:00 EDT
+Europe/London 2026-07-01T13:00:00+01:00 BST
+Australia/Lord_Howe 2026-07-01T22:30:00+10:30 +1030
+2026-11-01T01:30:00-04:00 2026-11-01T01:30:00-05:00
+2026-03-08T03:30:00-04:00 tidak_ada
+1900-01-01T00:00:00+07:07:12 2050-07-01T00:00:00-04:00 1960-07-01T00:00:00-04:00
+nama zona waktu tidak sah: "../etc/passwd"
+zona waktu tidak dikenal: "asia/jakarta" (maksudnya "Asia/Jakarta"?)
+zona waktu tidak dikenal: "Mars/Olympus"
+```
+
+Yang diperiksa: data bawaan ikut terpasang di paket dan sama di semua OS, DST di kedua belahan bumi (Lord Howe bergeser 30 menit), kedua arti jam ambigu, jam yang tidak ada digeser maju, dan nama zona tidak bisa menjadi jalur berkas.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -3397,6 +3447,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-18 | `api_perpustakaan.sh` | `api_perpustakaan.sh: SEMUA LULUS` — REST API lengkap: token, peran, CRUD, halaman, konflik, dua server atas satu basis data, serta uji negatif keamanannya. Baris `beban` hanya laporan |
 | OTO-19 | `test_buat.sh` (atau `tests\test_buat.ps1` di PowerShell) | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
 | OTO-20 | `web_jalankan_server.sh` | `gelung server: 16 lulus, 0 gagal` — batas waktu, tenggat baca, galat per koneksi, dan berhenti anggun |
+| OTO-30 | `zona_waktu.sh` (butuh `python3` 3.9 ke atas) | `zona_waktu: ... kasus sama dengan Python, 598 zona, ...` lalu `ok   zona_waktu sama dengan zoneinfo Python` |
 | OTO-36 | `python3 tests/rantai_pasok.py` (Windows: `python`) | kode keluar 0, baris terakhir `OK` — kode vendor, pin action, atau paket rilis yang dirusak semuanya ditolak; tidak butuh `indk` |
 | OTO-37 | Unduh semua berkas rilis ke satu folder, lalu jalankan pemeriksaan checksum untuk OS ini dari `02_INSTALASI.md` §Memeriksa keaslian unduhan; ulangi sesudah menambah satu byte ke salah satu paket | semua `OK` (Windows: `True`) dan kode keluar 0; sesudah diubah `FAILED` (Windows: `False`) |
 | OTO-38 | Rilis sesudah 1.8.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |

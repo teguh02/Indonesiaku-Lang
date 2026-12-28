@@ -1,0 +1,500 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/zona_waktu.idk - Zona waktu bernama (IANA) dan DST (modul `zona_waktu`).
+# Pemakaian:
+#     impor zona_waktu
+#     ny = zona_waktu.zona("America/New_York")
+#     cetak(ny.ubah(tanggal_waktu.sekarang()))     # titik waktu sama, jam New York
+#     cetak(ny.buat(2026, 7, 1, 9))                # 2026-07-01T09:00:00-04:00
+#
+# Hasilnya `tanggal_waktu.TanggalWaktu` biasa dengan offset yang berlaku pada
+# saat itu. Objek itu TIDAK mengingat zonanya: `tambah(hari=1)` menambah 24 jam
+# dengan offset yang sama. Untuk "besok jam yang sama di zona ini", hitung jam
+# dindingnya dulu: zona.lokal(w.beri_offset(kosong).tambah(hari=1)).
+#
+# Waktu lokal yang bermasalah saat jam digeser (padanan `fold` Python):
+#   - ambigu (jam dimundurkan, terjadi dua kali): lipatan=0 memilih yang
+#     pertama, lipatan=1 yang kedua;
+#   - tidak ada (jam dimajukan, terlewat): lipatan=0 memakai offset SEBELUM
+#     pergeseran sehingga hasilnya maju selebar celah, lipatan=1 memakai offset
+#     sesudahnya sehingga mundur selebar celah. Hasilnya selalu waktu yang
+#     sungguh ada;
+#   - status(w) membedakan ketiganya bagi yang ingin menolak.
+#
+# Data: berkas TZif sistem di /usr/share/zoneinfo bila ada (diperbarui bersama
+# sistem operasi), selain itu data bawaan `zona_data` (Windows, image minimal).
+
+dari tanggal_waktu impor GalatTanggal, TanggalWaktu
+impor tanggal_waktu
+
+kelas GalatZona < GalatTanggal {
+    init(pesan) { diri.pesan = pesan }
+}
+
+_DIREKTORI_SISTEM = "/usr/share/zoneinfo/"
+_BATAS_BERKAS = 1048576
+_HURUF_BESAR = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_HURUF_NAMA = _HURUF_BESAR + "abcdefghijklmnopqrstuvwxyz0123456789_+-/"
+_DIGIT = "0123456789abcdefghijklmnopqrstuvwxyz"
+_DETIK_HARI = 86400
+# Lebih lebar dari offset mana pun, jadi semua pergeseran yang bisa
+# memengaruhi sebuah jam dinding ada di dalam jendela ini.
+_JENDELA = 93600
+_simpanan = {}
+
+# ---------------------------------------------------------------- aturan POSIX
+
+# Pembaca teks aturan, mis. "EST5EDT,M3.2.0,M11.1.0" atau
+# "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0".
+kelas _Pembaca {
+    init(teks) {
+        diri.teks = teks
+        diri.i = 0
+    }
+
+    intip() {
+        kembalikan diri.teks[diri.i] jika diri.i < panjang(diri.teks) selain ""
+    }
+
+    ambil_jika(c) {
+        jika c != "" dan diri.intip() == c {
+            diri.i = diri.i + 1
+            kembalikan benar
+        }
+        kembalikan salah
+    }
+
+    wajib(c) {
+        jika tidak diri.ambil_jika(c) { diri.gagal() }
+    }
+
+    gagal() {
+        naikkan GalatZona("aturan zona waktu tidak sah: " + repr(diri.teks))
+    }
+
+    selagi_dalam(huruf) {
+        variabel a = diri.i
+        selagi diri.intip() != "" dan diri.intip() dalam huruf {
+            diri.i = diri.i + 1
+        }
+        jika diri.i == a { diri.gagal() }
+        kembalikan diri.teks[a:diri.i]
+    }
+
+    angka() {
+        kembalikan ke_bulat(diri.selagi_dalam("0123456789"))
+    }
+
+    singkatan() {
+        jika diri.ambil_jika("<") {
+            variabel s = diri.selagi_dalam(_HURUF_NAMA)
+            diri.wajib(">")
+            kembalikan s
+        }
+        kembalikan diri.selagi_dalam(_HURUF_BESAR + "abcdefghijklmnopqrstuvwxyz")
+    }
+
+    # [+-]jj[:mm[:dd]] -> detik.
+    waktu() {
+        variabel tanda = -1 jika diri.ambil_jika("-") selain 1
+        diri.ambil_jika("+")
+        variabel detik = diri.angka() * 3600
+        jika diri.ambil_jika(":") {
+            detik += diri.angka() * 60
+            jika diri.ambil_jika(":") { detik += diri.angka() }
+        }
+        kembalikan tanda * detik
+    }
+
+    # Tanggal pergeseran -> [jenis, a, b, c, detik].
+    tanggal() {
+        variabel t = ["n", 0, 0, 0, 7200]
+        jika diri.ambil_jika("M") {
+            t[0] = "M"
+            t[1] = diri.angka()
+            diri.wajib(".")
+            t[2] = diri.angka()
+            diri.wajib(".")
+            t[3] = diri.angka()
+            jika t[1] < 1 atau t[1] > 12 atau t[2] < 1 atau t[2] > 5 atau t[3] > 6 { diri.gagal() }
+        } selain {
+            jika diri.ambil_jika("J") { t[0] = "J" }
+            t[1] = diri.angka()
+            jika t[1] > 365 { diri.gagal() }
+        }
+        jika diri.ambil_jika("/") { t[4] = diri.waktu() }
+        kembalikan t
+    }
+}
+
+# _detik_tanggal(tahun, t) -> detik jam dinding pergeseran `t` pada tahun itu.
+fungsi _detik_tanggal(tahun, t) {
+    variabel hari
+    jika t[0] == "M" {
+        # Hari ke-t[3] (0 = Minggu) pada minggu ke-t[2]; 5 = yang terakhir.
+        hari = tanggal_waktu._hari_dari_sipil(tahun, t[1], 1)
+        variabel akhir = hari + tanggal_waktu.hari_dalam_bulan(tahun, t[1])
+        hari += (t[3] - (hari + 4) % 7) % 7 + (t[2] - 1) * 7
+        jika hari >= akhir { hari -= 7 }
+    } selain {
+        hari = tanggal_waktu._hari_dari_sipil(tahun, 1, 1) + t[1]
+        # "J" menghitung 1..365 dan tidak pernah menghitung 29 Februari.
+        jika t[0] == "J" dan (t[1] < 60 atau tidak tanggal_waktu.adalah_kabisat(tahun)) { hari -= 1 }
+    }
+    kembalikan hari * _DETIK_HARI + t[4]
+}
+
+kelas _Aturan {
+    init(teks) {
+        variabel p = _Pembaca(teks)
+        variabel nama = p.singkatan()
+        diri.baku = [-p.waktu(), nama]
+        diri.musim = kosong
+        jika p.intip() != "" {
+            nama = p.singkatan()
+            diri.musim = [diri.baku[0] + 3600 jika p.intip() == "," selain -p.waktu(), nama]
+            p.wajib(",")
+            diri.mulai = p.tanggal()
+            p.wajib(",")
+            diri.akhir = p.tanggal()
+        }
+        jika p.intip() != "" { p.gagal() }
+    }
+
+    # tahun(u) -> tahun kalender waktu baku pada detik UTC `u`.
+    tahun(u) {
+        kembalikan tanggal_waktu._sipil_dari_hari((u + diri.baku[0]) // _DETIK_HARI)[0]
+    }
+
+    # pergeseran(tahun) -> [mulai, akhir] waktu musim panas, detik UTC.
+    pergeseran(tahun) {
+        kembalikan [_detik_tanggal(tahun, diri.mulai) - diri.baku[0],
+                    _detik_tanggal(tahun, diri.akhir) - diri.musim[0]]
+    }
+
+    tipe_pada(u) {
+        jika diri.musim == kosong { kembalikan diri.baku }
+        variabel g = diri.pergeseran(diri.tahun(u))
+        variabel di_musim = g[0] <= u dan u < g[1]
+        # Belahan selatan: musim panas melewati pergantian tahun.
+        jika g[0] >= g[1] { di_musim = u >= g[0] atau u < g[1] }
+        kembalikan diri.musim jika di_musim selain diri.baku
+    }
+}
+
+# ---------------------------------------------------------------- zona
+
+# Zona waktu; dibuat lewat zona(nama). `sumber`: "sistem" atau "bawaan".
+kelas Zona {
+    init(nama, sumber, data) {
+        diri.nama = nama
+        diri.sumber = sumber
+        diri._transisi = data["transisi"]    # detik UTC, menaik
+        diri._indeks = data["indeks"]        # tipe sejak transisi ke-i
+        diri._tipe = data["tipe"]            # [offset detik, singkatan]
+        diri._aturan = kosong jika data["aturan"] == "" selain _Aturan(data["aturan"])
+    }
+
+    # Banyaknya transisi yang <= u.
+    _posisi(u) {
+        variabel a = 0
+        variabel b = panjang(diri._transisi)
+        selagi a < b {
+            variabel t = (a + b) // 2
+            jika diri._transisi[t] <= u { a = t + 1 } selain { b = t }
+        }
+        kembalikan a
+    }
+
+    _tipe_pada(u) {
+        variabel i = diri._posisi(u)
+        jika i == panjang(diri._transisi) dan diri._aturan != kosong {
+            kembalikan diri._aturan.tipe_pada(u)
+        }
+        kembalikan diri._tipe[0 jika i == 0 selain diri._indeks[i - 1]]
+    }
+
+    # Semua saat pergeseran di (a, b], menaik.
+    _pergeseran(a, b) {
+        variabel n = panjang(diri._transisi)
+        variabel i = diri._posisi(a)
+        variabel hasil = []
+        selagi i < n dan diri._transisi[i] <= b {
+            tambah(hasil, diri._transisi[i])
+            i += 1
+        }
+        jika i == n dan diri._aturan != kosong dan diri._aturan.musim != kosong {
+            variabel sejak = a jika n == 0 selain max(a, diri._transisi[n - 1])
+            untuk y dalam rentang(diri._aturan.tahun(a), diri._aturan.tahun(b) + 1) {
+                untuk u dalam terurut(diri._aturan.pergeseran(y)) {
+                    jika u > sejak dan u <= b { tambah(hasil, u) }
+                }
+            }
+        }
+        kembalikan hasil
+    }
+
+    # _urai_lokal(d) -> [status, detik UTC lipatan 0, detik UTC lipatan 1]
+    # untuk detik jam dinding `d`.
+    _urai_lokal(d) {
+        variabel batas = diri._pergeseran(d - _JENDELA, d + _JENDELA)
+        variabel offset = diri._tipe_pada(d - _JENDELA)[0]
+        variabel cocok = []
+        variabel celah = kosong
+        variabel mulai = d - _JENDELA
+        untuk u dalam batas {
+            jika mulai <= d - offset dan d - offset < u { tambah(cocok, d - offset) }
+            variabel baru = diri._tipe_pada(u)[0]
+            jika u + offset <= d dan d < u + baru { celah = [d - offset, d - baru] }
+            mulai = u
+            offset = baru
+        }
+        jika mulai <= d - offset { tambah(cocok, d - offset) }
+        jika panjang(cocok) == 0 { kembalikan ["tidak_ada"] + celah }
+        kembalikan ["tunggal" jika panjang(cocok) == 1 selain "ambigu", cocok[0], cocok[-1]]
+    }
+
+    _utc(w, op) {
+        jika tidak adalah_instansi(w, TanggalWaktu) {
+            naikkan GalatZona(op + "() memerlukan TanggalWaktu")
+        }
+        jika tidak w.punya_offset() {
+            naikkan GalatZona(op + "() memerlukan waktu ber-offset; untuk jam dinding di zona ini pakai lokal()")
+        }
+        kembalikan w.unix()
+    }
+
+    _naif(w, op) {
+        jika tidak adalah_instansi(w, TanggalWaktu) {
+            naikkan GalatZona(op + "() memerlukan TanggalWaktu")
+        }
+        jika w.punya_offset() {
+            naikkan GalatZona(op + "() memerlukan waktu tanpa offset; untuk titik waktu ber-offset pakai ubah()")
+        }
+        kembalikan w._dinding
+    }
+
+    _bentuk(u, mikrodetik) {
+        variabel o = diri._tipe_pada(u)[0]
+        kembalikan tanggal_waktu._dari_dinding(u + o, mikrodetik, tanggal_waktu._offset_dari_detik(o))
+    }
+
+    # ubah(w) -> titik waktu yang SAMA pada jam zona ini.
+    ubah(w) {
+        kembalikan diri._bentuk(diri._utc(w, "ubah"), w.mikrodetik)
+    }
+
+    sekarang() {
+        kembalikan diri.ubah(tanggal_waktu.sekarang())
+    }
+
+    # lokal(w, lipatan=0) -> jam dinding `w` (tanpa offset) di zona ini.
+    lokal(w, lipatan = 0) {
+        jika tidak (lipatan adalah 0 atau lipatan adalah 1) {
+            naikkan GalatZona("lipatan harus 0 atau 1, bukan " + repr(lipatan))
+        }
+        kembalikan diri._bentuk(diri._urai_lokal(diri._naif(w, "lokal"))[lipatan + 1], w.mikrodetik)
+    }
+
+    # buat(...) -> seperti tanggal_waktu.buat(), pada jam zona ini.
+    buat(tahun, bulan, hari, jam = 0, menit = 0, detik = 0, mikrodetik = 0, lipatan = 0) {
+        kembalikan diri.lokal(TanggalWaktu(tahun, bulan, hari, jam, menit, detik, mikrodetik), lipatan)
+    }
+
+    # status(w) -> "tunggal", "ambigu", atau "tidak_ada" untuk jam dinding `w`.
+    status(w) {
+        kembalikan diri._urai_lokal(diri._naif(w, "status"))[0]
+    }
+
+    # singkatan(w) -> mis. "WIB", "EDT"; zona tanpa singkatan memakai "+0330".
+    singkatan(w) {
+        kembalikan diri._tipe_pada(diri._utc(w, "singkatan"))[1]
+    }
+
+    # offset_detik(w) -> detik dari UTC yang berlaku pada saat `w`.
+    offset_detik(w) {
+        kembalikan diri._tipe_pada(diri._utc(w, "offset_detik"))[0]
+    }
+
+    _teks_() { kembalikan diri.nama }
+    _repr_() { kembalikan "Zona(" + repr(diri.nama) + ")" }
+}
+
+# ---------------------------------------------------------------- sumber data
+
+# Nama yang boleh dicari. Titik dan garis miring terbalik tidak pernah lolos,
+# dan tidak ada bagian kosong, jadi nama dari pengguna tidak bisa keluar dari
+# direktori zona.
+fungsi _nama_sah(nama) {
+    jika panjang(nama) == 0 atau panjang(nama) > 64 { kembalikan salah }
+    untuk c dalam nama {
+        jika tidak (c dalam _HURUF_NAMA) { kembalikan salah }
+    }
+    kembalikan nama[0] != "/" dan nama[-1] != "/" dan tidak ("//" dalam nama)
+}
+
+fungsi _bulat_besar(b, p, ukuran) {
+    variabel n = b[p] - 256 jika b[p] >= 128 selain b[p]
+    untuk i dalam rentang(1, ukuran) {
+        n = n * 256 + b[p + i]
+    }
+    kembalikan n
+}
+
+# _urai_tzif(b) -> data zona dari isi berkas TZif (RFC 9636), blok 64-bit bila
+# ada. b sudah dipastikan berawalan "TZif".
+fungsi _urai_tzif(b) {
+    variabel lebar = 4
+    variabel p = 0
+    variabel n = [_bulat_besar(b, 20 + i * 4, 4) untuk i dalam rentang(6)]
+    jika b[4] >= 50 {        # versi "2" ke atas: lewati blok 32-bit
+        p = 44 + n[3] * 5 + n[4] * 6 + n[5] + n[2] * 8 + n[1] + n[0]
+        lebar = 8
+        n = [_bulat_besar(b, p + 20 + i * 4, 4) untuk i dalam rentang(6)]
+    }
+    p += 44
+    variabel transisi = [_bulat_besar(b, p + i * lebar, lebar) untuk i dalam rentang(n[3])]
+    p += n[3] * lebar
+    variabel indeks = b[p:p + n[3]]
+    p += n[3]
+    variabel nama = p + n[4] * 6
+    variabel tipe = []
+    untuk i dalam rentang(n[4]) {
+        variabel a = nama + b[p + i * 6 + 5]
+        variabel s = ""
+        selagi b[a] != 0 {
+            s += chr(b[a])
+            a += 1
+        }
+        tambah(tipe, [_bulat_besar(b, p + i * 6, 4), s])
+    }
+    p = nama + n[5] + n[2] * (lebar + 4) + n[1] + n[0]
+    variabel aturan = teks_gabung([chr(c) untuk c dalam b[p + 1:panjang(b) - 1]], "") jika lebar == 8 selain ""
+    kembalikan {"transisi": transisi, "indeks": indeks, "tipe": tipe, "aturan": aturan}
+}
+
+# _dari_sistem(nama) -> Zona, atau kosong bila sistem tidak punya datanya.
+fungsi _dari_sistem(nama) {
+    # Windows tidak punya basis data ini, dan "/usr/share" di sana berarti
+    # folder di akar drive yang bisa dibuat pengguna lain.
+    jika "\\" dalam jalur_indk() atau tidak (nama[0] dalam _HURUF_BESAR) {
+        kembalikan kosong
+    }
+    # Sistem berkas macOS menganggap "Asia/jakarta" dan "Asia/Jakarta" sama;
+    # tanpa ini program yang jalan di sana gagal di Linux.
+    jika ada_berkas(_DIREKTORI_SISTEM + "utc") dan _beda_huruf(nama) != kosong {
+        kembalikan kosong
+    }
+    variabel b
+    coba {
+        b = _baca_berkas_bita(_DIREKTORI_SISTEM + nama, _BATAS_BERKAS)
+    } kecuali Galat {
+        kembalikan kosong
+    }
+    jika b[0:4] != [84, 90, 105, 102] { kembalikan kosong }
+    coba {
+        kembalikan Zona(nama, "sistem", _urai_tzif(b))
+    } kecuali Galat {
+        naikkan GalatZona("berkas zona waktu sistem rusak: " + _DIREKTORI_SISTEM + nama)
+    }
+}
+
+fungsi _data_bawaan() {
+    # Diimpor saat dibutuhkan: 225 KB yang tidak perlu dimuat bila sistem punya.
+    impor zona_data
+    kembalikan zona_data
+}
+
+# _baris(nama) -> isi baris zona tanpa namanya, atau kosong.
+fungsi _baris(nama) {
+    variabel data = _data_bawaan().DATA
+    untuk pemisah dalam ["|", "="] {
+        variabel kunci_baris = "\n" + nama + pemisah
+        variabel a = _teks_cari(data, kunci_baris)
+        jika a >= 0 {
+            a += panjang(kunci_baris)
+            variabel isi = _teks_pisah(data[a:a + 8192], "\n", 1)[0]
+            kembalikan _baris(isi) jika pemisah == "=" selain isi
+        }
+    }
+    kembalikan kosong
+}
+
+fungsi _dari_bawaan(nama) {
+    variabel isi = _baris(nama)
+    jika isi == kosong { kembalikan kosong }
+    variabel bagian = _teks_pisah(isi, "|", -1)
+    variabel tipe = []
+    untuk t dalam _teks_pisah(bagian[0], ";", -1) {
+        variabel dua = _teks_pisah(t, ",", 1)
+        tambah(tipe, [ke_bulat(dua[0]), dua[1]])
+    }
+    variabel transisi = []
+    variabel u = 0
+    jika bagian[2] != "" {
+        untuk selisih dalam _teks_pisah(bagian[2], " ", -1) {
+            u += ke_bulat(selisih)
+            tambah(transisi, u)
+        }
+    }
+    kembalikan Zona(nama, "bawaan", {
+        "transisi": transisi,
+        "indeks": [_teks_cari(_DIGIT, c) untuk c dalam bagian[1]],
+        "tipe": tipe,
+        "aturan": bagian[3]
+    })
+}
+
+# zona(nama, sumber="otomatis") -> Zona, mis. zona("Asia/Jakarta").
+# `sumber`: "otomatis" (sistem, lalu bawaan), "sistem", atau "bawaan".
+fungsi zona(nama, sumber = "otomatis") {
+    jika jenis(nama) != "teks" { naikkan GalatZona("nama zona waktu harus teks, bukan " + jenis(nama)) }
+    jika sumber tidak dalam ["otomatis", "sistem", "bawaan"] {
+        naikkan GalatZona("sumber harus \"otomatis\", \"sistem\", atau \"bawaan\"")
+    }
+    jika tidak _nama_sah(nama) {
+        naikkan GalatZona("nama zona waktu tidak sah: " + repr(nama[0:64]))
+    }
+    variabel kunci_simpan = sumber + ":" + nama
+    jika kunci_simpan dalam _simpanan { kembalikan _simpanan[kunci_simpan] }
+    variabel z = kosong
+    jika sumber != "bawaan" { z = _dari_sistem(nama) }
+    jika z == kosong dan sumber != "sistem" { z = _dari_bawaan(nama) }
+    jika z == kosong { _tidak_dikenal(nama, sumber) }
+    _simpanan[kunci_simpan] = z
+    kembalikan z
+}
+
+fungsi _tidak_dikenal(nama, sumber) {
+    variabel pesan = "zona waktu tidak dikenal: " + repr(nama)
+    jika sumber == "sistem" { naikkan GalatZona(pesan + " (di " + _DIREKTORI_SISTEM + ")") }
+    variabel calon = _beda_huruf(nama)
+    naikkan GalatZona(pesan jika calon == kosong selain pesan + " (maksudnya " + repr(calon) + "?)")
+}
+
+# _beda_huruf(nama) -> nama bawaan yang hanya berbeda huruf besar/kecil, atau
+# kosong.
+fungsi _beda_huruf(nama) {
+    untuk calon dalam daftar_zona() {
+        jika calon != nama dan huruf_kecil(calon) == huruf_kecil(nama) { kembalikan calon }
+    }
+    kembalikan kosong
+}
+
+# daftar_zona() -> semua nama di data bawaan, terurut, termasuk alias lama.
+fungsi daftar_zona() {
+    variabel hasil = []
+    untuk baris dalam _teks_pisah(_data_bawaan().DATA, "\n", -1) {
+        jika baris != "" { tambah(hasil, _teks_pisah(_teks_pisah(baris, "|", 1)[0], "=", 1)[0]) }
+    }
+    kembalikan hasil
+}
+
+# versi_data() -> versi tzdb data bawaan, mis. "2026e".
+fungsi versi_data() {
+    kembalikan _data_bawaan().VERSI
+}

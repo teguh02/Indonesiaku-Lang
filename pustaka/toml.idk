@@ -902,7 +902,8 @@ fungsi _teks_nilai(v, letak, dalam_ke) {
         kembalikan "{ " + teks_gabung(bagian, ", ") + " }"
     }
     jika j == "objek" dan (adalah_instansi(v, TanggalWaktu) atau adalah_instansi(v, WaktuLokal)) {
-        kembalikan v.iso()
+        # TOML tidak mengenal offset berdetik ("+07:07:12").
+        kembalikan v.ke_utc().iso() jika adalah_instansi(v, TanggalWaktu) dan v.offset_detik != kosong dan v.offset_detik % 60 != 0 selain v.iso()
     }
     _galat_bentuk(letak, "nilai kosong tidak punya padanan" jika v adalah kosong selain "tipe '" + j + "' tidak didukung")
 }

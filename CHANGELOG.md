@@ -56,6 +56,20 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   simbol atau tata letak publik berubah, dan CI mengujinya dengan GCC, Clang,
   dan host C++. Rancangan FFI ada di `docs/RENCANA_FITUR/ffi.md`; belum ada
   kodenya. Panduan: `09_EMBEDDING.md` §9.8.
+- **Zona waktu bernama (IANA) dan DST: modul `zona_waktu` (Fase 19 langkah
+  4).** `zona("America/New_York")` lalu `ubah(w)` (titik waktu yang sama),
+  `buat(...)`/`lokal(w)` (jam dinding di zona itu), `singkatan(w)`,
+  `offset_detik(w)`, dan `sekarang()`. Jam yang terjadi dua kali atau terlewat
+  saat DST bergeser mengikuti `fold` Python lewat `lipatan=0/1`, dan
+  `status(w)` membedakan `"tunggal"`, `"ambigu"`, `"tidak_ada"`. Data dari
+  `/usr/share/zoneinfo` bila ada, selain itu data bawaan tzdb 2026e (domain
+  publik) untuk Windows dan image tanpa tzdata; diperbarui dengan
+  `tools/perbarui_zona.py`. Nama zona tidak pernah bisa menjadi jalur berkas
+  lain. Dibandingkan acak dengan `zoneinfo` Python (`tests/zona_waktu.sh`).
+  Panduan: `07_PUSTAKA_STANDAR.md` §2.46.
+- **`TanggalWaktu` mengenal offset berdetik.** Bidang baru `offset_detik`;
+  `iso()` dan `dari_iso()` memakai `+07:07:12` untuk waktu setempat lama
+  (`offset` tetap menit). TOML dan header `Date` email menulisnya dalam UTC.
 - **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
   (Fase 17 langkah 3).** Koneksi yang putus menyisakan
   `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
@@ -229,6 +243,14 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `[{"a": e} untuk e dalam x]`, membuat variabel lokal `e` di fungsi yang
   memuatnya. `indk periksa` melaporkannya tidak pernah dipakai, dan nama global
   yang sama terbaca `kosong` di fungsi itu.
+- **Closure yang disimpan sebelum galat tak tertangkap kini tetap memegang
+  variabel lokalnya** di REPL dan di embedding C. Sebelumnya closure itu membaca
+  slot tumpukan yang sudah dipakai ulang, sehingga nilainya salah. Skrip biasa
+  tidak terpengaruh karena berhenti pada galat itu.
+- **Embedding C: `indk_jalankan_berkas()` membaca berkas seperti `indk`.** BOM
+  UTF-8 dibuang, akhir baris dinormalkan, dan jalur UTF-8 terbuka di Windows
+  (misalnya `日本/a.idk`). Berkas yang memuat bita NUL kini ditolak dengan pesan;
+  sebelumnya kode sesudah bita itu diam-diam tidak dijalankan.
 - **Embedding C: panggilan bersarang tidak lagi merusak memori.**
   `indk_jalankan()` dan `indk_jalankan_berkas()` yang dipanggil dari dalam
   fungsi C yang sedang dipanggil skrip kini mengembalikan
@@ -331,7 +353,8 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   secara privat dan versi yang didukung; cara memeriksa unduhan di tiga OS ada
   di `02_INSTALASI.md`. Di CI, setiap action GitHub dipatok ke SHA commit,
   token bawaan dibatasi per job, dan kode SQLite, mbedTLS, serta miniz
-  dibandingkan dengan hash rilis resminya (`tools/rantai_pasok.py`). **Belum
+  dibandingkan dengan hash rilis resminya (`tools/rantai_pasok.py`). Data zona
+  waktu bawaan (tzdata) ikut diperiksa hash-nya dan tercantum di SBOM. **Belum
   ada:** tanda tangan kode Windows dan macOS.
 - **Header rahasia tidak lagi ikut ke asal lain saat pengalihan.**
   `http_ambil` dan `jaringan.unduh` meneruskan `Authorization`, `Cookie`, dan

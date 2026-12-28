@@ -37,3 +37,9 @@ SPDX-License-Identifier = "Apache-2.0 OR GPL-2.0-or-later"
 path = "src/vendor/miniz/**"
 SPDX-FileCopyrightText = "2010-2014 Rich Geldreich and Tenacious Software LLC; 2013-2014 RAD Game Tools and Valve Software"
 SPDX-License-Identifier = "MIT"
+
+# Hasil olahan tools/perbarui_zona.py dari IANA Time Zone Database.
+[[annotations]]
+path = "pustaka/zona_data.idk"
+SPDX-FileCopyrightText = "NONE (domain publik, https://www.iana.org/time-zones)"
+SPDX-License-Identifier = "LicenseRef-IANA-tzdata-Public-Domain"

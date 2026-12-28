@@ -87,7 +87,8 @@ gh attestation verify indk-linux.tar.gz --repo teguh02/Indonesiaku-Lang --signer
 ```
 
 Rilis yang sama juga menyertakan `indonesiaku-<versi>.spdx.json`, daftar pustaka
-C pihak ketiga di dalam `indk` beserta versi dan lisensinya (SBOM, format SPDX).
+C dan data pihak ketiga di dalam paket beserta versi dan lisensinya (SBOM,
+format SPDX).
 
 > Pemasang Windows dan biner macOS **belum ditandatangani** dengan sertifikat
 > penerbit, jadi sistem operasi bisa memperingatkan penerbit tidak dikenal.

@@ -321,6 +321,13 @@ agents alike:
   `_DIPAKAI_TEMPLAT` in `pustaka/buat.idk`, or a project of that name imports
   itself. Name checks ask the real scanner and builtin table through the
   internal native `_jenis_nama`; do not add a second keyword list.
+- **`pustaka/zona_waktu.idk` returns plain `TanggalWaktu` objects that do not
+  remember their zone.** Offsets can have seconds (Jakarta before 1924, Liberia
+  until 1972): carry `offset_detik`, never `offset * 60`. System TZif files are
+  skipped on Windows on purpose (`/usr/share` there is a folder on the drive
+  root anyone can create). `pustaka/zona_data.idk` is generated public-domain
+  data: update it with `tools/perbarui_zona.py`, never by hand, then run
+  `tests/zona_waktu.sh`, which compares every zone with Python's `zoneinfo`.
 - **One TOML parser: `pustaka/toml.idk`.** `pustaka/paket.idk` calls its
   internal `_urai(..., ditolak)` with a list of refused forms, because
   `_sunting_dependensi` edits the manifest line by line: allowing arrays,
@@ -454,6 +461,8 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   must be moved there too. Every compiler path that drops a local uses
   `emitPopLocal()`: a bare `OP_POP` on a captured one leaves its upvalue open
   on a dead slot, which suspension would then carry along. Golden: `generator_coba_closure`.
+  `reportError()` closes them too before `resetStack()`: the REPL and embedding
+  hosts keep running after an uncaught error (`tests/repl_galat.sh`).
 - **A new `Table` on a heap object needs THREE edits, not one.** `ObjClass.fields`
   (class attributes) had to be `initTable`d in `newClass`, `freeTable`d in
   `freeObject`, and — the one that silently corrupts — `markTable`d in
@@ -548,7 +557,8 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   `tests/test_jalur_unicode.{sh,ps1}`, golden `berkas_unicode`.
 - **A leading UTF-8 BOM is stripped from source** (`stripUtf8Bom` in
   `common.h`, before `normalizeNewlines`) in `readFile` and
-  `readModuleSource`. A new source-reading path needs both calls.
+  `readModuleSource`, and in `indk_jalankan_berkas` (`src/indk_api.c`). A new
+  source-reading path needs both calls, plus `sourceHasNul`.
   `examples/bom_utf8.idk` is `-text` in `.gitattributes`, and
   `tests/test_baca_sumber.sh` builds BOM files with `printf`, so an editor
   that drops the BOM cannot silently remove the coverage.
@@ -766,7 +776,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - **One macOS job per PR.** GitHub's macOS runners are often full and cancel jobs that queue too long ("not acquired by Runner"), so `test-macos` also runs the VS Code LSP/formatter/debugger tests. Do not add a second macOS job; add a step. A CANCELLED macOS job with zero steps is capacity, not a failure: re-run it.
 - Non-Linux `sanitizers`/`valgrind`/`fuzz` jobs build via raw gcc/clang (no `-lws2_32`; on Linux sockets are in libc). The gating Windows job builds via `make` and DOES link `-lws2_32`.
 - `.github/workflows/release.yml`: on `v*.*.*` tags; runs the test suite before publishing artifacts. Jobs are split by permission: `kumpulkan` (SBOM, checksums, attestation; `id-token: write`) and `create-release` (`contents: write`, which must never check out or run repo code). A manual run (`workflow_dispatch`) builds everything without publishing; use it before tagging.
-- **Supply chain (`tools/rantai_pasok.py`, job `rantai-pasok`).** Every `uses:` is `owner/action@<40-hex SHA> # vX.Y.Z`; top-level `permissions: {}` with per-job grants. Vendored C code must hash to its `PROVENANCE.md` (mbedTLS: `SHA256SUMS`), and an extra file in a vendor tree is an error because the Makefile compiles `library/*.c` by wildcard. Those labelled lines are parsed, also for the SBOM: keep their form, and never edit a hash just to turn CI green. Third-party files are recognised through `REUSE.toml`. A new release package must be added to `paket_wajib`. Procedures: `docs/MEMPERBARUI_DEPENDENSI.md`.
+- **Supply chain (`tools/rantai_pasok.py`, job `rantai-pasok`).** Every `uses:` is `owner/action@<40-hex SHA> # vX.Y.Z`; top-level `permissions: {}` with per-job grants. Vendored C code must hash to its `PROVENANCE.md` (mbedTLS: `SHA256SUMS`), and an extra file in a vendor tree is an error because the Makefile compiles `library/*.c` by wildcard. Those labelled lines are parsed, also for the SBOM: keep their form, and never edit a hash just to turn CI green. Third-party files are recognised through `REUSE.toml`. Generated data (`pustaka/zona_data.idk`) records `Derived by`/`Derived from` instead of an archive; only `tools/perbarui_zona.py` writes that record, and `src/` may not use this form. A new release package must be added to `paket_wajib`. Procedures: `docs/MEMPERBARUI_DEPENDENSI.md`.
 
 ## Layout gotchas
 

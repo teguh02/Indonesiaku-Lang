@@ -1,0 +1,6 @@
+zona waktu tidak dikenal: "asia/jakarta" (maksudnya "Asia/Jakarta"?)
+[baris 476, kolom 100] dalam _tidak_dikenal()
+    …an + " (maksudnya " + repr(calon) + "?)")
+                                             ^
+[baris 467, kolom 51] dalam zona()
+[baris 3, kolom 37] dalam skrip

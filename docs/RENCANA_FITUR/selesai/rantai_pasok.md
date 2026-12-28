@@ -46,6 +46,13 @@ mbedTLS terlalu banyak berkasnya untuk ditulis di Markdown, jadi hash-nya di
 Lisensi dan hak cipta diambil dari `REUSE.toml`. SBOM tidak menyimpan data
 sendiri, sehingga tidak bisa berbeda dari catatan itu.
 
+**Data hasil olahan** (`pustaka/zona_data.idk` dari tzdata) tidak punya arsip
+untuk dibandingkan. Catatannya memuat `Derived by` (skrip pembuat) dan `Derived
+from` (sumber apa adanya) sebagai ganti kolom arsip; hash berkasnya tetap wajib.
+Bentuk ini ditolak di `src/`, jadi kode vendor tidak bisa memakainya untuk
+menghindari catatan arsip. Di SBOM lokasi unduhnya `NOASSERTION`, checksum-nya
+milik berkas olahan, dan hubungannya `CONTAINS`, bukan `STATIC_LINK`.
+
 **Aturan pemeriksa vendor:** himpunan berkas yang menurut `REUSE.toml` milik
 pihak ketiga harus SAMA dengan himpunan berkas ber-hash. Berkas berubah,
 hilang, *dan berkas tambahan* adalah galat; yang terakhir penting karena

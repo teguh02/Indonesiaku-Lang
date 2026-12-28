@@ -32,3 +32,4 @@ src/vendor/miniz/* -text
 src/sqlite3.c text eol=lf
 src/sqlite3.h text eol=lf
 src/vendor/mbedtls/** text eol=lf
+pustaka/zona_data.idk text eol=lf

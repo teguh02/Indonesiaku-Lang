@@ -168,6 +168,17 @@ if [ -f tests/test_stdin_bom.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Closure yang disimpan sebelum galat tak tertangkap, dilanjutkan di REPL.
+if [ -f tests/repl_galat.sh ]; then
+    echo ""
+    if bash tests/repl_galat.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES repl-galat"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Jalur skrip/argumen/nama berkas non-ASCII (T-W1): regresi permanen.
 if [ -f tests/test_jalur_unicode.sh ]; then
     echo ""
@@ -186,6 +197,17 @@ if [ -f tests/test_arsip_tautan.sh ]; then
         PASSED=$((PASSED+1))
     else
         FAILED=$((FAILED+1)); FAILURES="$FAILURES arsip-tautan"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+# Zona waktu IANA dan DST dibandingkan dengan zoneinfo Python (Fase 19).
+if [ -f tests/zona_waktu.sh ]; then
+    echo ""
+    if bash tests/zona_waktu.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES zona-waktu"
     fi
     TOTAL=$((TOTAL+1))
 fi

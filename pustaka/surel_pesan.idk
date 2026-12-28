@@ -306,6 +306,8 @@ fungsi _base64_baris(data) {
 
 # _tanggal(w) -> "Sun, 27 Dec 2026 10:00:00 +0700" (nama Inggris: RFC 5322).
 fungsi _tanggal(w) {
+    # RFC 5322 tidak mengenal offset berdetik ("+07:07:12").
+    jika w.offset_detik != kosong dan w.offset_detik % 60 != 0 { w = w.ke_utc() }
     variabel zona = w.format("%z")
     kembalikan _HARI[w.hari_minggu() - 1] + ", " + w.format("%d ") + _BULAN[w.bulan - 1] + w.format(" %Y %H:%M:%S ") + (zona jika zona != "" selain "-0000")
 }

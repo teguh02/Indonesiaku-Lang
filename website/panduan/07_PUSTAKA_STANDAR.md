@@ -3550,11 +3550,12 @@ untuk s dalam ["2023-02-29", "2024-01-01T24:00", "2024-01-01T10:00+24:00"] {
 }
 ```
 
-Batasan V1: **zona waktu bernama (IANA, mis. `Asia/Jakarta`) dan aturan DST
-belum didukung** — hanya offset tetap. Itu sudah tepat untuk WIB/WITA/WIT
-(Indonesia tidak memakai DST) dan untuk stempel waktu API dalam UTC, tetapi
-tidak untuk menghitung jam lokal kota ber-DST di tanggal lain;
-`offset_lokal()` hanya benar untuk saat ini. Detik kabisat (`:60`), jam
+Modul ini hanya mengenal offset tetap. Itu tepat untuk WIB/WITA/WIT dan
+untuk stempel waktu API dalam UTC; untuk zona bernama seperti
+`America/New_York` dan aturan DST pakai [`zona_waktu`](#246-pustakazona_waktuidk--zona-waktu-bernama-dan-dst) (§2.46).
+`offset_lokal()` hanya benar untuk saat ini. Offset lama yang berdetik
+(`+07:07:12`) disimpan persis di bidang `offset_detik`, sedangkan `offset`
+dibulatkan ke bawah ke menit. Detik kabisat (`:60`), jam
 `24:00`, bentuk dasar (`20240817T1000`), minggu (`2024-W33`) dan ordinal
 (`2024-230`) ditolak. Builtin lama `waktu()`, `tanggal()` dan
 `format_tanggal()` (§1.7) tidak berubah.
@@ -4166,8 +4167,8 @@ p.tambah("tutup", penjadwal.Sekali("1970-01-01T03:00:00Z"), p.berhenti)
 p.jalankan()          # jam 0, jam 1, jam 2, jam 3 -- selesai seketika
 ```
 
-> **Belum tersedia:** zona waktu IANA dan DST (offset tetap sudah tepat untuk
-> WIB/WITA/WIT), kunci antarproses, penyimpanan keadaan, batas waktu per
+> **Belum tersedia:** cron pada zona waktu IANA dan DST (offset tetap sudah
+> tepat untuk WIB/WITA/WIT), kunci antarproses, penyimpanan keadaan, batas waktu per
 > tugas, dan berhenti anggun lewat SIGTERM. `keluar()` di dalam tugas
 > mengakhiri seluruh proses.
 
@@ -4935,6 +4936,89 @@ rupiah tanpa sen, nol tidak pernah bertanda minus, dan spasi biasa sebelum
 > akuntansi, pemilihan bahasa dari `Accept-Language`, dan pembacaan angka
 > berformat lokal. Nama `format_tanggal` juga dipakai builtin lama; pakai
 > bentuk `lokalisasi.format_tanggal(...)` supaya tidak tertukar.
+
+### 2.46 `pustaka/zona_waktu.idk` — zona waktu bernama dan DST
+
+Mengubah waktu ke zona IANA seperti `Asia/Jakarta` atau `America/New_York`,
+termasuk pergantian jam musim panas (DST). Belum dirilis (Fase 19).
+Hasilnya `TanggalWaktu` biasa (§2.31) dengan offset yang berlaku saat itu.
+
+```indonesiaku
+impor tanggal_waktu
+impor zona_waktu
+
+w = tanggal_waktu.dari_iso("2026-07-01T12:00:00Z")
+jkt = zona_waktu.zona("Asia/Jakarta")
+ny = zona_waktu.zona("America/New_York")
+cetak(jkt.ubah(w), jkt.singkatan(w))     # 2026-07-01T19:00:00+07:00 WIB
+cetak(ny.ubah(w), ny.singkatan(w))       # 2026-07-01T08:00:00-04:00 EDT
+
+rapat = ny.buat(2026, 1, 15, 9)          # jam 9 pagi di New York
+cetak(rapat, ny.singkatan(rapat))        # 2026-01-15T09:00:00-05:00 EST
+cetak(jkt.ubah(rapat))                   # 2026-01-15T21:00:00+07:00
+```
+
+| Nama | Deskripsi |
+|------|-----------|
+| `zona(nama, sumber="otomatis")` | → `Zona`. `sumber`: `"otomatis"`, `"sistem"`, atau `"bawaan"` |
+| `Zona.ubah(w)` | Titik waktu yang sama pada jam zona ini; `w` harus ber-offset |
+| `Zona.buat(tahun, bulan, hari, jam=0, menit=0, detik=0, mikrodetik=0, lipatan=0)` | Jam dinding di zona ini |
+| `Zona.lokal(w, lipatan=0)` | Seperti `buat()`, dari `TanggalWaktu` tanpa offset |
+| `Zona.status(w)` | `"tunggal"`, `"ambigu"`, atau `"tidak_ada"` untuk jam dinding `w` |
+| `Zona.singkatan(w)`, `Zona.offset_detik(w)` | `"WIB"`, `25200` pada saat `w` |
+| `Zona.sekarang()` | Waktu saat ini di zona ini |
+| `Zona.nama`, `Zona.sumber` | Nama yang diminta; `"sistem"` atau `"bawaan"` |
+| `daftar_zona()`, `versi_data()` | Semua nama di data bawaan, dan versinya (mis. `"2026e"`) |
+| `GalatZona` | Nama tidak dikenal atau argumen salah; turunan `GalatTanggal` |
+
+**Jam yang terjadi dua kali atau terlewat.** Saat jam dimundurkan, satu jam
+terulang; saat dimajukan, satu jam tidak pernah ada. `lipatan` memilih
+artinya, dengan titik waktu yang sama seperti `fold` di Python:
+
+| Jam dinding | `lipatan=0` (bawaan) | `lipatan=1` |
+|---|---|---|
+| ambigu | kejadian pertama | kejadian kedua |
+| tidak ada | digeser maju selebar celah | digeser mundur selebar celah |
+
+```indonesiaku
+impor tanggal_waktu
+impor zona_waktu
+
+ny = zona_waktu.zona("America/New_York")
+cetak(ny.buat(2026, 11, 1, 1, 30))              # 2026-11-01T01:30:00-04:00
+cetak(ny.buat(2026, 11, 1, 1, 30, lipatan=1))   # 2026-11-01T01:30:00-05:00
+cetak(ny.buat(2026, 3, 8, 2, 30))               # 2026-03-08T03:30:00-04:00
+
+# Menolak jam yang tidak ada, misalnya dari formulir:
+pilihan = tanggal_waktu.dari_iso("2026-03-08T02:30:00")
+jika ny.status(pilihan) == "tidak_ada" {
+    cetak("jam itu dilewati di New York")
+}
+```
+
+**Besok jam yang sama.** `tambah(hari=1)` selalu berarti 24 jam. Untuk jam
+dinding yang sama, buang offsetnya, geser, lalu kembalikan ke zona:
+
+```indonesiaku
+impor zona_waktu
+
+ny = zona_waktu.zona("America/New_York")
+w = ny.buat(2026, 3, 7, 12)
+cetak(ny.ubah(w.tambah(hari=1)))                             # 2026-03-08T13:00:00-04:00
+cetak(ny.lokal(w.beri_offset(kosong).tambah(hari=1)))        # 2026-03-08T12:00:00-04:00
+```
+
+**Sumber data.** Di Linux dan macOS dipakai berkas sistem di
+`/usr/share/zoneinfo`, jadi aturan baru ikut pembaruan sistem. Di Windows dan
+image tanpa tzdata dipakai data bawaan. Aturan zona bisa berubah beberapa kali
+setahun: simpan waktu yang sudah lewat dalam UTC, dan simpan janji di masa
+depan sebagai jam dinding ditambah nama zona. Riwayat sebelum 1970 bisa sedikit
+berbeda antarkemasan data; pakai `sumber="bawaan"` bila hasilnya harus sama di
+semua mesin.
+
+Nama zona peka huruf besar/kecil dan aman diterima dari pengguna: hanya
+huruf, angka, `_`, `+`, `-`, dan `/` yang diterima, jadi `../` selalu ditolak.
+Nama yang tidak dikenal melempar `GalatZona`.
 
 ## 3. Aplikasi Contoh: Todo-list JSON DB
 

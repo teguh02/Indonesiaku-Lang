@@ -175,8 +175,8 @@ Dengan `aturan.idk` berisi `cetak("aturan dimuat")`:
 aturan dimuat
 ```
 
-Simpan berkasnya sebagai UTF-8 tanpa BOM. Di Windows, jalur dengan huruf di luar
-code page sistem belum bisa dibuka lewat fungsi ini.
+Berkas dibaca seperti oleh `indk berkas.idk`: UTF-8, dengan atau tanpa BOM, dan
+akhir baris Windows maupun Unix. Tulis jalurnya dalam UTF-8, juga di Windows.
 
 ## 9.7 Batas yang perlu Anda tahu
 

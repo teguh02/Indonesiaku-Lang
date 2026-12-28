@@ -2,5 +2,5 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 [baris 59, kolom 94] dalam _satu_baris()
     …eh memuat CR, LF, atau karakter kontrol")
                                              ^
-[baris 352, kolom 52] dalam init()
+[baris 354, kolom 52] dalam init()
 [baris 4, kolom 84] dalam skrip

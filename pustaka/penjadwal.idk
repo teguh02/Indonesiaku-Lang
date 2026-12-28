@@ -103,7 +103,7 @@ kelas Jadwal {
     berikutnya(setelah) {
         variabel w = _titik("setelah", setelah)
         variabel d = diri._lanjut(w.unix())
-        kembalikan kosong jika d == kosong selain tanggal_waktu.dari_unix(d, w.offset)
+        kembalikan kosong jika d == kosong selain tanggal_waktu.dari_unix(d, tanggal_waktu._offset_dari_detik(w.offset_detik))
     }
 }
 

@@ -1,0 +1,77 @@
+== Indonesia
+Asia/Jakarta 2026-08-17T10:00:00+07:00 WIB
+Asia/Pontianak 2026-08-17T10:00:00+07:00 WIB
+Asia/Makassar 2026-08-17T11:00:00+08:00 WITA
+Asia/Jayapura 2026-08-17T12:00:00+09:00 WIT
+1900-01-01T00:00:00+07:07:12 BMT
+1925-01-01T00:00:00+07:20 +0720
+1935-01-01T00:00:00+07:30 +0730
+1943-01-01T00:00:00+09:00 +09
+1946-01-01T00:00:00+07:30 +0730
+1949-01-01T00:00:00+08:00 +08
+1955-01-01T00:00:00+07:30 +0730
+1965-01-01T00:00:00+07:00 WIB
+== DST
+America/New_York 1960-01-15T12:00:00-05:00 EST 1960-07-15T12:00:00-04:00 EDT
+America/New_York 2026-01-15T12:00:00-05:00 EST 2026-07-15T12:00:00-04:00 EDT
+America/New_York 2050-01-15T12:00:00-05:00 EST 2050-07-15T12:00:00-04:00 EDT
+America/New_York 9998-01-15T12:00:00-05:00 EST 9998-07-15T12:00:00-04:00 EDT
+Europe/London 1960-01-15T12:00:00Z GMT 1960-07-15T12:00:00+01:00 BST
+Europe/London 2026-01-15T12:00:00Z GMT 2026-07-15T12:00:00+01:00 BST
+Europe/London 2050-01-15T12:00:00Z GMT 2050-07-15T12:00:00+01:00 BST
+Europe/London 9998-01-15T12:00:00Z GMT 9998-07-15T12:00:00+01:00 BST
+Australia/Lord_Howe 1960-01-15T12:00:00+10:00 AEST 1960-07-15T12:00:00+10:00 AEST
+Australia/Lord_Howe 2026-01-15T12:00:00+11:00 +11 2026-07-15T12:00:00+10:30 +1030
+Australia/Lord_Howe 2050-01-15T12:00:00+11:00 +11 2050-07-15T12:00:00+10:30 +1030
+Australia/Lord_Howe 9998-01-15T12:00:00+11:00 +11 9998-07-15T12:00:00+10:30 +1030
+Asia/Kolkata 1960-01-15T12:00:00+05:30 IST 1960-07-15T12:00:00+05:30 IST
+Asia/Kolkata 2026-01-15T12:00:00+05:30 IST 2026-07-15T12:00:00+05:30 IST
+Asia/Kolkata 2050-01-15T12:00:00+05:30 IST 2050-07-15T12:00:00+05:30 IST
+Asia/Kolkata 9998-01-15T12:00:00+05:30 IST 9998-07-15T12:00:00+05:30 IST
+== jam ambigu dan terlewat
+America/New_York 2026-03-08T02:30:00 tidak_ada 2026-03-08T03:30:00-04:00 2026-03-08T01:30:00-05:00
+America/New_York 2026-11-01T01:30:00 ambigu 2026-11-01T01:30:00-04:00 2026-11-01T01:30:00-05:00
+America/New_York 2026-11-01T02:00:00 tunggal 2026-11-01T02:00:00-05:00 2026-11-01T02:00:00-05:00
+Europe/London 2026-03-29T01:00:00 tidak_ada 2026-03-29T02:00:00+01:00 2026-03-29T00:00:00Z
+Europe/London 2026-10-25T01:59:59.000005 ambigu 2026-10-25T01:59:59.000005+01:00 2026-10-25T01:59:59.000005Z
+Australia/Lord_Howe 2026-10-04T02:15:00 tidak_ada 2026-10-04T02:45:00+11:00 2026-10-04T01:45:00+10:30
+Australia/Lord_Howe 2026-04-05T01:45:00 ambigu 2026-04-05T01:45:00+11:00 2026-04-05T01:45:00+10:30
+America/New_York 2050-03-13T02:30:00 tidak_ada 2050-03-13T03:30:00-04:00 2050-03-13T01:30:00-05:00
+Pacific/Apia 2011-12-30T12:00:00 tidak_ada 2011-12-31T12:00:00+14:00 2011-12-29T12:00:00-10:00
+== waktu berjalan dan jam dinding
+2026-03-08T12:00:00-05:00 2026-03-08T13:00:00-04:00
+2026-03-08T12:00:00-04:00
+benar 0
+== offset berdetik
+427 25632 +070712 1899-12-31T16:52:48Z -2209014432
+benar 1900-01-01T01:00:00+07:07:12 1900-02-01T00:00:00+07:07:12 1899-12-31T16:08:18-00:44:30
+1970-01-01T00:00:00-00:44:30 1973-01-01T00:00:00Z
+offset tidak sah: "+07:07:60"
+offset di luar rentang -23:59..+23:59: "+07:60"
+offset di luar rentang -23:59..+23:59: "+24:00"
+offset tidak sah: "07:07:12+"
+== data
+benar benar 5
+Zona("Asia/Ujung_Pandang") bawaan 2026-01-01T00:00:00Z
+2026-01-01T00:00:00+07:00 benar 420
+== galat
+nama zona waktu tidak sah: "../../../etc/passwd"
+nama zona waktu tidak sah: "Asia/../UTC"
+nama zona waktu tidak sah: "/etc/localtime"
+nama zona waktu tidak sah: "C:\\Windows"
+nama zona waktu tidak sah: "Asia//Jakarta"
+nama zona waktu tidak sah: "Asia/"
+nama zona waktu tidak sah: ""
+nama zona waktu tidak sah: "Asia/Jakarta\n"
+zona waktu tidak dikenal: "asia/jakarta" (maksudnya "Asia/Jakarta"?)
+zona waktu tidak dikenal: "Mars/Olympus"
+zona waktu tidak dikenal: "posix/UTC"
+nama zona waktu tidak sah: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+nama zona waktu harus teks, bukan angka
+ubah() memerlukan waktu ber-offset; untuk jam dinding di zona ini pakai lokal()
+lokal() memerlukan waktu tanpa offset; untuk titik waktu ber-offset pakai ubah()
+lipatan harus 0 atau 1, bukan 2
+ubah() memerlukan TanggalWaktu
+tanggal 30 tidak ada pada bulan 2 tahun 2026
+hasil di luar rentang tahun 1-9999
+sumber harus "otomatis", "sistem", atau "bawaan"

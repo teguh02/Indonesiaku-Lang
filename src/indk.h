@@ -82,8 +82,8 @@ static inline bool indk_api_cocok(void) {
 // indk_daftar_fungsi() ditolak (INDK_GALAT_RUNTIME / tidak mendaftar).
 IndkHasil indk_jalankan(const char* sumber);
 
-// Menjalankan berkas .idk. Mengembalikan INDK_GALAT_KOMPILASI bila berkas
-// tidak terbaca.
+// Menjalankan berkas .idk; `jalur` dalam UTF-8. Mengembalikan
+// INDK_GALAT_KOMPILASI bila berkas tidak terbaca atau memuat bita NUL.
 IndkHasil indk_jalankan_berkas(const char* jalur);
 
 // Mendaftarkan fungsi C sebagai builtin global bernama `nama`.
