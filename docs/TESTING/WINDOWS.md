@@ -3935,7 +3935,7 @@ Temuan tingkat sedang yang paling berdampak (lengkapnya di lampiran):
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.9.0 | `Indonesiaku-Setup-1.9.0.exe` + `indk-windows.zip` (tag `v1.9.0`) | — | ⬜ belum diuji. Prioritas: kasus bertanda `(sejak 1.9.0)`, OTO-37/38 |
+| 2026-12-29 | 1.9.0 | `Indonesiaku-Setup-1.9.0.exe` + `indk-windows.zip` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di Windows 11 | 🟨 sebagian, hanya `indk-windows.zip`: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** (bagian pertama OTO-01), HTTPS ke server publik dengan `INDK_CA_BUNDLE`. Installer ⬜ belum dipasang; katalog bagian 4, CLI, dan sisa OTO/WIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `Indonesiaku-Setup-1.8.0.exe` + `indk-windows.zip` (tag `v1.8.0`) | — | ⬜ belum diuji. Prioritas: CLI-15/16 dan OTO-15 (`indk paket`), modul baru Fase 17–25 |
 | — | 1.7.0 | `Indonesiaku-Setup-1.7.0.exe` + `indk-windows.zip` (tag `v1.7.0`) | — | ⬜ belum diuji. Prioritas: SSR-TPL-03 (templat lanjutan) |
 | 2026-11-11 | 1.6.2 | `Indonesiaku-Setup-1.6.2.exe` + `indk-windows.zip` (tag `v1.6.2`) | Claude Code (AI), di Windows 11 asli atas permintaan maintainer | ✅ CLI 14/14, katalog 31/31, `test_all.ps1` 291/291, OTO 14/14, WIN 19 ✅ · 2 ⚠️ (WIN-12 T-W4; WIN-16 Defender bersih, SmartScreen ⬜); T-W13, T-W6, T-W7, T-W11 tidak kambuh; tanpa temuan baru |

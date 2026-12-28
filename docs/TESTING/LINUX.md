@@ -3568,7 +3568,7 @@ Sisanya tetap `⬜ belum diuji` untuk 1.6.1.
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.9.0 | `indk-linux.tar.gz` + `indonesiaku_1.9.0_amd64.deb` (tag `v1.9.0`) | — | ⬜ belum diuji |
+| 2026-12-29 | 1.9.0 | `indk-linux.tar.gz` + `indonesiaku_1.9.0_amd64.deb` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di kontainer Ubuntu 24.04 x86-64 | 🟨 sebagian: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** dengan biner `.tar.gz` dan lagi dengan biner `.deb` (bagian pertama OTO-01), pasang dan copot `.deb` (LIN-01, LIN-03: berkas program hilang), HTTPS ke server publik, image Docker 1.9.0 (LIN-08). Katalog bagian 4, CLI, dan sisa OTO/LIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `indk-linux.tar.gz` + `indonesiaku_1.8.0_amd64.deb` (tag `v1.8.0`) | — | ⬜ belum diuji |
 | — | 1.7.0 | `indk-linux.tar.gz` + `indonesiaku_1.7.0_amd64.deb` (tag `v1.7.0`) | — | ⬜ belum diuji |
 | — | 1.6.2 | `indk-linux.tar.gz` + `indonesiaku_1.6.2_amd64.deb` (tag `v1.6.2`) | — | ⬜ belum diuji |
