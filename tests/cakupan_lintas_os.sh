@@ -77,6 +77,7 @@ tests/web_cors.sh
 tests/web_statis_server.sh
 tests/keamanan_app.sh
 tests/administrasi_mahasiswa.sh
+tests/api_perpustakaan.sh
 tests/versi_konsisten.sh
 tests/http_pengalihan_server.sh
 tests/antrean_pekerja.sh

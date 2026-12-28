@@ -2885,6 +2885,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-15 | `test_paket.sh` | `PAKET: semua lulus` — git lokal dengan tag, kunci menahan tag yang bergeser, pasang ulang byte-identik, pasang tanpa jaringan dari cache, checksum rusak ditolak, transitif, konflik, dan penolakan url/nama |
 | OTO-16 | `administrasi_mahasiswa.sh` | `administrasi_mahasiswa.sh: SEMUA LULUS` — aplikasi SSR lengkap: masuk, peran, CRUD, cari, unggah, serta uji negatif keamanannya |
 | OTO-17 | `web_statis_server.sh` | `Semua tes statis web lulus.` — berkas statis, traversal, dan tautan keluar akar |
+| OTO-18 | `api_perpustakaan.sh` | `api_perpustakaan.sh: SEMUA LULUS` — REST API lengkap: token, peran, CRUD, halaman, konflik, dua server atas satu basis data, serta uji negatif keamanannya. Baris `beban` hanya laporan |
 | OTO-19 | `test_buat.sh` | `BUAT: semua lulus` lalu `BUAT: server lulus` — hasil `indk buat` untuk tiga jenis dijalankan, diuji, diperiksa, dan dipasang ke proyek lain; nama berbahaya, penimpaan, dan pembajakan modul ditolak |
 
 ## 6. Uji khusus macOS

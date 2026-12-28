@@ -570,6 +570,28 @@ if [ -f tests/administrasi_mahasiswa.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# REST API perpustakaan: token, peran, CRUD, paginasi, konflik, dan uji
+# negatifnya lewat HTTP, di SQLite lalu PostgreSQL (dilewati tanpa Docker).
+if [ -f tests/api_perpustakaan.sh ]; then
+    echo ""
+    if bash tests/api_perpustakaan.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES api-perpustakaan"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
+if [ -f tests/api_perpustakaan_pg.sh ]; then
+    echo ""
+    if bash tests/api_perpustakaan_pg.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES api-perpustakaan-pg"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Bundel AOT V1 (Fase 8): skrip tunggal ditempel ke biner indk, dijalankan
 # tanpa argumen, keluaran harus identik dengan run biasa.
 if [ -f tests/bundel_aot.sh ]; then

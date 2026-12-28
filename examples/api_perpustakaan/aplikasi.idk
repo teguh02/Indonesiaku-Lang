@@ -1,0 +1,353 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# REST API perpustakaan: rute, autentikasi token, otorisasi, dan bentuk galat.
+#
+# buat(k, opsi) mengembalikan aplikasi yang belum membuka port, jadi seluruh
+# alur juga bisa diuji lewat app.tangani() / modul uji_http.
+#
+# Urutan tiap permintaan:
+#   batas ukuran & JSON (modul web) -> token -> peran -> kepemilikan -> validasi
+
+dari web impor Aplikasi
+impor "pustaka/http.idk"
+impor "pustaka/json.idk"
+impor web
+impor log
+impor bita
+impor validasi
+impor tanggal_waktu
+impor data
+
+PERAN = ["admin", "pustakawan", "anggota"]
+_PETUGAS = ["admin", "pustakawan"]
+
+# Satu-satunya jalur tanpa token. Dibandingkan persis: "/health/" juga cocok
+# dengan rutenya, tetapi tetap meminta token.
+_TERBUKA = ["/health", "/ready"]
+
+# Karakter kendali (termasuk NUL, yang ditolak PostgreSQL) tidak punya tempat
+# di kolom satu baris.
+_SATU_BARIS = "[^\\x00-\\x1f\\x7f]+"
+
+_SKEMA_BUKU = {
+    "isbn": {"wajib": benar, "pola": "97[89][0-9]{10}"},
+    "judul": {"wajib": benar, "panjang_maks": 200, "pola": _SATU_BARIS},
+    "penulis": {"wajib": benar, "panjang_maks": 200, "pola": _SATU_BARIS},
+    "tahun": {"tipe": "bulat", "wajib": benar, "min": 1000, "maks": 2100},
+    "stok": {"tipe": "bulat", "wajib": benar, "min": 0, "maks": 10000}
+}
+
+_SKEMA_HALAMAN = {
+    "halaman": {"tipe": "bulat", "min": 1, "maks": 1000000, "bawaan": 1},
+    "per_halaman": {"tipe": "bulat", "min": 1, "maks": 100, "bawaan": 20}
+}
+
+_SKEMA_SARING = {
+    "cari": {"panjang_maks": 100, "pola": _SATU_BARIS},
+    "penulis": {"panjang_maks": 200, "pola": _SATU_BARIS},
+    "tahun_min": {"tipe": "bulat", "min": 0, "maks": 9999},
+    "tahun_maks": {"tipe": "bulat", "min": 0, "maks": 9999},
+    "urut": {"pilihan": kunci(data.URUT_BUKU), "bawaan": "id"},
+    "halaman": _SKEMA_HALAMAN["halaman"],
+    "per_halaman": _SKEMA_HALAMAN["per_halaman"]
+}
+
+_SKEMA_PINJAM = {"buku_id": {"tipe": "bulat", "wajib": benar, "min": 1}}
+
+# --- galat -----------------------------------------------------------------
+
+# Dinaikkan dari mana saja di bawah rute; app.galat() mengubahnya ke JSON.
+kelas GalatApi < Galat {
+    init(status, kode, pesan, rincian = kosong) {
+        diri.status = status
+        diri.kode = kode
+        diri.pesan = pesan
+        diri.rincian = rincian
+    }
+}
+
+fungsi _json_galat(status, kode, pesan, id, rincian = kosong) {
+    variabel isi = {"kode": kode, "pesan": pesan, "id_permintaan": id}
+    jika rincian != kosong { isi["rincian"] = rincian }
+    kembalikan web.json(status, json_teks({"galat": isi}))
+}
+
+_KODE_BAWAAN = {400: "permintaan_tidak_sah", 404: "tidak_ditemukan", 405: "metode_tidak_boleh",
+                411: "panjang_wajib", 413: "badan_terlalu_besar"}
+
+# Modul web menjawab permintaan rusak (400, 404, 405, 411, 413) sendiri dengan
+# teks polos, sebagian sebelum middleware berjalan. Di sinilah satu-satunya
+# tempat semua balasan lewat.
+kelas AplikasiJson < Aplikasi {
+    tangani(mentah, peer = kosong) {
+        variabel res = super.tangani(mentah, peer)
+        variabel batas = teks_cari(res, "\r\n\r\n")
+        variabel baris = teks_pisah(potong(res, 0, batas), "\r\n")
+        variabel status = ke_bulat(teks_pisah(baris[0], " ")[1])
+        jika status >= 400 dan "Content-Type: text/plain; charset=utf-8" dalam baris {
+            variabel pesan = potong(res, batas + 4, panjang(res) - batas - 4)
+            res = _json_galat(status, ambil(_KODE_BAWAAN, status, "galat"), pesan,
+                              _nilai_header(baris, "X-Request-ID"))
+            untuk nama dalam ["Allow", "X-Request-ID"] {
+                variabel v = _nilai_header(baris, nama)
+                jika v != "" { res = web.tambah_header(res, nama, v) }
+            }
+        }
+        res = web.tambah_header(res, "X-Content-Type-Options", "nosniff")
+        res = web.tambah_header(res, "Cache-Control", "no-store")
+        # Balasan HEAD tidak boleh berbadan, termasuk balasan galatnya.
+        jika potong(mentah, 0, 5) == "HEAD " {
+            res = potong(res, 0, teks_cari(res, "\r\n\r\n") + 4)
+        }
+        kembalikan res
+    }
+}
+
+fungsi _nilai_header(baris, nama) {
+    untuk b dalam baris {
+        jika teks_mulai_dengan(b, nama + ": ") {
+            kembalikan potong(b, panjang(nama) + 2, panjang(b) - panjang(nama) - 2)
+        }
+    }
+    kembalikan ""
+}
+
+# --- masukan ---------------------------------------------------------------
+
+# _id(t) -> bulat positif, atau 0 (tidak pernah ada). Batas panjang mencegah
+# luapan int64.
+fungsi _id(t) {
+    kembalikan 0 jika panjang(t) > 15 atau tidak validasi.adalah_bulat(t) selain ke_bulat(t)
+}
+
+# _tolak_asing: salah ketik nama saringan atau field harus terlihat, bukan
+# diam-diam diabaikan.
+fungsi _tolak_asing(isi, skema, status) {
+    variabel asing = {k: ["tidak dikenal"] untuk k dalam kunci(isi) jika tidak punya(skema, k)}
+    jika panjang(asing) > 0 {
+        naikkan GalatApi(status, "data_tidak_sah", "ada nama yang tidak dikenal", asing)
+    }
+}
+
+fungsi _sahkan(isi, skema, status) {
+    _tolak_asing(isi, skema, status)
+    variabel h = validasi.periksa(isi, skema)
+    jika tidak h.sah { naikkan GalatApi(status, "data_tidak_sah", "data tidak sah", h.galat) }
+    kembalikan h.nilai
+}
+
+# _wajib_utf8(t): JSON wajib UTF-8 (RFC 8259). Bita lain yang terlanjur
+# tersimpan akan merusak setiap balasan yang memuatnya.
+fungsi _wajib_utf8(t) {
+    coba {
+        bita.ke_teks(bita.ke_bita(t))
+    } kecuali Galat {
+        naikkan GalatApi(400, "permintaan_tidak_sah", "permintaan harus UTF-8 yang sah")
+    }
+}
+
+fungsi _query(req, skema) {
+    kembalikan _sahkan(req["query"], skema, 400)
+}
+
+# _badan(req) -> kamus dari badan JSON.
+fungsi _badan(req) {
+    variabel tipe = teks_pangkas(teks_pisah(ambil(req["header"], "content-type", ""), ";")[0])
+    jika huruf_kecil(tipe) != "application/json" {
+        naikkan GalatApi(415, "tipe_tidak_didukung", "Content-Type harus application/json")
+    }
+    _wajib_utf8(req["badan"])
+    jika jenis(req["json"]) != "kamus" {
+        naikkan GalatApi(400, "permintaan_tidak_sah", "badan harus berupa objek JSON")
+    }
+    kembalikan req["json"]
+}
+
+# --- keluaran --------------------------------------------------------------
+
+fungsi _waktu(detik) {
+    kembalikan kosong jika detik adalah kosong selain tanggal_waktu.dari_unix(detik).iso()
+}
+
+fungsi _tampil_pinjaman(p) {
+    kembalikan {"id": p["id"], "buku_id": p["buku_id"], "pengguna_id": p["pengguna_id"],
+                "dipinjam_pada": _waktu(p["dipinjam_pada"]),
+                "dikembalikan_pada": _waktu(p["dikembalikan_pada"])}
+}
+
+fungsi _ok(isi, status = 200) { kembalikan web.json(status, json_teks(isi)) }
+fungsi _dibuat(isi, jalur) { kembalikan web.tambah_header(_ok(isi, 201), "Location", jalur + "/" + ke_teks(isi["id"])) }
+
+# --- aplikasi --------------------------------------------------------------
+
+# buat(k, opsi) -> AplikasiJson. opsi: "maks_badan" dan "proxy".
+fungsi buat(k, opsi) {
+    variabel app = AplikasiJson(opsi["maks_badan"])
+    variabel audit = log.ambil_pencatat("audit")
+    app.proxy_tepercaya(opsi["proxy"])
+
+    # metrik = kosong: /metrics didaftarkan di bawah sebagai rute berperan.
+    app.pantau(metrik = kosong, periksa_siap = fungsi() {
+        kembalikan k.ambil_satu("SELECT 1 AS n")["n"] == 1
+    })
+
+    app.galat(fungsi(req, e) {
+        jika adalah_instansi(e, data.GalatKonflik) {
+            kembalikan _json_galat(409, e.kode, e.pesan, req["id"])
+        }
+        jika adalah_instansi(e, GalatApi) {
+            variabel res = _json_galat(e.status, e.kode, e.pesan, req["id"], e.rincian)
+            kembalikan web.tambah_header(res, "WWW-Authenticate", "Bearer") jika e.status == 401 selain res
+        }
+        # Sebabnya hanya untuk operator; klien cukup mendapat ID permintaan.
+        audit.galat("galat tak terduga: " + ke_teks(e),
+                    {"request_id": req["id"], "metode": req["metode"], "path": req["path"]})
+        kembalikan _json_galat(500, "galat_internal", "terjadi kesalahan di server", req["id"])
+    })
+
+    # --- autentikasi dan otorisasi ---
+
+    app.gunakan(fungsi(req, teruskan) {
+        req["pengguna"] = kosong
+        jika req["path"] dalam _TERBUKA { kembalikan teruskan(req) }
+        variabel kepala = ambil(req["header"], "authorization", "")
+        variabel u = kosong
+        jika huruf_kecil(potong(kepala, 0, 7)) == "bearer " {
+            req["hash_token"] = sha256(teks_pangkas(kepala[7:]))
+            u = data.pemilik_token(k, req["hash_token"])
+        }
+        jika u adalah kosong {
+            naikkan GalatApi(401, "perlu_token", "token tidak ada, salah, atau kedaluwarsa")
+        }
+        req["pengguna"] = u
+        kembalikan teruskan(req)
+    })
+
+    # untuk_peran(peran, penangan) -> penangan yang hanya berjalan untuk peran itu.
+    # Dipasang pada rutenya, jadi rute dan izinnya selalu terbaca bersama.
+    fungsi untuk_peran(peran, penangan) {
+        kembalikan fungsi(req) {
+            jika req["pengguna"]["peran"] tidak dalam peran {
+                naikkan GalatApi(403, "tidak_berhak", "peran Anda tidak berhak melakukan ini")
+            }
+            kembalikan penangan(req)
+        }
+    }
+
+    fungsi catat(req, peristiwa, id) {
+        audit.info(peristiwa, {"request_id": req["id"], "pengguna_id": req["pengguna"]["id"], "id": id})
+    }
+
+    fungsi buku_ada(b) {
+        jika b adalah kosong { naikkan GalatApi(404, "tidak_ditemukan", "buku tidak ditemukan") }
+        kembalikan b
+    }
+
+    # Milik orang lain dijawab persis seperti yang tidak ada.
+    fungsi pinjaman_dari(req) {
+        variabel p = data.pinjaman(k, _id(req["params"]["id"]))
+        variabel u = req["pengguna"]
+        jika p adalah kosong atau (p["pengguna_id"] != u["id"] dan u["peran"] tidak dalam _PETUGAS) {
+            naikkan GalatApi(404, "tidak_ditemukan", "pinjaman tidak ditemukan")
+        }
+        kembalikan p
+    }
+
+    # --- akun ---
+
+    app.rute("GET", "/v1/saya", fungsi(req) { kembalikan _ok(req["pengguna"]) })
+
+    app.rute("DELETE", "/v1/saya/token", fungsi(req) {
+        data.hapus_token(k, req["hash_token"])
+        catat(req, "token dicabut", req["pengguna"]["id"])
+        kembalikan web.teks(204, "")
+    })
+
+    # --- buku ---
+
+    app.rute("GET", "/v1/buku", fungsi(req) {
+        kembalikan _ok(data.cari_buku(k, _query(req, _SKEMA_SARING)))
+    })
+
+    app.rute("GET", "/v1/buku/:id", fungsi(req) { kembalikan _ok(buku_ada(data.buku(k, _id(req["params"]["id"])))) })
+
+    app.rute("POST", "/v1/buku", untuk_peran(_PETUGAS, fungsi(req) {
+        variabel b = data.tambah_buku(k, _sahkan(_badan(req), _SKEMA_BUKU, 422))
+        catat(req, "buku ditambah", b["id"])
+        kembalikan _dibuat(b, "/v1/buku")
+    }))
+
+    fungsi ubah(req, susun) {
+        variabel b = buku_ada(data.ubah_buku(k, _id(req["params"]["id"]), susun))
+        catat(req, "buku diubah", b["id"])
+        kembalikan _ok(b)
+    }
+
+    app.rute("PUT", "/v1/buku/:id", untuk_peran(_PETUGAS, fungsi(req) {
+        variabel badan = _badan(req)
+        kembalikan ubah(req, fungsi(lama) { kembalikan _sahkan(badan, _SKEMA_BUKU, 422) })
+    }))
+
+    # Field yang tidak dikirim diambil dari baris lama, lalu semuanya melewati
+    # skema yang sama dengan PUT.
+    app.rute("PATCH", "/v1/buku/:id", untuk_peran(_PETUGAS, fungsi(req) {
+        variabel badan = _badan(req)
+        _tolak_asing(badan, _SKEMA_BUKU, 422)
+        kembalikan ubah(req, fungsi(lama) {
+            kembalikan _sahkan({f: ambil(badan, f, lama[f]) untuk f dalam kunci(_SKEMA_BUKU)}, _SKEMA_BUKU, 422)
+        })
+    }))
+
+    app.rute("DELETE", "/v1/buku/:id", untuk_peran(["admin"], fungsi(req) {
+        variabel b = buku_ada(data.hapus_buku(k, _id(req["params"]["id"])))
+        catat(req, "buku dihapus", b["id"])
+        kembalikan web.teks(204, "")
+    }))
+
+    # --- pinjaman ---
+
+    app.rute("GET", "/v1/pinjaman", fungsi(req) {
+        variabel q = _query(req, _SKEMA_HALAMAN)
+        variabel u = req["pengguna"]
+        variabel hasil = data.daftar_pinjaman(k, kosong jika u["peran"] dalam _PETUGAS selain u["id"],
+                                              q["halaman"], q["per_halaman"])
+        hasil["data"] = [_tampil_pinjaman(p) untuk p dalam hasil["data"]]
+        kembalikan _ok(hasil)
+    })
+
+    app.rute("GET", "/v1/pinjaman/:id", fungsi(req) {
+        kembalikan _ok(_tampil_pinjaman(pinjaman_dari(req)))
+    })
+
+    app.rute("POST", "/v1/pinjaman", fungsi(req) {
+        variabel buku_id = _sahkan(_badan(req), _SKEMA_PINJAM, 422)["buku_id"]
+        variabel p = buku_ada(data.pinjam(k, buku_id, req["pengguna"]["id"]))
+        catat(req, "buku dipinjam", p["id"])
+        kembalikan _dibuat(_tampil_pinjaman(p), "/v1/pinjaman")
+    })
+
+    app.rute("POST", "/v1/pinjaman/:id/kembalikan", fungsi(req) {
+        variabel p = data.kembalikan_buku(k, pinjaman_dari(req)["id"])
+        catat(req, "buku dikembalikan", p["id"])
+        kembalikan _ok(_tampil_pinjaman(p))
+    })
+
+    # --- operasi ---
+
+    app.rute("GET", "/metrics", untuk_peran(["admin"], fungsi(req) {
+        kembalikan http_response(200, "text/plain; version=0.0.4; charset=utf-8", app.metrik_teks())
+    }))
+
+    # Balasan ini tetap terkirim; gelung server berhenti sesudahnya.
+    app.rute("POST", "/v1/admin/berhenti", untuk_peran(["admin"], fungsi(req) {
+        catat(req, "server diminta berhenti", req["pengguna"]["id"])
+        app.berhenti()
+        kembalikan _ok({"status": "berhenti"}, 202)
+    }))
+
+    kembalikan app
+}

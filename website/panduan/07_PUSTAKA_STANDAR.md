@@ -1790,6 +1790,23 @@ pengunjung tampak beralamat sama, jadi lima sandi salah dari satu orang
 mengunci akun itu untuk semua. Sesi disimpan di memori dan hilang saat server
 dimulai ulang.
 
+#### Contoh REST API: `examples/api_perpustakaan/`
+
+Buku dan peminjaman lewat JSON, dengan token, tiga peran, halaman, saringan,
+dan galat yang seragam. Tidak ada akun atau token bawaan:
+
+```
+indk examples/api_perpustakaan/utama.idk pengguna ayu admin
+indk examples/api_perpustakaan/utama.idk token ayu 30
+indk examples/api_perpustakaan/utama.idk jalankan
+curl -H "Authorization: Bearer TOKEN" "http://127.0.0.1:8096/v1/buku?urut=-tahun&halaman=1"
+```
+
+`token` mencetak token satu kali; basis data hanya menyimpan hash-nya. Bawaannya
+SQLite. Untuk PostgreSQL isi `PERPUSTAKAAN_JENIS=postgres` dan
+`PERPUSTAKAAN_PG_*`; daftar lengkapnya di awal `utama.idk`. Pasang reverse proxy
+TLS di depannya (bab 8), karena token dikirim di setiap permintaan.
+
 
 Digunakan oleh `examples/todo_server.idk` — REST API Todo-list berbasis HTTP
 di atas soket TCP.
