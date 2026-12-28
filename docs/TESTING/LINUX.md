@@ -3449,7 +3449,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-30 | `zona_waktu.sh` (butuh `python3` 3.9 ke atas) | `zona_waktu: ... kasus sama dengan Python, 598 zona, ...` lalu `ok   zona_waktu sama dengan zoneinfo Python` |
 | OTO-36 | `python3 tests/rantai_pasok.py` (Windows: `python`) | kode keluar 0, baris terakhir `OK` — kode vendor, pin action, atau paket rilis yang dirusak semuanya ditolak; tidak butuh `indk` |
 | OTO-37 | Unduh semua berkas rilis ke satu folder, lalu jalankan pemeriksaan checksum untuk OS ini dari `02_INSTALASI.md` §Memeriksa keaslian unduhan; ulangi sesudah menambah satu byte ke salah satu paket | semua `OK` (Windows: `True`) dan kode keluar 0; sesudah diubah `FAILED` (Windows: `False`) |
-| OTO-38 | Rilis mulai 1.9.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |
+| OTO-38 | Rilis mulai 1.9.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Jalankan satu per satu; pemeriksaan paralel bisa gagal menyiapkan verifikator |
 | OTO-33 | `mqtt_broker.sh` (butuh `python3` dan `openssl`) | `ok   mqtt terhadap broker tiruan lokal` — terbit/langgan QoS 0 dan 1, paket rusak, broker diam, sambung ulang, pesan ganda, TLS, `--sandbox` |
 | OTO-40 | `lokalisasi_cldr.sh` | `LOKALISASI: 6146 kasus sama dengan CLDR 47.0, ICU ...` — format `id-ID`/`en-US` melawan `Intl` di Node. Tanpa Node: `LEWAT` |
 | OTO-41 | `indk uji examples/uji_web_dwibahasa.idk` | `7/7 uji lulus` — aplikasi web dua bahasa lewat `uji_http`, termasuk escaping nama |
@@ -3568,7 +3568,7 @@ Sisanya tetap `⬜ belum diuji` untuk 1.6.1.
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.9.0 | `indk-linux.tar.gz` + `indonesiaku_1.9.0_amd64.deb` (tag `v1.9.0`) | — | ⬜ belum diuji |
+| 2026-12-29 | 1.9.0 | `indk-linux.tar.gz` + `indonesiaku_1.9.0_amd64.deb` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di kontainer Ubuntu 24.04 x86-64 | 🟨 sebagian: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** dengan biner `.tar.gz` dan lagi dengan biner `.deb` (bagian pertama OTO-01), pasang dan copot `.deb` (LIN-01, LIN-03: berkas program hilang), HTTPS ke server publik, image Docker 1.9.0 (LIN-08). Katalog bagian 4, CLI, dan sisa OTO/LIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `indk-linux.tar.gz` + `indonesiaku_1.8.0_amd64.deb` (tag `v1.8.0`) | — | ⬜ belum diuji |
 | — | 1.7.0 | `indk-linux.tar.gz` + `indonesiaku_1.7.0_amd64.deb` (tag `v1.7.0`) | — | ⬜ belum diuji |
 | — | 1.6.2 | `indk-linux.tar.gz` + `indonesiaku_1.6.2_amd64.deb` (tag `v1.6.2`) | — | ⬜ belum diuji |

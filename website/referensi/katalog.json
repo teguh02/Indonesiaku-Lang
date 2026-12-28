@@ -5276,7 +5276,7 @@
       ],
       "sinonim": ["response header"],
       "terkait": ["web.set_kuki"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/web.idk",
       "contoh": {
         "kode": [
@@ -7250,7 +7250,7 @@
       ],
       "sinonim": ["toml"],
       "terkait": ["toml.urai", "konfigurasi.baca_toml"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/konfigurasi.idk",
       "contoh": {
         "kode": [
@@ -7277,7 +7277,7 @@
       ],
       "sinonim": ["toml", "load toml"],
       "terkait": ["toml.baca", "konfigurasi.muat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/konfigurasi.idk",
       "contoh": {
         "kode": [
@@ -7306,7 +7306,7 @@
       ],
       "sinonim": ["yaml", "yml"],
       "terkait": ["yaml.urai", "konfigurasi.baca_yaml"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/konfigurasi.idk",
       "contoh": {
         "kode": [
@@ -7333,7 +7333,7 @@
       ],
       "sinonim": ["yaml", "load yaml"],
       "terkait": ["yaml.baca", "konfigurasi.muat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/konfigurasi.idk",
       "contoh": {
         "kode": [
@@ -8044,7 +8044,7 @@
       ],
       "sinonim": ["fake clock", "freeze time", "mock"],
       "terkait": ["uji_http.JamTiruan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8075,7 +8075,7 @@
       ],
       "sinonim": ["fake clock"],
       "terkait": ["uji_http.tiru_waktu"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8097,7 +8097,7 @@
       "kembali": {"tipe": "KotakSurel"},
       "sinonim": ["fake smtp", "mailbox", "mock"],
       "terkait": ["uji_http.KotakSurel"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8127,7 +8127,7 @@
       ],
       "sinonim": ["mailbox"],
       "terkait": ["uji_http.tiru_surel"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8157,7 +8157,7 @@
       ],
       "sinonim": ["fake database", "in-memory", "mock"],
       "terkait": ["uji_http.BasisDataTiruan", "db.sambung"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8191,7 +8191,7 @@
       ],
       "sinonim": ["fake database"],
       "terkait": ["uji_http.tiru_basis_data"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/uji_http.idk",
       "contoh": {
         "kode": [
@@ -8237,7 +8237,7 @@
       ],
       "sinonim": ["smtp", "email", "mail", "sendmail", "kirim email"],
       "terkait": ["surel_pesan.Pesan", "konfigurasi.muat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel.idk",
       "contoh": {
         "kode": [
@@ -8260,7 +8260,7 @@
       "ringkas": {"id": "Mengirim akan melewati koneksi yang tidak aman.", "en": "Sending would go over an insecure connection."},
       "sinonim": ["starttls", "tls error"],
       "terkait": ["surel.Klien", "surel_pesan.GalatSurel"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel.idk",
       "contoh": {
         "kode": [
@@ -8287,7 +8287,7 @@
       ],
       "sinonim": ["connection error"],
       "terkait": ["surel.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel.idk",
       "contoh": {
         "kode": [
@@ -8318,7 +8318,7 @@
       ],
       "sinonim": ["smtp error", "bounce"],
       "terkait": ["surel.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel.idk",
       "contoh": {
         "kode": [
@@ -8338,7 +8338,7 @@
       "ringkas": {"id": "Server SMTP menolak nama pengguna atau kata sandi. Turunan GalatSmtp.", "en": "The SMTP server refused the user name or password. A subclass of GalatSmtp."},
       "sinonim": ["auth error", "login"],
       "terkait": ["surel.Klien", "surel.GalatSmtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel.idk",
       "contoh": {
         "kode": [
@@ -8388,7 +8388,7 @@
       ],
       "sinonim": ["email", "mime", "attachment", "lampiran", "cc", "bcc"],
       "terkait": ["surel.Klien", "surel_pesan.urai_alamat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel_pesan.idk",
       "contoh": {
         "kode": [
@@ -8419,7 +8419,7 @@
       ],
       "sinonim": ["parseaddr", "email address"],
       "terkait": ["surel_pesan.Pesan", "validasi.adalah_email"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel_pesan.idk",
       "contoh": {
         "kode": [
@@ -8439,7 +8439,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit", "max size"],
       "terkait": ["surel_pesan.Pesan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel_pesan.idk",
       "contoh": {
         "kode": [
@@ -8461,7 +8461,7 @@
       ],
       "sinonim": ["email error"],
       "terkait": ["surel_pesan.GalatPesanSurel", "surel.GalatSmtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel_pesan.idk",
       "contoh": {
         "kode": [
@@ -8484,7 +8484,7 @@
       "ringkas": {"id": "Alamat, header, atau ukuran pesan tidak sah; belum ada yang terkirim.", "en": "An address, header, or message size is invalid; nothing has been sent."},
       "sinonim": ["header injection"],
       "terkait": ["surel_pesan.Pesan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/surel_pesan.idk",
       "contoh": {
         "kode": [
@@ -8518,7 +8518,7 @@
       ],
       "sinonim": ["redis", "cache", "connect"],
       "terkait": ["redis.Klien", "redis.Tembolok"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8585,7 +8585,7 @@
       ],
       "sinonim": ["redis client", "hash", "list", "counter", "ttl", "pipeline"],
       "terkait": ["redis.sambung", "redis.Tembolok"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8627,7 +8627,7 @@
       ],
       "sinonim": ["cache", "cache-aside", "remember", "memoize"],
       "terkait": ["redis.Klien", "redis.sambung"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8673,7 +8673,7 @@
       ],
       "sinonim": ["resp", "protokol"],
       "terkait": ["redis.Pembaca", "redis.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8705,7 +8705,7 @@
       ],
       "sinonim": ["resp", "parser"],
       "terkait": ["redis.enkode"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8727,7 +8727,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["redis.sambung"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8749,7 +8749,7 @@
       ],
       "sinonim": ["redis error"],
       "terkait": ["redis.GalatKoneksiRedis", "redis.GalatServerRedis", "GalatOS"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8772,7 +8772,7 @@
       "ringkas": {"id": "Koneksi gagal, putus, atau melewati batas waktu.", "en": "The connection failed, dropped, or timed out."},
       "sinonim": ["connection error", "timeout"],
       "terkait": ["redis.Klien", "redis.GalatRedis"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8795,7 +8795,7 @@
       "ringkas": {"id": "Balasan server rusak atau melewati batas ukuran. Turunan GalatKoneksiRedis.", "en": "The server's reply is malformed or over the size limit. A subclass of GalatKoneksiRedis."},
       "sinonim": ["protocol error"],
       "terkait": ["redis.Pembaca"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8823,7 +8823,7 @@
       ],
       "sinonim": ["wrongtype", "noauth"],
       "terkait": ["redis.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8845,7 +8845,7 @@
       "ringkas": {"id": "Isi balasan bukan UTF-8; baca dengan bita = benar.", "en": "The reply is not UTF-8; read it with bita = benar."},
       "sinonim": ["binary", "unicode error"],
       "terkait": ["redis.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/redis.idk",
       "contoh": {
         "kode": [
@@ -8883,7 +8883,7 @@
       ],
       "sinonim": ["mqtt", "broker", "iot", "connect", "mosquitto"],
       "terkait": ["mqtt.Klien", "mqtt.GalatKoneksiMqtt", "mqtt.GalatDitolakMqtt"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -8937,7 +8937,7 @@
       ],
       "sinonim": ["mqtt client", "publish", "subscribe", "qos", "keepalive", "reconnect"],
       "terkait": ["mqtt.sambung", "mqtt.Pesan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -8978,7 +8978,7 @@
       ],
       "sinonim": ["message", "payload", "retain"],
       "terkait": ["mqtt.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9013,7 +9013,7 @@
       ],
       "sinonim": ["parser", "packet"],
       "terkait": ["mqtt.Klien", "mqtt.MAKS_PAKET"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9039,7 +9039,7 @@
       ],
       "sinonim": ["max packet size", "limit"],
       "terkait": ["mqtt.sambung", "mqtt.Pengurai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9061,7 +9061,7 @@
       ],
       "sinonim": ["mqtt error"],
       "terkait": ["mqtt.GalatKoneksiMqtt", "mqtt.GalatDitolakMqtt"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9085,7 +9085,7 @@
       "ringkas": {"id": "Gagal tersambung, terputus, atau broker tidak menjawab; koneksi sudah ditutup. Turunan GalatMqtt.", "en": "Could not connect, the connection dropped, or the broker did not answer; it is already closed. Derived from GalatMqtt."},
       "sinonim": ["disconnect", "timeout"],
       "terkait": ["mqtt.Klien", "mqtt.GalatProtokolMqtt"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9115,7 +9115,7 @@
       "ringkas": {"id": "Broker mengirim paket rusak atau melewati batas; koneksi sudah ditutup. Turunan GalatKoneksiMqtt.", "en": "The broker sent a broken or oversized packet; the connection is already closed. Derived from GalatKoneksiMqtt."},
       "sinonim": ["protocol error", "malformed"],
       "terkait": ["mqtt.GalatKoneksiMqtt", "mqtt.Pengurai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9148,7 +9148,7 @@
       ],
       "sinonim": ["not authorized", "connack", "refused"],
       "terkait": ["mqtt.sambung", "mqtt.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/mqtt.idk",
       "contoh": {
         "kode": [
@@ -9191,7 +9191,7 @@
       ],
       "sinonim": ["scheduler", "cron", "setinterval", "tugas berkala", "job"],
       "terkait": ["penjadwal.Cron", "penjadwal.Setiap", "penjadwal.Sekali", "antrean.Antrean"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9231,7 +9231,7 @@
       ],
       "sinonim": ["crontab", "jadwal"],
       "terkait": ["penjadwal.Penjadwal", "penjadwal.Jadwal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9259,7 +9259,7 @@
       ],
       "sinonim": ["interval", "every"],
       "terkait": ["penjadwal.Penjadwal", "penjadwal.Cron"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9284,7 +9284,7 @@
       ],
       "sinonim": ["once", "at", "settimeout"],
       "terkait": ["penjadwal.Penjadwal", "penjadwal.Setiap"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9308,7 +9308,7 @@
       ],
       "sinonim": ["schedule", "next run"],
       "terkait": ["penjadwal.Cron", "penjadwal.Setiap", "penjadwal.Sekali"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9330,7 +9330,7 @@
       "kembali": {"tipe": "bulat", "ket": {"id": "Offset dalam menit.", "en": "The offset in minutes."}},
       "sinonim": ["gmt", "zona waktu"],
       "terkait": ["penjadwal.Cron", "tanggal_waktu.UTC"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9350,7 +9350,7 @@
       "kembali": {"tipe": "bulat", "ket": {"id": "Offset dalam menit.", "en": "The offset in minutes."}},
       "sinonim": ["jakarta", "zona waktu"],
       "terkait": ["penjadwal.Cron", "tanggal_waktu.WIB"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9370,7 +9370,7 @@
       "kembali": {"tipe": "bulat", "ket": {"id": "Offset dalam menit.", "en": "The offset in minutes."}},
       "sinonim": ["makassar", "bali", "zona waktu"],
       "terkait": ["penjadwal.Cron", "tanggal_waktu.WITA"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9390,7 +9390,7 @@
       "kembali": {"tipe": "bulat", "ket": {"id": "Offset dalam menit.", "en": "The offset in minutes."}},
       "sinonim": ["jayapura", "papua", "zona waktu"],
       "terkait": ["penjadwal.Cron", "tanggal_waktu.WIT"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9412,7 +9412,7 @@
       ],
       "sinonim": ["cron error"],
       "terkait": ["penjadwal.Cron", "penjadwal.Penjadwal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/penjadwal.idk",
       "contoh": {
         "kode": [
@@ -9456,7 +9456,7 @@
       ],
       "sinonim": ["queue", "job", "celery", "sidekiq", "background job", "worker"],
       "terkait": ["antrean.Pekerja", "penjadwal.Penjadwal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/antrean.idk",
       "contoh": {
         "kode": [
@@ -9494,7 +9494,7 @@
       ],
       "sinonim": ["worker", "consumer"],
       "terkait": ["antrean.Antrean", "antrean.Tugas"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/antrean.idk",
       "contoh": {
         "kode": [
@@ -9534,7 +9534,7 @@
       ],
       "sinonim": ["job", "lease"],
       "terkait": ["antrean.Pekerja"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/antrean.idk",
       "contoh": {
         "kode": [
@@ -9564,7 +9564,7 @@
       ],
       "sinonim": ["queue error"],
       "terkait": ["antrean.Antrean", "antrean.Pekerja"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/antrean.idk",
       "contoh": {
         "kode": [
@@ -9687,7 +9687,7 @@
       ],
       "sinonim": ["ftp", "ftps", "upload", "unggah"],
       "terkait": ["jaringan.unduh", "ftp.GalatFtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9716,7 +9716,7 @@
       ],
       "sinonim": ["ftp error"],
       "terkait": ["ftp.Klien", "ftp.GalatSambunganFtp", "GalatOS"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9739,7 +9739,7 @@
       "ringkas": {"id": "Server menolak TLS atau perlindungan kanal data; tidak ada yang dikirim tanpa enkripsi.", "en": "The server refuses TLS or data channel protection; nothing is sent unencrypted."},
       "sinonim": ["tls error"],
       "terkait": ["ftp.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9762,7 +9762,7 @@
       "ringkas": {"id": "Koneksi, sertifikat, batas waktu, atau balasan yang rusak.", "en": "A connection, certificate, timeout, or malformed reply problem."},
       "sinonim": ["connection error", "timeout"],
       "terkait": ["ftp.Klien", "ftp.GalatFtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9785,7 +9785,7 @@
       "ringkas": {"id": "Transfer dihentikan di pihak klien: batas ukuran, dibatalkan, checksum salah, atau tujuan sudah ada.", "en": "The client stopped the transfer: size limit, cancel, wrong checksum, or an existing target."},
       "sinonim": ["checksum", "cancel"],
       "terkait": ["ftp.Klien"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9818,7 +9818,7 @@
       ],
       "sinonim": ["reply code", "550"],
       "terkait": ["ftp.Klien", "ftp.GalatAutentikasiFtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -9838,7 +9838,7 @@
       "ringkas": {"id": "Server menolak login. Turunan GalatBalasanFtp.", "en": "The server refused the login. A subclass of GalatBalasanFtp."},
       "sinonim": ["login", "auth"],
       "terkait": ["ftp.Klien", "ftp.GalatBalasanFtp"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/ftp.idk",
       "contoh": {
         "kode": [
@@ -10417,7 +10417,7 @@
       ],
       "sinonim": ["sha256", "hashlib", "checksum", "digest"],
       "terkait": ["sha256", "berkas.sha256", "aliran.buka"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/kripto.idk",
       "contoh": {
         "kode": [
@@ -11130,7 +11130,7 @@
       ],
       "sinonim": ["parse", "loads", "tomllib"],
       "terkait": ["toml.baca", "toml.bentuk", "konfigurasi.muat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11159,7 +11159,7 @@
       ],
       "sinonim": ["load", "read file"],
       "terkait": ["toml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11186,7 +11186,7 @@
       ],
       "sinonim": ["dump", "dumps", "serialize"],
       "terkait": ["toml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11213,7 +11213,7 @@
       ],
       "sinonim": ["local date"],
       "terkait": ["toml.WaktuLokal", "tanggal_waktu.TanggalWaktu"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11242,7 +11242,7 @@
       ],
       "sinonim": ["local time"],
       "terkait": ["toml.TanggalLokal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11263,7 +11263,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["toml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11283,7 +11283,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["toml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11311,7 +11311,7 @@
       ],
       "sinonim": ["parse error"],
       "terkait": ["toml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/toml.idk",
       "contoh": {
         "kode": [
@@ -11347,7 +11347,7 @@
       ],
       "sinonim": ["parse", "safe_load"],
       "terkait": ["yaml.baca", "yaml.ke_yaml", "konfigurasi.muat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -11375,7 +11375,7 @@
       ],
       "sinonim": ["load", "read file"],
       "terkait": ["yaml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -11405,7 +11405,7 @@
       ],
       "sinonim": ["dump", "serialize"],
       "terkait": ["yaml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -11425,7 +11425,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["yaml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -11445,7 +11445,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["yaml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -11470,7 +11470,7 @@
       ],
       "sinonim": ["parse error"],
       "terkait": ["yaml.urai"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/yaml.idk",
       "contoh": {
         "kode": [
@@ -12201,7 +12201,7 @@
       ],
       "sinonim": ["open", "stream", "binary"],
       "terkait": ["aliran.Aliran", "buka_berkas", "bita.baca_berkas"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/aliran.idk",
       "contoh": {
         "kode": [
@@ -12246,7 +12246,7 @@
       ],
       "sinonim": ["stream", "read chunks", "seek", "readline"],
       "terkait": ["aliran.buka", "kripto.Sha256"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/aliran.idk",
       "contoh": {
         "kode": [
@@ -12269,7 +12269,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["chunk size"],
       "terkait": ["aliran.Aliran"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/aliran.idk",
       "contoh": {
         "kode": [
@@ -12289,7 +12289,7 @@
       "kembali": {"tipe": "bulat"},
       "sinonim": ["limit"],
       "terkait": ["aliran.Aliran"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/aliran.idk",
       "contoh": {
         "kode": [
@@ -12311,7 +12311,7 @@
       ],
       "sinonim": ["stream error"],
       "terkait": ["aliran.buka"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/aliran.idk",
       "contoh": {
         "kode": [
@@ -12686,7 +12686,7 @@
       ],
       "sinonim": ["to_bytes", "struct", "pack", "endian"],
       "terkait": ["bita.urai_bulat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/bita.idk",
       "contoh": {
         "kode": [
@@ -12714,7 +12714,7 @@
       ],
       "sinonim": ["from_bytes", "struct", "unpack"],
       "terkait": ["bita.paket_bulat"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/bita.idk",
       "contoh": {
         "kode": [
@@ -16090,7 +16090,7 @@
       ],
       "sinonim": ["number format", "thousands separator", "pemisah ribuan", "NumberFormat"],
       "terkait": ["lokalisasi.format_persen", "lokalisasi.format_uang", "ke_teks"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16121,7 +16121,7 @@
       ],
       "sinonim": ["percent", "percentage", "persentase"],
       "terkait": ["lokalisasi.format_angka"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16155,7 +16155,7 @@
       ],
       "sinonim": ["currency", "money", "rupiah", "dollar", "mata uang", "harga"],
       "terkait": ["lokalisasi.daftarkan_mata_uang", "lokalisasi.format_angka"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16185,7 +16185,7 @@
       ],
       "sinonim": ["date format", "nama bulan", "DateTimeFormat"],
       "terkait": ["lokalisasi.format_jam", "lokalisasi.format_tanggal_jam", "lokalisasi.format_pola", "format_tanggal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16216,7 +16216,7 @@
       ],
       "sinonim": ["time format", "AM PM", "jam"],
       "terkait": ["lokalisasi.format_tanggal", "lokalisasi.format_tanggal_jam"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16247,7 +16247,7 @@
       ],
       "sinonim": ["datetime format", "timestamp"],
       "terkait": ["lokalisasi.format_tanggal", "lokalisasi.format_jam"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16278,7 +16278,7 @@
       ],
       "sinonim": ["date pattern", "strftime"],
       "terkait": ["lokalisasi.format_tanggal", "format_tanggal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16307,7 +16307,7 @@
       ],
       "sinonim": ["plural", "plural rules", "jamak"],
       "terkait": ["lokalisasi.Katalog", "lokalisasi.daftarkan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16330,7 +16330,7 @@
       "kembali": {"tipe": "daftar", "ket": {"id": "Tag, terurut.", "en": "The tags, sorted."}},
       "sinonim": ["available locales", "supported locales"],
       "terkait": ["lokalisasi.daftarkan"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16360,7 +16360,7 @@
       ],
       "sinonim": ["add locale", "register locale"],
       "terkait": ["lokalisasi.daftar_lokal", "lokalisasi.daftarkan_mata_uang"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16388,7 +16388,7 @@
       ],
       "sinonim": ["add currency", "euro"],
       "terkait": ["lokalisasi.format_uang"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16426,7 +16426,7 @@
       ],
       "sinonim": ["i18n", "translation", "gettext", "message catalog", "terjemahan"],
       "terkait": ["lokalisasi.bentuk_jamak"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16454,7 +16454,7 @@
       ],
       "sinonim": ["locale error"],
       "terkait": ["lokalisasi.format_angka", "lokalisasi.Katalog"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/lokalisasi.idk",
       "contoh": {
         "kode": [
@@ -16489,7 +16489,7 @@
       ],
       "sinonim": ["ZoneInfo", "timezone", "tz", "dst"],
       "terkait": ["zona_waktu.Zona", "zona_waktu.daftar_zona", "tanggal_waktu.dari_iso"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/zona_waktu.idk",
       "contoh": {
         "kode": [
@@ -16531,7 +16531,7 @@
       ],
       "sinonim": ["ZoneInfo", "fold", "daylight saving", "dst"],
       "terkait": ["zona_waktu.zona", "tanggal_waktu.TanggalWaktu"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/zona_waktu.idk",
       "contoh": {
         "kode": [
@@ -16555,7 +16555,7 @@
       "kembali": {"tipe": "daftar"},
       "sinonim": ["available_timezones", "list timezones"],
       "terkait": ["zona_waktu.zona"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/zona_waktu.idk",
       "contoh": {
         "kode": [
@@ -16575,7 +16575,7 @@
       "kembali": {"tipe": "teks"},
       "sinonim": ["tzdata version"],
       "terkait": ["zona_waktu.zona"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/zona_waktu.idk",
       "contoh": {
         "kode": [
@@ -16597,7 +16597,7 @@
       ],
       "sinonim": ["ZoneInfoNotFoundError"],
       "terkait": ["zona_waktu.zona", "tanggal_waktu.GalatTanggal"],
-      "sejak": null,
+      "sejak": "1.9.0",
       "sumber": "pustaka/zona_waktu.idk",
       "contoh": {
         "kode": [

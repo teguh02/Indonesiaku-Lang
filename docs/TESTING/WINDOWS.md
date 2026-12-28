@@ -3450,7 +3450,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-30 | `zona_waktu.sh` (butuh `python3` 3.9 ke atas) | `zona_waktu: ... kasus sama dengan Python, 598 zona, ...` lalu `ok   zona_waktu sama dengan zoneinfo Python` |
 | OTO-36 | `python3 tests/rantai_pasok.py` (Windows: `python`) | kode keluar 0, baris terakhir `OK` — kode vendor, pin action, atau paket rilis yang dirusak semuanya ditolak; tidak butuh `indk` |
 | OTO-37 | Unduh semua berkas rilis ke satu folder, lalu jalankan pemeriksaan checksum untuk OS ini dari `02_INSTALASI.md` §Memeriksa keaslian unduhan; ulangi sesudah menambah satu byte ke salah satu paket | semua `OK` (Windows: `True`) dan kode keluar 0; sesudah diubah `FAILED` (Windows: `False`) |
-| OTO-38 | Rilis mulai 1.9.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |
+| OTO-38 | Rilis mulai 1.9.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Jalankan satu per satu; pemeriksaan paralel bisa gagal menyiapkan verifikator |
 | OTO-33 | `mqtt_broker.sh` (butuh `python3` dan `openssl`) | `ok   mqtt terhadap broker tiruan lokal` — terbit/langgan QoS 0 dan 1, paket rusak, broker diam, sambung ulang, pesan ganda, TLS, `--sandbox` |
 | OTO-40 | `lokalisasi_cldr.sh` | `LOKALISASI: 6146 kasus sama dengan CLDR 47.0, ICU ...` — format `id-ID`/`en-US` melawan `Intl` di Node. Tanpa Node: `LEWAT` |
 | OTO-41 | `indk uji examples/uji_web_dwibahasa.idk` | `7/7 uji lulus` — aplikasi web dua bahasa lewat `uji_http`, termasuk escaping nama |
@@ -3935,7 +3935,7 @@ Temuan tingkat sedang yang paling berdampak (lengkapnya di lampiran):
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.9.0 | `Indonesiaku-Setup-1.9.0.exe` + `indk-windows.zip` (tag `v1.9.0`) | — | ⬜ belum diuji. Prioritas: kasus bertanda `(sejak 1.9.0)`, OTO-37/38 |
+| 2026-12-29 | 1.9.0 | `Indonesiaku-Setup-1.9.0.exe` + `indk-windows.zip` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di Windows 11 | 🟨 sebagian, hanya `indk-windows.zip`: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** (bagian pertama OTO-01), HTTPS ke server publik dengan `INDK_CA_BUNDLE`. Installer ⬜ belum dipasang; katalog bagian 4, CLI, dan sisa OTO/WIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `Indonesiaku-Setup-1.8.0.exe` + `indk-windows.zip` (tag `v1.8.0`) | — | ⬜ belum diuji. Prioritas: CLI-15/16 dan OTO-15 (`indk paket`), modul baru Fase 17–25 |
 | — | 1.7.0 | `Indonesiaku-Setup-1.7.0.exe` + `indk-windows.zip` (tag `v1.7.0`) | — | ⬜ belum diuji. Prioritas: SSR-TPL-03 (templat lanjutan) |
 | 2026-11-11 | 1.6.2 | `Indonesiaku-Setup-1.6.2.exe` + `indk-windows.zip` (tag `v1.6.2`) | Claude Code (AI), di Windows 11 asli atas permintaan maintainer | ✅ CLI 14/14, katalog 31/31, `test_all.ps1` 291/291, OTO 14/14, WIN 19 ✅ · 2 ⚠️ (WIN-12 T-W4; WIN-16 Defender bersih, SmartScreen ⬜); T-W13, T-W6, T-W7, T-W11 tidak kambuh; tanpa temuan baru |

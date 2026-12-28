@@ -148,7 +148,7 @@ alamat itu supaya pembatas percobaan masuk melihat alamat pengunjung yang asli:
 Daftar yang lebih lengkap ada di
 [panduan Deployment](../docs.html#panduan/08_DEPLOYMENT.md).
 
-> **Belum dirilis.** Versi sesudah 1.8.0 menyediakan `indk buat aplikasi nama`,
+> **Sejak 1.9.0** ada perintah `indk buat aplikasi nama`,
 > yang menyiapkan susunan seperti ini lengkap dengan uji dan CI. Lihat
 > [Membuat Proyek](../docs.html#panduan/11_MEMBUAT_PROYEK.md).
 
