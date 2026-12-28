@@ -68,6 +68,12 @@ static ObjDb* dbHandle(int count, Value* args, int min, int max) {
         nativeRaiseKelas(vm.galatNilai, "db: handle sudah ditutup");
         return NULL;
     }
+    // A repeat after waiting for a lock: a task cancelled meanwhile must not
+    // write, even if the lock is free now.
+    if (vm.tugas != NULL && vm.tugas->tenggatSoket != 0) {
+        nativeTugasPeriksa(0, NULL);
+        if (vm.nativeErrorPending) return NULL;
+    }
     if (!dbMilikTugasIni(db)) return NULL;
     db->terkunci = false;
     return db;

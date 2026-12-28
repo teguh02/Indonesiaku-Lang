@@ -1105,7 +1105,10 @@ Untuk bekerja serentak, buka satu pegangan per tugas dan panggil
 itu yang tertahan, dan pembatalan serta `asinkron.batas_waktu()` tetap berlaku.
 Tanpa `db_batas_tunggu()`, menulis selagi tugas lain memegang kunci langsung
 gagal dengan "database is locked". Tetap usahakan transaksi pendek: penulis lain
-menunggu sampai transaksi itu ditutup.
+menunggu sampai transaksi itu ditutup. Dua batasan di dalam tugas: jangan
+mengubah daftar parameter selagi panggilannya menunggu, dan `PRAGMA
+wal_checkpoint(FULL)` atau `(TRUNCATE)` tidak menunggu pembaca, melainkan langsung
+mengembalikan `busy: 1`.
 
 ## Migrasi skema: `pustaka/migrasi.idk`
 
