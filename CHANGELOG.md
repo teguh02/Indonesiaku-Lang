@@ -254,6 +254,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Diubah
 
+- **CI: satu job macOS per PR.** Uji ekstensi VS Code di macOS digabung ke job
+  suite macOS, karena runner macOS GitHub sering penuh dan membatalkan job yang
+  antre terlalu lama. Push baru ke PR juga menghentikan CI commit lamanya.
 - ⚠️ Modul `web` menjawab **400** untuk badan yang lebih pendek dari
   `Content-Length` dan multipart tanpa pemisah penutup (dulu diproses sebagian),
   menolak baris baru di nilai header dan tujuan `web.alihkan()`, serta menutup
