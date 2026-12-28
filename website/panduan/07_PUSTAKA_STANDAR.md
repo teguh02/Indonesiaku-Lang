@@ -1067,6 +1067,11 @@ app.rute("GET", "/siswa", fungsi(req) {
 waktu atau tugasnya dibatalkan: jawaban yang datang terlambat tidak boleh
 terbaca sebagai jawaban perintah berikutnya. Ini berlaku juga tanpa `asinkron`.
 
+**Email.** `surel.Klien` mengikuti aturan yang sama: `kirim()` dari tugas kedua
+selagi klien itu bekerja menerima `GalatSurel`, dan tidak ada yang terkirim. Buat
+satu `Klien` untuk tiap tugas. Pengiriman yang dibatalkan di tengah menutup
+koneksinya; pesannya bisa saja sudah diterima server.
+
 **SQLite.** Panggilan `db_*` tidak pernah disela, jadi satu pegangan boleh
 dipakai bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
 dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai

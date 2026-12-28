@@ -3088,6 +3088,58 @@ db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya
 [{"isi": "sesudahnya"}]
 ```
 
+#### ASN-06 — Satu `surel.Klien` hanya untuk satu tugas
+
+Berkas `ASN-06.idk`:
+
+```indonesiaku
+# Satu surel.Klien hanya untuk satu tugas pada satu waktu. Servernya tiruan.
+impor asinkron
+impor surel
+
+fungsi layani(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_tulis(s, "220 tiruan\r\n")
+        selagi benar {
+            b = soket_baca(s)
+            jika b == "" { hentikan }
+            henti(0.05)
+            soket_tulis(s, "354 lanjut\r\n" jika b == "DATA\r\n" selain "250 ok\r\n")
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+fungsi kirim(klien, ke) {
+    coba {
+        kembalikan klien.kirim(surel.Pesan("toko@contoh.id", ke, "Halo", teks="Isi"))["diterima"]
+    } kecuali surel_gagal { kembalikan surel_gagal.pesan }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18722)
+        k.mulai(fungsi() { layani(dengar); layani(dengar) })
+        klien = surel.Klien("127.0.0.1", port = 18722, keamanan = "tanpa")
+        a = k.mulai(fungsi() { kembalikan kirim(klien, "ana@contoh.id") })
+        henti(0.02)
+        cetak(kirim(klien, "budi@contoh.id"))
+        cetak(a.tunggu())
+        cetak(kirim(klien, "budi@contoh.id"))
+    })
+})
+```
+
+Jalankan `indk ASN-06.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+Klien surel sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+["ana@contoh.id"]
+["budi@contoh.id"]
+```
+
+Memakai port 127.0.0.1:18722.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400

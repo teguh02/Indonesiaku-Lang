@@ -17,6 +17,11 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Satu `surel.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase
+  20).** Tugas `asinkron` kedua yang mengirim lewat klien yang sedang bekerja
+  menerima `GalatSurel`; tanpa ini dialog SMTP-nya bercampur pada koneksi tanpa
+  TLS. Pengiriman yang dibatalkan di tengah menutup koneksinya. Diuji golden
+  `surel_satu_tugas`.
 - **Transaksi SQLite hanya bisa dipakai tugas yang membukanya (Fase 20).** Tugas
   `asinkron` lain yang memakai pegangan yang sama menerima `GalatNilai`. Tanpa
   ini tulisannya ikut masuk ke transaksi itu, dan `db_batal()`-nya membatalkan
