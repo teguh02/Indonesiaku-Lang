@@ -198,6 +198,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `sqlite3` | `sqlite` | `db_buka`, `db_eksekusi`, `db_ambil_semua`, `db_ambil_satu`, `db_mulai/komit/batal`, `db_tutup` | | P1 — Fase 3 (embed amalgamation, public domain) |
 | `html` / `xml` | `html` / `xml` | `lolos`, pengurai sederhana | `json_escape` analog | P3 |
 | `tomllib` | `toml` | `urai`, `baca`, `bentuk` | ✅ Fase 24 | — |
+| *(PyYAML, pihak ketiga)* | `yaml` | `urai`, `baca`, `ke_yaml` | ✅ Fase 24 (subset aman 1.2) | — |
 
 ## 11. Teks & tampilan
 

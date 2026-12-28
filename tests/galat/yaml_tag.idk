@@ -1,0 +1,4 @@
+# Tag tidak pernah membangun objek.
+impor yaml
+yaml.urai("a: !!python/object/apply:os.system [ls]\n")
+cetak("TIDAK BOLEH TERCETAK")

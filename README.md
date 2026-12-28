@@ -205,8 +205,8 @@ merusak kompatibilitas sampai 2.0.
   bernamespace `koleksi`, `statistik`, `iterasi`, `fungsional`, `salin`,
   `jalur`, `pola` (ekspresi reguler), `opsi` (argumen baris perintah), `log`,
   `proses` (menjalankan program lain), `bita`, `base64`, `csv`, dan `kura`
-  (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML,
-  lingkungan, skema), `toml` (baca dan tulis TOML 1.0) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
+  (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML/YAML,
+  lingkungan, skema), `toml` (baca dan tulis TOML 1.0), `yaml` (subset aman YAML 1.2) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
   `antrean` (tugas latar belakang di atas SQLite)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`
