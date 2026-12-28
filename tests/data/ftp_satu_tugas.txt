@@ -1,0 +1,17 @@
+== dua perintah sekaligus
+tamu: klien FTP sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+pemilik: 1
+bergantian: 22
+== perintah selagi tugas lain mengunduh
+tamu: klien FTP sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+pemilik: 50
+== unduhan yang dibatalkan
+batas_waktu() melewati batas 0.15 detik
+klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()
+tersambung lagi: 1
+== tutup() dari tugas lain
+kanal data dari 127.0.0.1 terputus: soket_baca() pada soket yang sudah tertutup
+tersambung: salah []
+== kemajuan() milik pemakainya sendiri
+klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()
+unduh "besar": dibatalkan setelah 10 bita

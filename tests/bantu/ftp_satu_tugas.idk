@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu ftp.Klien hanya untuk satu tugas pada satu waktu. Dijalankan oleh
+# tests/ftp_server.sh, bukan golden: FTP polos menulis peringatan ke stderr.
+# Server FTP di sini tiruan, di dalam proses yang sama.
+impor "pustaka/teks.idk"
+impor asinkron
+impor ftp
+
+UKURAN = {"satu": 1, "duadua": 22, "besar": 50}
+port_data = [0]
+perintah = []
+
+fungsi dengar() {
+    untuk port dalam rentang(18800, 18850) {
+        coba { kembalikan [port, soket_dengar(port, "127.0.0.1", 16)] } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+
+fungsi layani(s, data) {
+    fungsi jawab(teks) { soket_tulis(s, teks + "\r\n") }
+    henti(0.03)
+    jawab("220 tiruan")
+    selagi benar {
+        henti(0.03)
+        potongan = soket_baca(s)
+        jika potongan == "" { kembalikan }
+        # Perintah yang datang bersamaan dijawab dalam satu kiriman, seperti
+        # server sungguhan.
+        balasan = [satu_perintah(b, jawab, data) untuk b dalam teks_pisah(potongan, "\r\n")[:-1]]
+        jawab(teks_gabung(balasan, "\r\n"))
+    }
+}
+
+fungsi satu_perintah(b, jawab, data) {
+    perintah.tambah(b)
+    nama = teks_pisah(b, " ")[-1]
+    jika teks_mulai_dengan(b, "USER") { kembalikan "230 masuk" }
+    jika teks_mulai_dengan(b, "SIZE") { kembalikan f"213 {UKURAN[nama]}" }
+    jika b == "EPSV" { kembalikan f"229 siap (|||{port_data[0]}|)" }
+    jika tidak teks_mulai_dengan(b, "RETR") { kembalikan "200 ok" }
+    d = soket_terima(data)
+    jawab("150 mulai")
+    coba {
+        untuk _ dalam rentang(5) {
+            soket_tulis(d, "0123456789")
+            henti(0.03)
+        }
+    } akhirnya { soket_tutup(d) }
+    kembalikan "226 selesai"
+}
+
+fungsi server(k, d, data) {
+    selagi benar {
+        layani_satu(k, soket_terima(d), data)
+    }
+}
+fungsi layani_satu(k, s, data) {
+    k.mulai(fungsi() {
+        coba { layani(s, data) } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+    })
+}
+
+fungsi hasil(f) {
+    coba { kembalikan f() } kecuali Galat sebagai e { kembalikan e.pesan }
+}
+fungsi tunda(f) { kembalikan fungsi() { kembalikan hasil(f) } }
+
+fungsi uji() {
+    variabel d = dengar()
+    variabel data = dengar()
+    port_data[0] = data[0]
+    asinkron.kelompok(fungsi(k) {
+        layanan = k.mulai(fungsi() { asinkron.kelompok(fungsi(kl) { server(kl, d[1], data[1]) }) })
+        lokal = argumen[0] + "/ftp_satu_tugas.unduh"
+        fungsi baru() {
+            kembalikan ftp.Klien("127.0.0.1", port = d[0], keamanan = "polos", batas_waktu = 2)
+        }
+        fungsi unduh(f) { kembalikan f.unduh("besar", lokal, timpa=benar)["ukuran"] }
+
+        cetak("== dua perintah sekaligus")
+        f = baru()
+        f.sambung()
+        a = k.mulai(tunda(fungsi() { kembalikan f.ukuran("satu") }))
+        henti(0.01)
+        cetak("tamu:", hasil(fungsi() { kembalikan f.ukuran("duadua") }))
+        cetak("pemilik:", a.tunggu())
+        cetak("bergantian:", hasil(fungsi() { kembalikan f.ukuran("duadua") }))
+
+        cetak("== perintah selagi tugas lain mengunduh")
+        a = k.mulai(tunda(fungsi() { kembalikan unduh(f) }))
+        henti(0.15)
+        cetak("tamu:", hasil(fungsi() { kembalikan f.ukuran("duadua") }))
+        cetak("pemilik:", a.tunggu())
+
+        cetak("== unduhan yang dibatalkan")
+        cetak(hasil(fungsi() { asinkron.batas_waktu(0.15, fungsi() { unduh(f) }) }))
+        cetak(hasil(fungsi() { kembalikan f.ukuran("satu") }))
+        f.sambung()
+        cetak("tersambung lagi:", hasil(fungsi() { kembalikan f.ukuran("satu") }))
+
+        cetak("== tutup() dari tugas lain")
+        a = k.mulai(tunda(fungsi() { kembalikan unduh(f) }))
+        henti(0.15)
+        f.tutup()
+        cetak(a.tunggu())
+        n = panjang(perintah)
+        a = k.mulai(tunda(fungsi() { kembalikan f.sambung() }))
+        selagi tidak f._dipakai { henti(0) }
+        f.tutup()
+        # Pesannya bergantung pada sempat tidaknya soketnya terhubung.
+        cetak("tersambung:", a.tunggu() adalah f, perintah[n:])
+
+        cetak("== kemajuan() milik pemakainya sendiri")
+        f.sambung()
+        fungsi curang(sudah, total) { cetak(hasil(fungsi() { kembalikan f.ukuran("satu") })); kembalikan salah }
+        cetak(hasil(fungsi() { kembalikan f.unduh("besar", lokal, timpa=benar, kemajuan=curang) }))
+        layanan.batalkan()
+    })
+}
+asinkron.jalankan(fungsi() {
+    coba { asinkron.batas_waktu(20, uji) } kecuali e { cetak("GAGAL:", e) }
+})

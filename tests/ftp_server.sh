@@ -105,6 +105,12 @@ if grep -l 'diteruskan=False' "$KERJA"/*.log || ! grep -q 'diteruskan=True' "$KE
     echo "GAGAL: sesi TLS tidak diteruskan ke kanal data"; GAGAL=1
 fi
 
+# Satu klien dipakai dua tugas asinkron; servernya di dalam proses itu sendiri.
+"$INDK" tests/bantu/ftp_satu_tugas.idk "$KERJA" >"$KERJA/tugas" 2>&1
+if ! diff <(tr -d '\r' <tests/data/ftp_satu_tugas.txt) <(tr -d '\r' <"$KERJA/tugas" | grep -v '^PERINGATAN: FTP polos ke '); then
+    echo "GAGAL: satu klien FTP untuk satu tugas"; GAGAL=1
+fi
+
 cat > "$KERJA/sandbox.idk" <<'IDK'
 impor ftp
 coba {

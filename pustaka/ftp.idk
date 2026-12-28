@@ -301,7 +301,52 @@ kelas Klien {
         diri._antre = []        # baris balasan yang sudah lengkap
         diri._sisa = []         # karakter baris yang belum lengkap
         diri._pakai_epsv = benar
-        diri._sibuk = salah     # transfer berjalan, balasan akhirnya belum dibaca
+        diri._data = kosong     # soket kanal data selama transfer
+        diri._dipakai = salah   # sebuah tugas sedang memakai klien
+        diri._pemakai = kosong  # tugas itu; kosong di luar asinkron
+        diri._ditutup = salah   # tutup() dipanggil selagi _dipakai
+    }
+
+    # _sendirian(kerja) -> hasil kerja(). Satu tugas asinkron pada satu waktu:
+    # tugas lain akan mengambil balasan milik tugas ini. Pembatalan bukan
+    # turunan Galat, dan balasannya yang terlambat akan terbaca sebagai jawaban
+    # perintah berikutnya, jadi koneksinya ditutup.
+    _sendirian(kerja) {
+        jika diri._dipakai {
+            # Mis. ukuran() dari dalam kemajuan(): ia akan memakan balasan akhir
+            # transfer, dan balasannya sendiri dikira tanda transfer sukses.
+            jika diri._pemakai adalah _tugas_kini() {
+                naikkan GalatTransferFtp("klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()")
+            }
+            naikkan GalatFtp("klien FTP sedang dipakai tugas lain; buat satu Klien untuk tiap tugas")
+        }
+        diri._dipakai = benar
+        diri._pemakai = _tugas_kini()
+        diri._ditutup = salah
+        variabel tuntas = salah
+        coba {
+            variabel hasil = kerja()
+            tuntas = benar
+            kembalikan hasil
+        } kecuali Galat sebagai e {
+            tuntas = benar
+            naikkan e
+        } akhirnya {
+            diri._dipakai = salah
+            diri._pemakai = kosong
+            jika tidak tuntas {
+                diri._putus()
+                diri._tutup_data()
+            }
+        }
+    }
+
+    _tutup_data() {
+        variabel s = diri._data
+        diri._data = kosong
+        jika s bukan adalah kosong {
+            soket_tutup(s)
+        }
     }
 
     _masuk_() {
@@ -319,7 +364,6 @@ kelas Klien {
         diri._soket = kosong
         diri._antre = []
         diri._sisa = []
-        diri._sibuk = salah
         jika s bukan adalah kosong {
             soket_tutup(s)
         }
@@ -395,11 +439,6 @@ kelas Klien {
         }
         jika diri._soket adalah kosong {
             naikkan GalatSambunganFtp("klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()")
-        }
-        # Mis. ukuran() dari dalam kemajuan(): ia akan memakan balasan akhir
-        # transfer, dan balasannya sendiri dikira tanda transfer sukses.
-        jika diri._sibuk {
-            naikkan GalatTransferFtp("klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()")
         }
         # Balasan yang datang sebelum perintahnya menggeser semua jawaban.
         jika diri._antre != [] atau diri._sisa != [] {
@@ -478,6 +517,10 @@ kelas Klien {
 
     # sambung() -> diri, siap dipakai: TLS, login, dan mode biner selesai.
     sambung() {
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._sambung() })
+    }
+
+    _sambung() {
         jika diri._soket bukan adalah kosong {
             kembalikan diri
         }
@@ -487,6 +530,11 @@ kelas Klien {
             naikkan e
         } kecuali GalatOS sebagai e {
             naikkan GalatSambunganFtp(e.pesan)
+        }
+        # Selama menyambung belum ada soket yang bisa ditutup tutup().
+        jika diri._ditutup {
+            diri._putus()
+            naikkan GalatSambunganFtp("klien FTP ditutup selagi menyambung")
         }
         coba {
             jika diri.keamanan == "polos" {
@@ -518,8 +566,23 @@ kelas Klien {
         kembalikan diri
     }
 
-    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang.
+    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang. Selagi klien
+    # dipakai, soketnya langsung ditutup dan pemakainya menerima galat.
     tutup() {
+        jika tidak diri._dipakai {
+            diri._sendirian(fungsi() { diri._pamit() })
+            kembalikan kosong
+        }
+        diri._ditutup = benar
+        diri._putus()
+        # Dari kemajuan() soketnya masih dipakai pemanggilnya; ia menutupnya
+        # sendiri begitu kembali.
+        jika diri._pemakai bukan adalah _tugas_kini() {
+            diri._tutup_data()
+        }
+    }
+
+    _pamit() {
         jika diri._soket adalah kosong {
             kembalikan kosong
         }
@@ -625,15 +688,16 @@ kelas Klien {
     # _transfer(perintah, apa, kerja): kerja(soket) lalu tunggu balasan akhir.
     _transfer(perintah, apa, kerja) {
         variabel s = diri._buka_data(perintah, apa)
-        diri._sibuk = benar
+        diri._data = s
         coba {
             kerja(s)
         } kecuali Galat sebagai e {
+            diri._data = kosong
             soket_tutup(s)
             diri._putus()
             naikkan e
         }
-        diri._sibuk = salah
+        diri._data = kosong
         jika diri._soket adalah kosong {
             soket_tutup(s)
             naikkan GalatTransferFtp(f"{apa}: klien ditutup di tengah transfer")
@@ -661,6 +725,10 @@ kelas Klien {
     # kosong bila server hanya bisa memberi nama. waktu_ubah: ISO 8601 UTC.
     daftar(jalur = ".") {
         variabel p = _jalur_jauh(jalur, "daftar()")
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._daftar(p) })
+    }
+
+    _daftar(p) {
         # "LIST -R" dibaca banyak server sebagai pilihan `ls`.
         jika p[0] == "-" {
             p = "./" + p
@@ -687,6 +755,10 @@ kelas Klien {
     # ukuran(jalur) -> bita, atau kosong bila server tidak bisa menjawab.
     ukuran(jalur) {
         variabel p = _jalur_jauh(jalur, "ukuran()")
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._ukuran(p) })
+    }
+
+    _ukuran(p) {
         variabel b = diri._perintah("SIZE " + p)
         jika b[0] == 213 dan _digit(teks_pangkas(b[1])) {
             kembalikan ke_bulat(teks_pangkas(b[1]))
@@ -723,7 +795,9 @@ kelas Klien {
             awalan="." + jalur.nama_dasar(posix) + ".", akhiran=".unduh", direktori="." jika dir == "" selain dir)
         variabel selesai = salah
         coba {
-            variabel n = diri._unduh_ke(p, sementara, maks_ukuran, kemajuan)
+            variabel n = diri._sendirian(fungsi() {
+                kembalikan diri._unduh_ke(p, sementara, maks_ukuran, kemajuan)
+            })
             variabel h = berkas.sha256(sementara)
             jika sha256 bukan adalah kosong dan h != huruf_kecil(sha256) {
                 naikkan GalatTransferFtp(f"unduh(): SHA-256 tidak cocok untuk {repr(p)}: diharapkan {huruf_kecil(sha256)}, didapat {h}")
@@ -746,7 +820,7 @@ kelas Klien {
         variabel apa = f"unduh {repr(p)}"
         variabel total = kosong
         coba {
-            total = diri.ukuran(p)
+            total = diri._ukuran(p)
         } kecuali GalatBalasanFtp sebagai e {
             # Sebagian server menolak SIZE dengan 550; RETR yang menentukan.
             lewati
@@ -788,6 +862,10 @@ kelas Klien {
     unggah(lokal, jauh, maks_ukuran = kosong, kemajuan = kosong) {
         variabel p = _jalur_jauh(jauh, "unggah()")
         _cek_batas(maks_ukuran, kemajuan, "unggah()")
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._unggah(lokal, p, maks_ukuran, kemajuan) })
+    }
+
+    _unggah(lokal, p, maks_ukuran, kemajuan) {
         variabel apa = f"unggah {repr(p)}"
         # Sebelum STOR: di POSIX direktori bisa dibuka tetapi tidak dibaca, dan
         # berkas di server sudah terlanjur dikosongkan.
@@ -811,7 +889,7 @@ kelas Klien {
         # cepat atau disk penuh pernah dilaporkan sukses oleh server.
         variabel di_server = kosong
         coba {
-            di_server = diri.ukuran(p)
+            di_server = diri._ukuran(p)
         } kecuali GalatBalasanFtp sebagai e {
             lewati      # mis. direktori "kotak masuk" yang tidak bisa dibaca
         }
@@ -856,20 +934,22 @@ kelas Klien {
     ganti_nama(asal, tujuan) {
         variabel a = _jalur_jauh(asal, "ganti_nama()")
         variabel t = _jalur_jauh(tujuan, "ganti_nama()")
-        variabel b = diri._perintah("RNFR " + a)
-        jika b[0] != 350 {
-            diri._tolak(f"ganti nama {repr(a)}", b)
-        }
-        diri._wajib("RNTO " + t, f"ganti nama ke {repr(t)}")
+        diri._sendirian(fungsi() {
+            variabel b = diri._perintah("RNFR " + a)
+            jika b[0] != 350 {
+                diri._tolak(f"ganti nama {repr(a)}", b)
+            }
+            diri._wajib("RNTO " + t, f"ganti nama ke {repr(t)}")
+        })
     }
 
     hapus(jalur) {
         variabel p = _jalur_jauh(jalur, "hapus()")
-        diri._wajib("DELE " + p, f"hapus {repr(p)}")
+        diri._sendirian(fungsi() { diri._wajib("DELE " + p, f"hapus {repr(p)}") })
     }
 
     buat_direktori(jalur) {
         variabel p = _jalur_jauh(jalur, "buat_direktori()")
-        diri._wajib("MKD " + p, f"buat direktori {repr(p)}")
+        diri._sendirian(fungsi() { diri._wajib("MKD " + p, f"buat direktori {repr(p)}") })
     }
 }
