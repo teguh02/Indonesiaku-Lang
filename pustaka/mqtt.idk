@@ -424,7 +424,41 @@ kelas Klien {
         diri._perlu_akui = kosong   # Pesan QoS 1 terakhir yang diserahkan
         diri._tertunda = kosong     # [topik, isi, simpan, id] QoS 1 tanpa PUBACK
         diri.sesi_ada = salah
+        diri._sibuk = salah         # sebuah tugas sedang memakai klien
+        diri._menulis = salah       # paket mungkin baru terkirim sebagian
+        diri._ditutup = salah       # tutup() dipanggil selagi _sibuk
         diri._buka()
+    }
+
+    # _sendirian(kerja) -> hasil kerja(). Satu tugas asinkron pada satu waktu:
+    # yang lain akan mengambil jawaban yang sedang ditunggu tugas ini, lalu
+    # tugas ini mengira brokernya diam dan memutus koneksi.
+    #
+    # Pembatalan bukan turunan Galat. Permintaan yang disela ditutup, karena
+    # jawabannya yang terlambat akan terbaca sebagai jawaban permintaan lain.
+    # `boleh_disela`: kerja hanya menunggu pesan, jadi koneksinya tetap utuh
+    # kecuali sebuah paket terpotong.
+    _sendirian(kerja, boleh_disela=salah) {
+        jika diri._sibuk {
+            naikkan GalatMqtt("klien MQTT sedang dipakai tugas lain; " +
+                              "buat satu klien untuk tiap tugas")
+        }
+        diri._sibuk = benar
+        diri._ditutup = salah
+        variabel tuntas = salah
+        coba {
+            variabel hasil = kerja()
+            tuntas = benar
+            kembalikan hasil
+        } kecuali Galat sebagai e {
+            tuntas = benar
+            naikkan e
+        } akhirnya {
+            diri._sibuk = salah
+            jika tidak tuntas dan (diri._menulis atau tidak boleh_disela) {
+                diri._putus("dibatalkan di tengah permintaan")
+            }
+        }
     }
 
     # --- siklus hidup ---
@@ -454,7 +488,25 @@ kelas Klien {
 
     # Pamit dengan DISCONNECT supaya broker tidak menerbitkan wasiat. Tidak
     # mengakui pesan terakhir: tutup() juga jalan saat pengolahannya gagal.
+    # Selagi tugas lain memakai klien, tugas itu menerima galat.
     tutup() {
+        jika tidak diri._sibuk {
+            diri._sendirian(fungsi() { diri._pamit() })
+            kembalikan kosong
+        }
+        diri._ditutup = benar
+        # Paket yang baru terkirim sebagian tidak boleh disisipi.
+        jika diri._soket != kosong dan tidak diri._menulis {
+            coba {
+                diri._kirim([224, 0])
+            } kecuali GalatKoneksiMqtt sebagai e {
+                lewati
+            }
+        }
+        diri._putus("sudah ditutup")
+    }
+
+    _pamit() {
         jika diri._soket == kosong { kembalikan kosong }
         coba {
             diri._kirim([224, 0])
@@ -479,6 +531,8 @@ kelas Klien {
         variabel konf = diri._konf
         coba {
             diri._soket = soket_sambung(konf["host"], konf["port"])
+            diri._menulis = salah
+            diri._cek_ditutup()
             soket_batas_waktu(diri._soket, konf["batas_waktu"])
             jika konf["tls"] { tls_mulai(diri._soket, konf["host"]) }
         } kecuali GalatIzin sebagai e {
@@ -504,6 +558,16 @@ kelas Klien {
         }
     }
 
+    # Selama menyambung atau menunggu jeda belum ada soket yang bisa ditutup
+    # tutup() dari tugas lain, jadi permintaannya diperiksa sesudahnya.
+    _cek_ditutup() {
+        jika diri._ditutup {
+            diri._putus("sudah ditutup")
+            diri._sebab = "sudah ditutup"
+            naikkan GalatMqtt("klien MQTT ditutup selagi menyambung")
+        }
+    }
+
     _sambut(p) {
         jika p[0] != _CONNACK { _rusak("jawaban pertama bukan CONNACK") }
         variabel ada = p[2][0]
@@ -525,7 +589,11 @@ kelas Klien {
         jika tidak _adalah_bulat(percobaan) atau percobaan < 1 {
             naikkan GalatNilai("mqtt: percobaan harus bulat >= 1")
         }
-        diri.tutup()
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._sambung_ulang(percobaan) })
+    }
+
+    _sambung_ulang(percobaan) {
+        diri._pamit()
         variabel jeda = diri._konf["jeda_awal"]
         variabel ke = 1
         selagi benar {
@@ -541,9 +609,11 @@ kelas Klien {
                 jika e.kode != 3 { naikkan e }
                 gagal = e
             }
+            diri._cek_ditutup()
             jika ke >= percobaan { naikkan gagal }
             jeda = min(jeda, diri._konf["jeda_maks"])
             henti(jeda * (0.5 + acak() / 2))
+            diri._cek_ditutup()
             jeda = jeda * 2
             ke = ke + 1
         }
@@ -584,7 +654,9 @@ kelas Klien {
         diri._perlu_hidup()
         coba {
             soket_batas_waktu(diri._soket, diri._konf["batas_waktu"])
+            diri._menulis = benar
             soket_tulis(diri._soket, data)
+            diri._menulis = salah
         } kecuali Galat sebagai e {
             diri._terputus("koneksi MQTT terputus: " + e.pesan)
         }
@@ -723,6 +795,10 @@ kelas Klien {
     # dikirim ulang oleh sambung_ulang(); jangan memanggil terbit() lagi untuk
     # pesan yang sama.
     terbit(topik, isi, qos=0, simpan=salah) {
+        diri._sendirian(fungsi() { diri._terbit(topik, isi, qos, simpan) })
+    }
+
+    _terbit(topik, isi, qos, simpan) {
         _periksa_qos(qos)
         _periksa_logika(simpan, "simpan")
         variabel data = _isi_bita(isi)
@@ -753,9 +829,11 @@ kelas Klien {
     # lebih rendah dari yang diminta.
     langgan(pola, qos=0) {
         _periksa_qos(qos)
-        variabel diberi = diri._minta_langganan(pola, qos)
-        diri._langganan[pola] = qos
-        kembalikan diberi
+        kembalikan diri._sendirian(fungsi() {
+            variabel diberi = diri._minta_langganan(pola, qos)
+            diri._langganan[pola] = qos
+            kembalikan diberi
+        })
     }
 
     _minta_langganan(pola, qos) {
@@ -773,10 +851,12 @@ kelas Klien {
     }
 
     berhenti_langgan(pola) {
-        variabel id = diri._id_baru()
-        diri._kirim(_paket(162, _dua_bita(id) + _pola(pola)))
-        diri._tunggu(_UNSUBACK, id, "UNSUBSCRIBE")
-        jika pola dalam diri._langganan { hapus_kunci(diri._langganan, pola) }
+        diri._sendirian(fungsi() {
+            variabel id = diri._id_baru()
+            diri._kirim(_paket(162, _dua_bita(id) + _pola(pola)))
+            diri._tunggu(_UNSUBACK, id, "UNSUBSCRIBE")
+            jika pola dalam diri._langganan { hapus_kunci(diri._langganan, pola) }
+        })
     }
 
     # --- terima ---
@@ -788,7 +868,11 @@ kelas Klien {
         jika tenggat != kosong dan (tidak _adalah_angka(tenggat) atau tenggat < 0) {
             naikkan GalatNilai("mqtt: tenggat harus angka >= 0 atau kosong")
         }
-        diri.akui()
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._terima(tenggat) }, benar)
+    }
+
+    _terima(tenggat) {
+        diri._akui()
         # Juga saat pesannya sudah tertampung: tanpa ini, program yang mengolah
         # banyak pesan pelan-pelan tidak pernah mengirim apa pun ke broker.
         jika diri._soket != kosong { diri._jaga() }
@@ -810,6 +894,10 @@ kelas Klien {
     # salah bila tidak ada, atau koneksinya sudah berganti: broker akan
     # mengirim pesan itu lagi bila sesinya menetap.
     akui() {
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._akui() })
+    }
+
+    _akui() {
         variabel pesan = diri._perlu_akui
         diri._perlu_akui = kosong
         jika pesan == kosong atau diri._soket == kosong atau pesan._koneksi != diri._koneksi {
@@ -822,9 +910,11 @@ kelas Klien {
     # Memastikan broker masih menjawab. Panggil sesekali selama pekerjaan yang
     # lebih lama dari jaga_hidup.
     ping() {
-        diri._kirim([192, 0])
-        diri._tunggu(_PINGRESP, 0, "PINGREQ")
-        kembalikan benar
+        kembalikan diri._sendirian(fungsi() {
+            diri._kirim([192, 0])
+            diri._tunggu(_PINGRESP, 0, "PINGREQ")
+            kembalikan benar
+        })
     }
 }
 
