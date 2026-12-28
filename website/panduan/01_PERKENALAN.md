@@ -29,7 +29,7 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 
 ## Fitur Utama
 
-### ✅ Tersedia saat ini (v1.8.0)
+### ✅ Tersedia saat ini (v1.9.0)
 
 **Tipe Data**
 - ✅ Angka (integer & float, direpresentasikan sebagai `double`)
@@ -62,7 +62,7 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 **Pustaka Standar** (55 modul, lengkap di [07_PUSTAKA_STANDAR.md](07_PUSTAKA_STANDAR.md))
 - ✅ Dasar: `teks`, `daftar`, `kamus`, `matematika`, `statistik`, `iterasi`, `fungsional`
 - ✅ Data: `json`, `csv`, `xml` (aman), `toml`, `yaml` (subset aman), `base64`, `bita`, `pola` (regex), `koleksi`, `unicode`, `validasi`, `tanggal_waktu`, `zona_waktu` (zona IANA dan DST), `lokalisasi` (format dan pesan dua bahasa)
-- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP), `penjadwal` (tugas terjadwal, cron), `antrean` (tugas latar belakang)
+- ✅ Sistem: `jalur`, `berkas`, `proses`, `log`, `salin`, `opsi`, `cli`, `konfigurasi`, `kompres`, `arsip` (TAR/ZIP), `aliran` (berkas biner bertahap), `penjadwal` (tugas terjadwal, cron), `antrean` (tugas latar belakang)
 - ✅ Web: `http` (klien), `jaringan` (unduhan), `ftp` (FTP/FTPS), `surel` (email SMTP) dan `surel_pesan` (penyusun pesan), `mqtt` (klien MQTT), `web` (server HTTP, routing, kuki, sesi, CSRF, CORS, auth, health/metrics), `templat` (mesin templat HTML), `uji_http`
 - ✅ Keamanan: `kripto` (AEAD, HKDF, CSPRNG, hash sandi)
 - ✅ Database: `db` (SQLite), `pg` (PostgreSQL), `my` (MySQL), `migrasi`, `redis` (klien Redis dan cache)
@@ -197,11 +197,11 @@ cetak("Luas:", hitung_luas(10, 5))
 
 | Metrik | Nilai |
 |--------|-------|
-| Baris kode (`src/`, tanpa SQLite bawaan) | ~20,9K |
+| Baris kode (`src/`, tanpa SQLite bawaan) | ~27,2K |
 | Jumlah opcode VM | 87 |
-| Contoh program (`examples/`) | 182 |
-| Golden test | 171 |
-| Tes kesalahan (`tests/galat/`) | 116 |
+| Contoh program (`examples/`) | 255 |
+| Golden test | 223 |
+| Tes kesalahan (`tests/galat/`) | 184 |
 | Pustaka standar (`pustaka/`) | 55 modul — teks, daftar, matematika, kamus, json, http, web, templat, db, pg, my, csv, pola, proses, dan lainnya |
 
 ---

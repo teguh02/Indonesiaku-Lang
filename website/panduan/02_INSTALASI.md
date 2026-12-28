@@ -77,7 +77,7 @@ $harapan = (Select-String -Path SHA256SUMS.txt -Pattern ("  " + [regex]::Escape(
 Hasilnya harus `True`.
 
 Checksum membuktikan unduhan Anda utuh, tetapi ia diunduh dari tempat yang sama
-dengan paketnya. **Mulai rilis sesudah 1.8.0** ada bukti yang lebih kuat:
+dengan paketnya. **Mulai rilis 1.9.0** ada bukti yang lebih kuat:
 *attestation* yang ditandatangani GitHub, yang menyatakan paket itu dibangun oleh
 workflow rilis repo ini. Pemeriksaannya sama di ketiga OS dan membutuhkan
 [GitHub CLI](https://cli.github.com/) yang sudah masuk (`gh auth login`):

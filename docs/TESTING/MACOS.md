@@ -479,7 +479,7 @@ stdout yang diharapkan:
 [{1: {"kuadrat": 1}, 2: {"kuadrat": 4}}, "global"]
 ```
 
-Di versi lama kedua baris berakhir dengan `kosong`. (belum dirilis)
+Di versi lama kedua baris berakhir dengan `kosong`. (sejak 1.9.0)
 
 ### FNG — Fungsi
 
@@ -644,7 +644,7 @@ stdout yang diharapkan:
 ```
 
 Di v1.8.0 program ini ditolak dengan galat sintaks, dan `buang diri.k[n]`
-saja menghapus atribut `k` itu sendiri. (belum dirilis)
+saja menghapus atribut `k` itu sendiri. (sejak 1.9.0)
 
 
 ### KLS — Kelas dan OOP
@@ -1416,7 +1416,7 @@ tag 'akhirjika' tidak ditemukan sampai akhir berkas
 tag 'akhiruntuk' tidak ditemukan sampai akhir berkas
 ```
 
-Di v1.8.0 baris pertama menyebut `selain`. (belum dirilis)
+Di v1.8.0 baris pertama menyebut `selain`. (sejak 1.9.0)
 
 #### PUS-07 — `ambil()`: nilai bawaan pada kamus
 
@@ -1681,7 +1681,7 @@ indk_http_durasi_detik_bucket{le="0.25"} 0
 benar benar
 ```
 
-Di versi lama durasinya waktu CPU: `/lambat` masuk bucket 0.25 dan baris terakhir `salah benar`. (belum dirilis)
+Di versi lama durasinya waktu CPU: `/lambat` masuk bucket 0.25 dan baris terakhir `salah benar`. (sejak 1.9.0)
 
 #### PUS-10 — Modul `kripto`: vektor uji resmi
 
@@ -2034,7 +2034,7 @@ galat> alat: galat: perintah tidak dikenal: "lompat" (pilih dari sapa, gagal)
 
 Pesan galat dialihkan ke stdout lewat `galat=` supaya bisa dibandingkan; tanpa itu keduanya ditulis ke stderr. `jalankan()` mengembalikan kode, tidak memanggil `keluar()`.
 
-#### CLM-01 — Modul `cli`: nilai dari lingkungan dan berkas, opsi rahasia, nama berbahaya (belum dirilis)
+#### CLM-01 — Modul `cli`: nilai dari lingkungan dan berkas, opsi rahasia, nama berbahaya (sejak 1.9.0)
 
 Berkas `CLM-01.idk`:
 
@@ -2121,7 +2121,7 @@ status diharapkan 200, didapat 201 [POST /gema -> 201; badan: "{\"byte\":14}"]
 
 `Content-Length` dihitung dalam byte: `{"kopi":"☕"}` adalah 14 byte. Tidak ada port yang dibuka, jadi kasus ini tidak bergantung firewall.
 
-#### UJH-02 — Modul `uji_http`: masuk ber-CSRF, unggah biner, snapshot, peniru (belum dirilis)
+#### UJH-02 — Modul `uji_http`: masuk ber-CSRF, unggah biner, snapshot, peniru (sejak 1.9.0)
 
 Berkas `UJH-02.idk`:
 
@@ -3450,13 +3450,13 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-30 | `zona_waktu.sh` (butuh `python3` 3.9 ke atas) | `zona_waktu: ... kasus sama dengan Python, 598 zona, ...` lalu `ok   zona_waktu sama dengan zoneinfo Python` |
 | OTO-36 | `python3 tests/rantai_pasok.py` (Windows: `python`) | kode keluar 0, baris terakhir `OK` — kode vendor, pin action, atau paket rilis yang dirusak semuanya ditolak; tidak butuh `indk` |
 | OTO-37 | Unduh semua berkas rilis ke satu folder, lalu jalankan pemeriksaan checksum untuk OS ini dari `02_INSTALASI.md` §Memeriksa keaslian unduhan; ulangi sesudah menambah satu byte ke salah satu paket | semua `OK` (Windows: `True`) dan kode keluar 0; sesudah diubah `FAILED` (Windows: `False`) |
-| OTO-38 | Rilis sesudah 1.8.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |
+| OTO-38 | Rilis mulai 1.9.0: `gh attestation verify <paket> --repo teguh02/Indonesiaku-Lang --signer-workflow teguh02/Indonesiaku-Lang/.github/workflows/release.yml` untuk setiap paket di `SHA256SUMS.txt`; ulangi dengan paket yang ditambah satu byte | kode keluar 0 untuk paket asli, bukan 0 untuk yang diubah. Belum pernah dijalankan: attestation pertama terbit pada rilis itu |
 | OTO-33 | `mqtt_broker.sh` (butuh `python3` dan `openssl`) | `ok   mqtt terhadap broker tiruan lokal` — terbit/langgan QoS 0 dan 1, paket rusak, broker diam, sambung ulang, pesan ganda, TLS, `--sandbox` |
 | OTO-40 | `lokalisasi_cldr.sh` | `LOKALISASI: 6146 kasus sama dengan CLDR 47.0, ICU ...` — format `id-ID`/`en-US` melawan `Intl` di Node. Tanpa Node: `LEWAT` |
 | OTO-41 | `indk uji examples/uji_web_dwibahasa.idk` | `7/7 uji lulus` — aplikasi web dua bahasa lewat `uji_http`, termasuk escaping nama |
-| OTO-43 | `lengkapi_shell.sh` (belum dirilis) | `lengkapi_shell.sh: SEMUA LULUS` — skrip autocomplete `cli` dijalankan di Bash, zsh, fish, dan PowerShell yang terpasang. Shell yang tidak ada ditulis `LEWAT`: catat sebagai belum terbukti, bukan lulus |
-| OTO-44 | `indk uji examples/administrasi_mahasiswa/uji_aplikasi.idk` (belum dirilis) | `4/4 uji lulus` — masuk ber-CSRF, unggah dan unduh PNG identik, snapshot halaman, dan peran, tanpa port dan tanpa berkas basis data |
-| OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (belum dirilis) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
+| OTO-43 | `lengkapi_shell.sh` (sejak 1.9.0) | `lengkapi_shell.sh: SEMUA LULUS` — skrip autocomplete `cli` dijalankan di Bash, zsh, fish, dan PowerShell yang terpasang. Shell yang tidak ada ditulis `LEWAT`: catat sebagai belum terbukti, bukan lulus |
+| OTO-44 | `indk uji examples/administrasi_mahasiswa/uji_aplikasi.idk` (sejak 1.9.0) | `4/4 uji lulus` — masuk ber-CSRF, unggah dan unduh PNG identik, snapshot halaman, dan peran, tanpa port dan tanpa berkas basis data |
+| OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (sejak 1.9.0) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
 | OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
 | OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
 
@@ -3506,6 +3506,7 @@ dalam) juga perlu diuji ambangnya di sini.
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
+| — | 1.9.0 | `indk-macos.tar.gz` (tag `v1.9.0`) | — | ⬜ belum diuji |
 | — | 1.8.0 | `indk-macos.tar.gz` (tag `v1.8.0`) | — | ⬜ belum diuji |
 | — | 1.7.0 | `indk-macos.tar.gz` (tag `v1.7.0`) | — | ⬜ belum diuji |
 | — | 1.6.2 | `indk-macos.tar.gz` (tag `v1.6.2`) | — | ⬜ belum diuji |

@@ -21,7 +21,7 @@ siapkan di advisory privat, bukan di PR publik ([SECURITY.md](../SECURITY.md)).
 | Action GitHub | `.github/workflows/*.yml` | halaman rilis tiap action |
 | Alpine | `docker/images/Dockerfile`, job `test-musl` di `test.yml` | <https://alpinelinux.org/releases/> |
 
-SBOM rilis (sesudah 1.8.0) memuat Package URL dan CPE, jadi pemindai yang membaca SPDX
+SBOM rilis (mulai 1.9.0) memuat Package URL dan CPE, jadi pemindai yang membaca SPDX
 bisa mencocokkannya dengan basis data kerentanan.
 
 ## Aturan umum

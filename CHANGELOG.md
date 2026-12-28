@@ -13,7 +13,7 @@ Semua perubahan penting pada proyek ini akan didokumentasikan dalam file ini.
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Belum dirilis]
+## [1.9.0] - 2026-12-29
 
 ### Ditambahkan
 
@@ -347,7 +347,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Keamanan
 
-- **Rantai pasok diperketat (Fase 18 langkah 9, V1).** Mulai rilis berikutnya
+- **Rantai pasok diperketat (Fase 18 langkah 9, V1).** Mulai rilis ini
   halaman rilis juga memuat SBOM (`indonesiaku-<versi>.spdx.json`) dan
   attestation asal build GitHub. `SECURITY.md` menjelaskan pelaporan kerentanan
   secara privat dan versi yang didukung; cara memeriksa unduhan di tiga OS ada

@@ -58,7 +58,7 @@ baru.
 | API | Rilis | Isi |
 |---|---|---|
 | 1.0 | `v1.5.0` sampai `v1.8.0` | tujuh fungsi pertama |
-| 1.1 | belum dirilis | `INDK_API_*`, `indk_api_versi()`, `indk_api_cocok()`; pemanggilan bersarang ditolak alih-alih merusak VM |
+| 1.1 | sejak `v1.9.0` | `INDK_API_*`, `indk_api_versi()`, `indk_api_cocok()`; pemanggilan bersarang ditolak alih-alih merusak VM |
 
 Versi yang belum dirilis boleh terus ditambah tanpa menaikkan minor lagi.
 

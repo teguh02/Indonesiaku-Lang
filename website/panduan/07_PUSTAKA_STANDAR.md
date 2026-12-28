@@ -3777,7 +3777,7 @@ dipakai ulang, 0 = dari awal)}`. `GalatUnduhan` adalah turunan
 `GalatJaringan` → `GalatOS`, jadi penangan `GalatOS` yang sudah ada ikut
 menangkapnya. Ditolak (`GalatIzin`) di `--sandbox`.
 
-**Melanjutkan unduhan yang putus** (sejak rilis sesudah 1.8.0). Panggil lagi
+**Melanjutkan unduhan yang putus** (sejak 1.9.0). Panggil lagi
 dengan argumen yang sama; hanya byte yang belum ada yang diminta:
 
 ```indonesiaku-takjalan
@@ -3819,7 +3819,7 @@ untuk percobaan dalam rentang(5) {
 ### 2.35 `pustaka/surel.idk` — mengirim email (SMTP)
 
 Menyusun email (teks, HTML, lampiran) dan mengirimkannya lewat server SMTP
-dengan TLS. Tersedia sejak rilis sesudah 1.8.0 (Fase 21 V1).
+dengan TLS. Tersedia sejak 1.9.0 (Fase 21 V1).
 
 **Reset sandi.** Kredensial dibaca dari lingkungan, tidak pernah ditulis di
 kode:
@@ -4345,7 +4345,7 @@ untuk isi dalam ["db:\n  sandi: \"rahasia123", "a: &x [1]\nb: *x", "a: 1\na: 2",
 
 ### 2.40 `pustaka/ftp.idk` — klien FTP/FTPS
 
-Memindahkan berkas ke dan dari server FTP. Tersedia sejak rilis sesudah 1.8.0
+Memindahkan berkas ke dan dari server FTP. Tersedia sejak 1.9.0
 (Fase 17 langkah 4).
 
 ```indonesiaku
@@ -4940,7 +4940,7 @@ rupiah tanpa sen, nol tidak pernah bertanda minus, dan spasi biasa sebelum
 ### 2.46 `pustaka/zona_waktu.idk` — zona waktu bernama dan DST
 
 Mengubah waktu ke zona IANA seperti `Asia/Jakarta` atau `America/New_York`,
-termasuk pergantian jam musim panas (DST). Belum dirilis (Fase 19).
+termasuk pergantian jam musim panas (DST). Tersedia sejak 1.9.0 (Fase 19).
 Hasilnya `TanggalWaktu` biasa (§2.31) dengan offset yang berlaku saat itu.
 
 ```indonesiaku

@@ -54,7 +54,7 @@ Perlu diketahui sebelum melapor:
   `--sandbox` tetap berguna untuk dilaporkan.
 - Kerentanan di SQLite, mbedTLS, atau miniz sebaiknya juga dilaporkan ke
   proyeknya. Versi yang kami pakai tercatat di berkas `PROVENANCE.md`
-  masing-masing, dan di SBOM rilis sesudah 1.8.0.
+  masing-masing, dan di SBOM rilis mulai 1.9.0.
 - Uji hanya pada salinan Anda sendiri. Jangan menguji situs atau playground
   publik dengan cara yang mengganggu pengguna lain.
 
