@@ -36,8 +36,8 @@ tidak bisa dibuktikan maupun dibantah.
 Keputusan yang perlu diketahui pembaca kode:
 
 - **Tidak ada akun bawaan.** Akun dibuat lewat `buat-pengguna`, sandinya dari stdin.
-- **Sesi baru saat masuk**, bukan `toko.putar()`, supaya token CSRF dari
-  sebelum masuk juga mati.
+- **Sesi baru saat masuk**, bukan `toko.putar()`: tidak ada isi dari sebelum
+  masuk yang perlu dibawa.
 - **Peran dibaca ulang dari basis data tiap permintaan**, jadi pencabutan
   berlaku seketika.
 - **Unggahan disimpan di luar direktori aset**, dilayani sebagai lampiran, dan

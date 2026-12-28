@@ -1,4 +1,5 @@
 ditolak: port harus angka
 ditolak: batas_waktu tidak boleh negatif
 ditolak: maks_permintaan tidak boleh negatif
+ditolak: tenggat tidak boleh negatif
 selesai

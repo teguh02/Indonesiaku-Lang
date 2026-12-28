@@ -1,0 +1,21 @@
+== TokoSesi ==
+batas bawaan      : benar
+paling banyak 20  : benar
+sesi berisi tetap : benar
+anonim lama pergi : benar
+yang baru ada     : benar
+berisi pun dibatasi: benar benar
+0 = tanpa batas   : 50
+== PembatasPercobaan ==
+batas bawaan      : benar
+paling banyak 20  : benar
+kuncian bertahan  : benar
+kunci panjang     : benar salah
+kunci tersimpan   : benar
+sesudah berhasil  : salah
+tupel dipendekkan : benar
+kunci tupel       : salah
+hitungan lama     : 1
+== galat ==
+maks harus angka 0 atau lebih
+maks harus angka 0 atau lebih

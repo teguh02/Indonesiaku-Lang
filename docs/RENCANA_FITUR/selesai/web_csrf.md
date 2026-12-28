@@ -70,6 +70,7 @@ Tidak ada kata kunci bahasa baru — seluruhnya pustaka `.idk`.
 sekali bila belum ada lalu menyimpannya **di dalam data sesi** (kunci
 `_csrf`). Token sama selama sesi hidup; `putar()` yang sudah ada ikut
 memindahkannya, dan logout otomatis membatalkannya karena sesinya hilang.
+*(Sejak 1.9.0 `putar()` mengganti token: [web_putar_csrf.md](web_putar_csrf.md).)*
 
 Token 32 byte dari `acak_bita()`, sama seperti ID sesi.
 

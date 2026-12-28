@@ -207,6 +207,28 @@ PESAN_TIADA="$(isi | grep -o 'nama atau sandi salah' | head -1)"
 periksa "pesan sama untuk nama asing" "$PESAN_ADA" "$PESAN_TIADA"
 periksa "status sama untuk nama asing" "$ST_ADA" "$(status)"
 
+# Lama jawaban juga harus sama. Nilai tengah dari 7 supaya satu jeda mesin
+# tidak mengubah hasil; tanpa hash umpan selisihnya belasan kali lipat.
+lama() {   # lama NAMA_DEPAN BERNOMOR -> nilai tengah (mikrodetik)
+    for i in 1 2 3 4 5 6 7; do
+        local nama="$1"; [ "$2" = "ya" ] && nama="$1$i"
+        # Akun sungguhan terkunci sesudah 5 kegagalan; login sukses mengosongkannya.
+        [ "$2" = "tidak" ] && [ "$i" = 4 ] && masuk "$nama" rahasia123 >/dev/null
+        curl -s -o /dev/null -w '%{time_starttransfer}\n' --max-time 10 \
+            -d "nama=$nama&sandi=salahsekali" "http://127.0.0.1:$PORT/masuk"
+    done | tr -d '\r' | sort -n | sed -n 4p | awk '{printf "%d", $1 * 1000000}'
+}
+masuk admin rahasia123 >/dev/null
+LAMA_ADA="$(lama admin tidak)"
+masuk admin rahasia123 >/dev/null
+LAMA_TIADA="$(lama asing ya)"
+if [ "$((LAMA_TIADA * 2))" -ge "$LAMA_ADA" ] && [ "$LAMA_ADA" -gt 0 ]; then
+    echo "  ok   lama jawaban sama untuk nama asing"
+else
+    echo "  GAGAL lama jawaban berbeda: nama terdaftar $LAMA_ADA us, nama asing $LAMA_TIADA us"
+    GAGAL=1
+fi
+
 # --- 9. kuncian brute force --------------------------------------------------
 # Memakai nama tersendiri supaya tidak mengunci akun yang dipakai tes lain.
 for i in 1 2 3 4 5; do

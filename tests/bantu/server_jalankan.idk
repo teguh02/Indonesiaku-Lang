@@ -33,5 +33,5 @@ app.rute("GET", "/matikan", fungsi(req) {
     kembalikan web.teks(200, "berhenti")
 })
 
-variabel dilayani = app.jalankan(PORT, 2, SISA)
+variabel dilayani = app.jalankan(PORT, 2, SISA, tenggat = 3)
 cetak("dilayani:", dilayani)

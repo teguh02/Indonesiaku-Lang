@@ -23,7 +23,10 @@ header benar   : benar
 header salah   : salah
 
 == rotasi dan logout membatalkan token ==
-token ikut pindah: benar
+token diganti    : benar
+token lama ditolak: benar
+token baru sah   : benar
+isi ikut pindah  : benar
 sesi lama mati   : salah
 sesudah logout   : salah
 
