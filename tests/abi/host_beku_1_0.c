@@ -10,6 +10,8 @@
 // adalah salinan beku header API 1.0 (v1.5.0 sampai v1.8.0), jadi objek dari
 // berkas ini setara dengan program lama yang hanya ditaut ulang terhadap
 // libindk.a baru. Selama INDK_API_MAYOR masih 1, ia wajib tetap berjalan.
+// Nama tipe Value sama dengan header aslinya: UBSan clang mencocokkan tipe
+// fungsi C menurut nama typedef, bukan hanya tata letaknya.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -21,7 +23,7 @@ typedef enum { V_BOOL, V_KOSONG, V_TAKTERISI, V_DESIMAL, V_BULAT, V_OBJ } Tag;
 typedef struct {
     Tag tag;
     union { bool logika; double desimal; int64_t bulat; void* objek; } isi;
-} Nilai;
+} Value;
 typedef enum { OK = 0, GALAT_KOMPILASI = 1, GALAT_RUNTIME = 2 } Hasil;
 
 extern void indk_mulai(void);
@@ -29,23 +31,23 @@ extern void indk_selesai(void);
 extern const char* indk_versi(void);
 extern Hasil indk_jalankan(const char* sumber);
 extern Hasil indk_jalankan_berkas(const char* jalur);
-extern void indk_daftar_fungsi(const char* nama, Nilai (*fungsi)(int, Nilai*));
+extern void indk_daftar_fungsi(const char* nama, Value (*fungsi)(int, Value*));
 extern bool indk_ambil_global_teks(const char* nama, char* keluar, size_t maks);
 
 // Memeriksa tag dan isi yang DITERIMA dari VM, lalu mengembalikan tiap tipe.
-static Nilai periksa_argumen(int jumlah, Nilai* a) {
+static Value periksa_argumen(int jumlah, Value* a) {
     bool cocok = jumlah == 5 &&
         a[0].tag == V_BOOL && a[0].isi.logika &&
         a[1].tag == V_KOSONG &&
         a[2].tag == V_DESIMAL && a[2].isi.desimal == 2.5 &&
         a[3].tag == V_BULAT && a[3].isi.bulat == INT64_MAX &&
         a[4].tag == V_OBJ && a[4].isi.objek != NULL;
-    return (Nilai){V_BOOL, {.logika = cocok}};
+    return (Value){V_BOOL, {.logika = cocok}};
 }
-static Nilai beri_kosong(int n, Nilai* a) { (void)n; (void)a; return (Nilai){V_KOSONG, {.desimal = 0}}; }
-static Nilai beri_desimal(int n, Nilai* a) { (void)n; (void)a; return (Nilai){V_DESIMAL, {.desimal = 0.5}}; }
-static Nilai beri_bulat(int n, Nilai* a) { (void)n; (void)a; return (Nilai){V_BULAT, {.bulat = -7}}; }
-static Nilai kembalikan_argumen(int n, Nilai* a) { (void)n; return a[0]; }
+static Value beri_kosong(int n, Value* a) { (void)n; (void)a; return (Value){V_KOSONG, {.desimal = 0}}; }
+static Value beri_desimal(int n, Value* a) { (void)n; (void)a; return (Value){V_DESIMAL, {.desimal = 0.5}}; }
+static Value beri_bulat(int n, Value* a) { (void)n; (void)a; return (Value){V_BULAT, {.bulat = -7}}; }
+static Value kembalikan_argumen(int n, Value* a) { (void)n; return a[0]; }
 
 static int gagal = 0;
 static void harap(const char* nama, const char* nilai) {
