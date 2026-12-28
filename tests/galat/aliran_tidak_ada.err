@@ -1,0 +1,5 @@
+aliran.buka(): 'tests/galat/berkas_yang_tidak_ada.bin' tidak ada
+[baris 118, kolom 47] dalam buka()
+    …mbalikan Aliran(_aliran_buka(jalur, mode), mode)
+                                             ^
+[baris 3, kolom 52] dalam skrip

@@ -208,7 +208,8 @@ merusak kompatibilitas sampai 2.0.
   `proses` (menjalankan program lain), `bita`, `base64`, `csv`, dan `kura`
   (grafika kura-kura ke SVG) (Fase 6); `konfigurasi` (`.env`/INI/TOML/YAML,
   lingkungan, skema), `toml` (baca dan tulis TOML 1.0), `yaml` (subset aman YAML 1.2) dan `unicode` (huruf besar/kecil dan spasi Unicode); `migrasi` (migrasi skema basis data),
-  `antrean` (tugas latar belakang di atas SQLite)
+  `antrean` (tugas latar belakang di atas SQLite), `aliran` (baca/tulis
+  berkas biner bertahap)
   dan `templat` (templat HTML server-side dengan auto-escaping); mode
   `indk --sandbox`
 - **Perkakas** — `indk buat` (generator proyek), `indk paket` (manajer paket),

@@ -28,6 +28,7 @@
     {"nama": "db", "impor": "impor db", "ringkas": {"id": "Satu bentuk koneksi untuk tiga basis data.", "en": "One connection interface for three databases."}}
   ],
   "belum_tercakup": [
+    {"nama": "aliran", "ringkas": {"id": "Baca dan tulis berkas biner bertahap", "en": "Incremental binary file reading and writing"}},
     {"nama": "antrean", "ringkas": {"id": "Antrean tugas latar belakang", "en": "Background job queue"}},
     {"nama": "arsip", "ringkas": {"id": "ZIP, TAR, dan TAR.GZ", "en": "ZIP, TAR, and TAR.GZ"}},
     {"nama": "base64", "ringkas": {"id": "Enkode dan dekode Base64", "en": "Base64 encoding and decoding"}},

@@ -2735,6 +2735,113 @@ _yml02.yaml:3: indentasi tidak cocok dengan kunci sebelumnya
 
 Sandi tampil `***`, dan berkas `_yml02.yaml` terhapus sesudahnya.
 
+### ALR — Baca/tulis biner bertahap (Fase 23)
+
+#### ALR-01 — Modul `aliran`: salin per potongan sambil di-hash, posisi, UTF-8 terpotong (folder kerja harus bisa ditulisi)
+
+Berkas `ALR-01.idk`:
+
+```indonesiaku
+# Modul aliran: salin per potongan sambil di-hash, posisi, UTF-8 terpotong
+impor aliran
+impor kripto
+variabel h = kripto.Sha256()
+dengan aliran.buka("alr01_é.bin", "t") sebagai f {
+    f.tulis(daftar(rentang(256)))
+    f.tulis("é☕")
+}
+dengan aliran.buka("alr01_é.bin") sebagai masuk {
+    dengan aliran.buka("alr01_salin.bin", "t") sebagai keluaran {
+        untuk p dalam masuk.potongan(100) {
+            h.perbarui(p)
+            cetak(keluaran.tulis(p), keluaran.posisi())
+        }
+    }
+}
+cetak(h.heksa())
+dengan aliran.buka("alr01_salin.bin") sebagai f {
+    cetak(f.pindah(-5, "akhir"), f.baca_teks(1), f.baca_teks(1), f.baca())
+    cetak(f.pindah(254), f.baca(3))
+    f.pindah(200)
+    coba {
+        f.baca_teks()
+    } kecuali GalatNilai sebagai e {
+        cetak(e.pesan)
+    }
+}
+hapus_berkas("alr01_é.bin")
+hapus_berkas("alr01_salin.bin")
+```
+
+Jalankan `indk ALR-01.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+100 100
+100 200
+61 261
+64cc74e3337a53df31bcd4baf5d6261a70242a68dfb70f29fa7b85a0a24fefef
+256 é ☕ []
+254 [254, 255, 195]
+aliran.baca_teks(): isi bukan UTF-8 yang sah
+```
+
+Yang diperiksa: nama berkas non-ASCII, semua bita `0..255` termasuk NUL disalin utuh (hash sama dengan `hashlib.sha256` Python), posisi dari akhir dan awal, `baca_teks(1)` melengkapi karakter yang terpotong, dan bita bukan UTF-8 ditolak sebagai galat, bukan dibaca keliru.
+
+#### ALR-02 — Modul `aliran`: batas panjang baris, aliran tertutup; bilangan big/little endian (folder kerja harus bisa ditulisi)
+
+Berkas `ALR-02.idk`:
+
+```indonesiaku
+# Modul aliran: baris, batas panjang, aliran tertutup; bilangan biner
+impor aliran
+impor bita
+dengan aliran.buka("alr02.txt", "t") sebagai f {
+    f.tulis("satu\r\n\ndua ☕\n" + "x" * 50)
+}
+variabel f = aliran.buka("alr02.txt")
+coba {
+    untuk b dalam f.baris(20) {
+        cetak(repr(b))
+    }
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+f.tutup()
+f.tutup()
+coba {
+    f.baca()
+} kecuali GalatNilai sebagai e {
+    cetak(e.pesan)
+}
+coba {
+    aliran.buka("tidak_ada.bin")
+} kecuali GalatOS sebagai e {
+    cetak(e.pesan)
+}
+hapus_berkas("alr02.txt")
+cetak(bita.paket_bulat(1000, 4), bita.paket_bulat(1000, 4, "kecil"))
+cetak(bita.urai_bulat([255, 24]), bita.urai_bulat([255, 24], bertanda = benar))
+```
+
+Jalankan `indk ALR-02.idk`. **Kode keluar: `0`.** stderr kosong.
+
+stdout yang diharapkan:
+
+```text
+"satu"
+""
+"dua ☕"
+aliran.baca_baris(): baris melebihi batas 20 bita
+aliran.baca(): aliran sudah ditutup
+aliran.buka(): 'tidak_ada.bin' tidak ada
+[0, 0, 3, 232] [232, 3, 0, 0]
+65304 -232
+```
+
+Yang diperiksa: `\r\n` dan baris kosong, baris yang melebihi batas ditolak, `tutup()` aman diulang, membaca aliran tertutup adalah galat, alasan `tidak ada` sama di semua OS, dan urutan bita bilangan.
+
 <!-- BERSAMA:AKHIR -->
 
 ## 5. Suite otomatis dari tag rilis
@@ -2810,6 +2917,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | WIN-23 | Modul `surel` terhadap server SMTP lokal (Fase 21) | Git Bash: `bash tests/surel_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   surel terhadap server SMTP lokal` |
 | WIN-24 | Klien TLS 1.3 dan 1.2 di paket rilis (T-W14) | Di Git Bash, dari folder hasil ekstrak dengan `indk.exe` rilis di akarnya: `bash tests/tls_lokal.sh` | `tls_lokal: 4 lulus, 0 gagal` |
 | WIN-25 | Modul `ftp` terhadap server FTP/FTPS lokal (Fase 17) | Git Bash: `bash tests/ftp_server.sh` dengan `indk` rilis di akar repo (butuh `python3` dan `openssl`) | `ok   ftp terhadap server FTP/FTPS lokal` |
+| WIN-27 | Modul `aliran`: berkas 200 MB dengan memori kecil (Fase 23) | Git Bash: `MB=200 bash tests/aliran_besar.sh` dengan `indk` rilis di akar repo (butuh 400 MB ruang disk); amati memori puncak `indk.exe` di Task Manager | `ok   aliran: berkas besar dengan memori kecil`; memori puncak di bawah 50 MB |
 
 ## 7. Hasil uji terakhir — `1.6.2`, 2026-11-11
 

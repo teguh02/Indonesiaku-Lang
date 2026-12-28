@@ -1,0 +1,5 @@
+# Membaca aliran yang sudah ditutup adalah galat, bukan data kosong.
+impor aliran
+f = aliran.buka("tests/galat/aliran_tertutup.idk")
+f.tutup()
+f.baca(1)

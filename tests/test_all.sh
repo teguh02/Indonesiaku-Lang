@@ -190,6 +190,17 @@ if [ -f tests/test_arsip_tautan.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# Berkas besar dibaca/ditulis bertahap dengan memori kecil (Fase 23).
+if [ -f tests/aliran_besar.sh ]; then
+    echo ""
+    if bash tests/aliran_besar.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES aliran-besar"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Performa parsing badan: urlencoded harus LINEAR, bukan kuadratik.
 # Yang diperiksa bentuk pertumbuhan (2x ukuran -> ~2x waktu), bukan ambang
 # detik, supaya runner lambat tidak membuatnya merah palsu.

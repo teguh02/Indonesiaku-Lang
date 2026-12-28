@@ -104,7 +104,7 @@ Prinsip penamaan:
 | `dict` | `kamus` | 🟡 | 1–2 | Kunci hanya string; literal `{ }` sudah ada |
 | `set` / `frozenset` | `himpunan` / `himpunan_beku` | ✅ | 2 | keduanya ada |
 | `range` | `rentang` | ✅ | — | Objek malas, seperti Python 3 |
-| `bytes` / `bytearray` | `bita` / `larik_bita` | ❌ | 6 | Diperlukan untuk berkas biner, jaringan |
+| `bytes` / `bytearray` | `bita` / `larik_bita` | 🟡 | 23 | Tanpa tipe sendiri: daftar bulat 0..255 dengan modul `bita`, `aliran` (berkas bertahap) |
 | Fungsi, kelas, metode terikat | | ✅ | — | |
 | Iterator / generator | | ❌ | 5 | |
 | Modul sebagai objek | | ❌ | 3 | |
@@ -180,7 +180,7 @@ Legenda kolom "Ada": nama builtin Indonesiaku yang sudah terdaftar di
 | `property` / `staticmethod` / `classmethod` | `properti` / `metode_statis` / `metode_kelas` | ❌ | 4 |
 | `object` / `super` | `objek` / `super` | 🟡 `super` | 4 |
 | `slice` | `irisan` | ✅ sintaks `[a:b:c]` | — |
-| `bytes` / `bytearray` / `memoryview` | `bita` / `larik_bita` / — | ❌ | 6 |
+| `bytes` / `bytearray` / `memoryview` | `bita` / `larik_bita` / — | 🟡 daftar bita (modul `bita`) | 23 |
 | `frozenset` / `complex` | `himpunan_beku` / `kompleks` | 🟡 `himpunan_beku` ada; `kompleks` belum | 8 |
 | `breakpoint` | `titik_henti` | ❌ | 7 |
 | `aiter` / `anext` / `__import__` / `ascii` | — | ❌ | 8 (opsional) |

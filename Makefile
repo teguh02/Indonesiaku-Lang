@@ -61,6 +61,7 @@ SOURCES = src/main.c \
           src/kompres.c \
           src/arsip.c \
           src/arsip_buat.c \
+          src/aliran.c \
           src/sistem.c \
           src/sqlite3.c \
           src/tls.c \
