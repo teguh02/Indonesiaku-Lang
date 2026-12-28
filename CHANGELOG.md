@@ -156,6 +156,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   tabel catatannya memakai penanda `?`, sedangkan PostgreSQL memakai `$1`.
   Regresi: `tests/db_bersama.sh` menjalankan migrasi yang sama di SQLite,
   PostgreSQL, dan MariaDB.
+- **`validasi` menolak desimal di luar int64 sebagai galat biasa.** Field
+  bertipe `bulat` berisi `1e30` (mudah dikirim lewat JSON) dulu menaikkan
+  `ke_bulat() melebihi jangkauan` dari dalam `periksa()`, sehingga server
+  menjawab 500, bukan menolak masukannya. Regresi: `pustaka_validasi`.
 - **Penangan rute yang menaikkan nilai selain `Galat`** (mis. `naikkan "teks"`)
   kini dijawab 500 dan melewati `app.galat()`. Dulu koneksinya ditutup tanpa
   balasan.
