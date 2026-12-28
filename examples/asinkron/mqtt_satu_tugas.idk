@@ -129,6 +129,26 @@ fungsi uji() {
         henti(0.1)                      # percobaan pertama gagal, menunggu jeda
         m.tutup()
         cetak(a.tunggu(), m.hidup())
+
+        # Broker yang diam sesudah CONNACK. Setiap terima() dipotong batas waktu
+        # pemanggil sebelum sempat menyimpulkan bahwa brokernya mati.
+        cetak("== broker mati terdeteksi walau terima() terus dibatalkan")
+        bisu = dengar()
+        diam = k.mulai(fungsi() {
+            s = soket_terima(bisu[1])
+            soket_baca_bita(s)
+            soket_tulis(s, [32, 2, 0, 0])
+            selagi panjang(soket_baca_bita(s)) > 0 { lewati }
+            soket_tutup(s)
+        })
+        m = mqtt.Klien({"host": "127.0.0.1", "port": bisu[0], "jaga_hidup": 1, "batas_waktu": 1})
+        pesan = kosong
+        selagi m.hidup() {
+            pesan = pesan_galat(fungsi() { asinkron.batas_waktu(0.3, fungsi() { m.terima() }) })
+        }
+        cetak(pesan)
+        diam.tunggu()
+        soket_tutup(bisu[1])
     })
 }
 asinkron.jalankan(fungsi() {

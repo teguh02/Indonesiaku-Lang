@@ -716,6 +716,11 @@ kelas Klien {
             sudah_baca = benar
             variabel lama = min(diri._jaga(), diri._konf["batas_waktu"])
             jika t.sisa != kosong { lama = min(lama, t.sisa) }
+            # Jawaban yang ditunggu sudah terlambat: intip penyangga soket saja,
+            # lalu putuskan. Baca yang lama bisa terus dipotong batas waktu
+            # asinkron pemanggil, sehingga pemeriksaan di bawah tak tercapai.
+            jika diri._ping != kosong dan diri._ping.habis() { lama = 0 }
+            jika diri._pengurai.tersisa() > 0 dan diri._diam.habis() { lama = 0 }
             lama = max(lama, 0.01)
             variabel data = diri._baca(lama)
             jika data != kosong {
