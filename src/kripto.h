@@ -19,4 +19,9 @@ Value nativeFnKriptoAeadBuka(int argCount, Value* args);    // _kripto_aead_buka
 Value nativeFnKriptoHkdfSha256(int argCount, Value* args);  // _kripto_hkdf_sha256
 Value nativeFnKriptoSama(int argCount, Value* args);        // _kripto_sama
 
+// SHA-256 incremental. Keadaan mbedTLS disimpan sebagai daftar bita buram, jadi
+// tidak perlu tipe objek VM baru dan keadaan lama tetap sah sesudah dilanjutkan.
+Value nativeFnKriptoSha256Lanjut(int argCount, Value* args);  // _kripto_sha256_lanjut(keadaan | kosong, data)
+Value nativeFnKriptoSha256Akhir(int argCount, Value* args);   // _kripto_sha256_akhir(keadaan) -> 32 bita
+
 #endif

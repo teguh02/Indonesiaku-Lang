@@ -194,10 +194,12 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `hashlib` | `hash` | `md5`, `sha1`, `sha256`, `sha512` → `.heksa()` | | P2 |
 | `uuid` | `uuid` | `uuid4()` | | P2 |
 | `secrets` | `rahasia` | `token_heksa`, `token_url`, `pilih` | | P2 |
+| `io` (biner) / `hashlib.sha256().update` | `aliran` / `kripto` | `buka`, `baca`, `baca_teks`, `baca_baris`, `potongan`, `baris`, `tulis`, `posisi`, `pindah`, `siram`, `tutup`; `Sha256` | ✅ V1 Fase 23 | — |
 | `zipfile` / `tarfile` / `gzip` / `zlib` | `arsip` / `kompres` | `daftar_isi`, `ekstrak` (aman bawaan), `buat`; `gzip`/`buka_gzip`, `zlib`, `deflate`, `gzip_berkas`, `crc32`, `adler32` | ✅ V1 Fase 23 (miniz 3.1.2 di-vendor) | — |
 | `sqlite3` | `sqlite` | `db_buka`, `db_eksekusi`, `db_ambil_semua`, `db_ambil_satu`, `db_mulai/komit/batal`, `db_tutup` | | P1 — Fase 3 (embed amalgamation, public domain) |
 | `html` / `xml` | `html` / `xml` | `lolos`, pengurai sederhana | `json_escape` analog | P3 |
 | `tomllib` | `toml` | `urai`, `baca`, `bentuk` | ✅ Fase 24 | — |
+| *(PyYAML, pihak ketiga)* | `yaml` | `urai`, `baca`, `ke_yaml` | ✅ Fase 24 (subset aman 1.2) | — |
 
 ## 11. Teks & tampilan
 
@@ -246,6 +248,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `http.server` | `http.server` | 🟡 `pustaka/http.idk` + `todo_server.idk` | P2 |
 | `urllib.request.urlopen` / `http.client` | `http_ambil(url)` (klien) | ✅ `http://` saja, `Respons`, `GalatJaringan` | HTTPS butuh TLS (embed mbedTLS) → P3 |
 | `urllib.parse` (`quote`, `urlencode`, `urlparse`) | `url.kutip`, `url.enkode_kueri`, `url.urai` | | P2 |
+| `ftplib` | `ftp` | ✅ `pustaka/ftp.idk` (FTPS bawaan) | |
 | `smtplib`, `email` | `surel` | ✅ `pustaka/surel.idk` (kirim saja) | |
 
 ## 16. Pengujian & pengembangan

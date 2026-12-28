@@ -8,7 +8,8 @@ Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini w
 
 # Rencana Fitur: Data biner, kompresi dan arsip (Fase 23, V1)
 
-- **Status:** selesai (V1; sisa Fase 23 tercatat di §7 dan docs/ROADMAP.md)
+- **Status:** selesai (V1; sisa Fase 23 tercatat di §7 dan docs/ROADMAP.md).
+  Langkah 1–4 dilanjutkan di [`aliran_biner.md`](aliran_biner.md).
 - **Target versi:** rilis minor berikutnya (Fase 23 penuh: `v1.18.0`)
 - **Pemilik:** Teguh Rijanandi
 

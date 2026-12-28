@@ -104,7 +104,7 @@ Prinsip penamaan:
 | `dict` | `kamus` | 🟡 | 1–2 | Kunci hanya string; literal `{ }` sudah ada |
 | `set` / `frozenset` | `himpunan` / `himpunan_beku` | ✅ | 2 | keduanya ada |
 | `range` | `rentang` | ✅ | — | Objek malas, seperti Python 3 |
-| `bytes` / `bytearray` | `bita` / `larik_bita` | ❌ | 6 | Diperlukan untuk berkas biner, jaringan |
+| `bytes` / `bytearray` | `bita` / `larik_bita` | 🟡 | 23 | Tanpa tipe sendiri: daftar bulat 0..255 dengan modul `bita`, `aliran` (berkas bertahap) |
 | Fungsi, kelas, metode terikat | | ✅ | — | |
 | Iterator / generator | | ❌ | 5 | |
 | Modul sebagai objek | | ❌ | 3 | |
@@ -180,7 +180,7 @@ Legenda kolom "Ada": nama builtin Indonesiaku yang sudah terdaftar di
 | `property` / `staticmethod` / `classmethod` | `properti` / `metode_statis` / `metode_kelas` | ❌ | 4 |
 | `object` / `super` | `objek` / `super` | 🟡 `super` | 4 |
 | `slice` | `irisan` | ✅ sintaks `[a:b:c]` | — |
-| `bytes` / `bytearray` / `memoryview` | `bita` / `larik_bita` / — | ❌ | 6 |
+| `bytes` / `bytearray` / `memoryview` | `bita` / `larik_bita` / — | 🟡 daftar bita (modul `bita`) | 23 |
 | `frozenset` / `complex` | `himpunan_beku` / `kompleks` | 🟡 `himpunan_beku` ada; `kompleks` belum | 8 |
 | `breakpoint` | `titik_henti` | ❌ | 7 |
 | `aiter` / `anext` / `__import__` / `ascii` | — | ❌ | 8 (opsional) |
@@ -270,7 +270,7 @@ Prioritas berdasarkan "apa yang dibutuhkan pemula dan aplikasi umum".
 | `subprocess` | `proses` | ✅ `jalankan`/`keluaran`, tanpa shell, belum timeout | 6 |
 | `socket` | `soket` | ✅ (TCP, localhost) | — |
 | `http.server` / `urllib` | `http` | 🟡 server (parse/build) + klien `http_ambil` (`http://`); HTTPS belum | 6 |
-| `urllib.request.urlretrieve` | `jaringan.unduh` | 🟨 streaming ke disk, TLS terverifikasi, SHA-256, batas ukuran/waktu, rename atomik; `Range`/batas waktu connect belum (Fase 17 V1) | 17 |
+| `urllib.request.urlretrieve` | `jaringan.unduh` | 🟨 streaming ke disk, TLS terverifikasi, SHA-256, batas ukuran/waktu, rename atomik, resume `Range`; batas waktu connect belum (Fase 17 V1) | 17 |
 | `redis` (redis-py) | `redis` | 🟨 RESP2, TLS/AUTH, TTL, hash, daftar, `pipa`, cache-aside `Tembolok`; pool dan pub/sub belum (Fase 21 V1) | 21 |
 | `hashlib` / `base64` / `secrets` / `uuid` | `hash` / `base64` / `rahasia` / `uuid` | 🟡 `md5`/`sha*` builtin, `base64` ✅; `rahasia`/`uuid` belum | 6 |
 | `sqlite3` | `sqlite` (`db_*`) | ✅ | 3 — selesai; 10 fungsi, SQLite 3.50.4 vendored, parameter `?` wajib |
@@ -290,7 +290,7 @@ Prioritas berdasarkan "apa yang dibutuhkan pemula dan aplikasi umum".
 | Interpreter + REPL | `indk` | ✅ | — |
 | Traceback yang jelas | `[baris N] dalam f()` | 🟡 tanpa kolom/potongan kode | 1 |
 | Formatter (`black`) | `indk rapikan` | ❌ | 7 |
-| Linter (`pyflakes`) | `indk periksa` | ❌ | 7 |
+| Linter (`pyflakes`, `vulture`) | `indk periksa`, `indk periksa --produksi` | ✅ | 7 |
 | Test runner | `indk uji` | ❌ | 7 |
 | Debugger (`pdb`) | `indk debug` / DAP | ❌ | 7 |
 | Language Server (LSP) + ekstensi VS Code | `editors/vscode-indonesiaku/server.js` | 🟡 diagnostics/completion/hover/definisi lokal tersedia; definisi lintas modul belum | 9 |

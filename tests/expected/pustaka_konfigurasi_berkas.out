@@ -8,5 +8,5 @@ Konfigurasi({"PORT": 8080, "NAMA": "Kafe ☕ Ünïcödé", "KUNCI_API": "***", "
 _contoh_konfigurasi.env: melebihi batas ukuran 10 bita
 _contoh_konfigurasi.env:3: kutip ' tidak ditutup | sumber _contoh_konfigurasi.env | baris 3
 _tidak_ada.env: berkas tidak ditemukan
-aplikasi.yaml: format .yaml belum didukung (baru .env, INI dan TOML)
+aplikasi.xml: format berkas tidak dikenali; pakai .env, .ini, .cfg, .conf, .toml, .yaml atau .yml
 bersih: salah salah

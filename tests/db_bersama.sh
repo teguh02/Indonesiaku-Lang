@@ -52,6 +52,7 @@ fi
 cat > "$TMP/portabel.idk" <<'SKRIP'
 impor db
 impor json
+impor migrasi
 
 variabel konf = json.json_urai(ambil_lingkungan("DB_KONF"))
 # Dua placeholder siap pakai: postgres bernomor ($1,$2), sqlite/mysql tidak (?,?).
@@ -95,6 +96,19 @@ k.eksekusi("INSERT INTO uji_portabel (id, nama) VALUES (" + P1 + ", " + P2 + ")"
 cetak("injeksi jadi data:", panjang(k.ambil_semua("SELECT nama FROM uji_portabel")))
 
 k.eksekusi("DROP TABLE uji_portabel")
+
+# migrasi: kueri tabel catatannya sendiri harus memakai penanda yang benar
+variabel m = [
+    migrasi.langkah("001", "buat", fungsi(k) { k.eksekusi("CREATE TABLE uji_migrasi (id INTEGER)") },
+                    fungsi(k) { k.eksekusi("DROP TABLE uji_migrasi") }),
+    migrasi.langkah("002", "isi", fungsi(k) { k.eksekusi("INSERT INTO uji_migrasi (id) VALUES (7)") },
+                    fungsi(k) { k.eksekusi("DELETE FROM uji_migrasi") })
+]
+cetak("migrasi naik:", migrasi.naikkan_semua(k, m), migrasi.naikkan_semua(k, m))
+cetak("migrasi turun:", migrasi.turunkan_satu(k, m), [s["terpasang"] untuk s dalam migrasi.status(k, m)])
+cetak("migrasi turun:", migrasi.turunkan_satu(k, m), migrasi.turunkan_satu(k, m))
+k.eksekusi("DROP TABLE _migrasi_indk")
+
 k.tutup()
 k.tutup()
 cetak("tutup dua kali: aman")
@@ -113,6 +127,9 @@ tanpa parameter: 2
 setelah batal: 2
 setelah komit: 3
 injeksi jadi data: 4
+migrasi naik: 2 0
+migrasi turun: 002 [benar, salah]
+migrasi turun: 001 kosong
 tutup dua kali: aman
 HARAP
 }

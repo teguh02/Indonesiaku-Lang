@@ -17,6 +17,43 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Unduhan bisa dilanjutkan: `jaringan.unduh(..., lanjutkan=benar)`
+  (Fase 17 langkah 3).** Koneksi yang putus menyisakan
+  `.<nama>.unduh-parsial` di samping tujuan, dan panggilan berikut meminta
+  sisanya dengan `Range` + `If-Range`. Disambung hanya bila server menjawab
+  206 dengan `Content-Range`, ukuran total, dan validator (`ETag` kuat atau
+  `Last-Modified`) yang cocok; selain itu diulang dari awal. SHA-256 tetap
+  dihitung atas seluruh berkas dan tujuan tetap diganti secara atomik. Tanpa
+  opsi ini perilakunya tidak berubah. Hasil `unduh()` mendapat kunci
+  `"dilanjutkan_dari"`. Panduan: `07_PUSTAKA_STANDAR.md` §2.34.
+- **Klien FTP/FTPS: modul `ftp` (Fase 17 langkah 4, V1).** `ftp.Klien` untuk
+  daftar direktori, unduh, unggah, ganti nama, hapus, dan buat direktori lewat
+  mode pasif. Bawaannya FTPS eksplisit dengan sertifikat terverifikasi dan
+  kanal data terenkripsi; server yang menolaknya adalah galat. FTP polos hanya
+  dengan `keamanan="polos"` dan selalu memperingatkan. Sesi TLS diteruskan ke
+  kanal data, alamat IP dari `PASV` diabaikan, CR/LF di jalur ditolak, unduhan
+  mengganti berkas secara atomik, dan sandi tidak pernah muncul di galat.
+  **Belum ada:** FTPS implisit, mode aktif, resume, hapus direktori, SFTP.
+  Diuji `tests/ftp_server.sh`. Panduan: `07_PUSTAKA_STANDAR.md` §2.40.
+- **Portal referensi API di situs (Fase 19 V1):** halaman `/referensi/` untuk
+  setiap builtin publik, kelas galat, dan sembilan modul (`teks`, `daftar`,
+  `kamus`, `matematika`, `json`, `berkas`, `http`, `web`, `db`): signature,
+  parameter, nilai kembali, galat, sejak versi, dan contoh beserta
+  keluarannya. Ada kategori, pencarian menurut nama, sinonim dan uraian,
+  indeks A-Z, serta tautan permanen (`/referensi/#terurut`), dalam bahasa
+  Indonesia dan Inggris. Modul lain didaftar sebagai belum tercakup.
+  `tests/referensi_api.sh` mencocokkan katalognya dengan kode dan menjalankan
+  setiap contoh.
+- **Baca/tulis biner bertahap: modul `aliran` (Fase 23 langkah 1–4, V1).**
+  `aliran.buka()` membaca dan menulis berkas sepotong demi sepotong, dengan
+  posisi, `potongan()`, `baris()` yang panjangnya dibatasi, dan penutupan
+  lewat `dengan`. Memori tidak mengikuti ukuran berkas: 200 MB disalin sambil
+  di-hash dengan puncak 12,7 MB. Karakter UTF-8 yang terpotong di batas
+  potongan dilengkapi `baca_teks()`. Disk penuh dilaporkan sebagai `GalatOS`,
+  juga saat menutup. Tambahan di modul lain: `kripto.Sha256` (hash bertahap),
+  `bita.paket_bulat`/`urai_bulat` (big/little endian). Data tetap daftar bita;
+  tidak ada tipe VM baru. Belum ada: mode baca-tulis sekaligus, aliran di atas
+  soket. Panduan: `07_PUSTAKA_STANDAR.md` §2.43.
 - **Klien email SMTP: modul `surel` (Fase 21 V1).** `surel.Pesan` menyusun
   teks, HTML, lampiran dan header UTF-8; `surel.Klien` mengirimnya lewat
   STARTTLS (bawaan) atau TLS implisit dengan sertifikat yang selalu
@@ -41,8 +78,35 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   pencarian berhalaman, dan unggah dokumen. Diuji lewat HTTP oleh
   `tests/administrasi_mahasiswa.sh`, termasuk uji negatif keamanan. Celah yang
   ditemukan dicatat di `docs/RENCANA_FITUR/validasi_aplikasi_nyata.md`.
+- **Contoh `examples/api_perpustakaan/`: REST API lengkap.** Token Bearer yang
+  disimpan sebagai hash, tiga peran, CRUD buku dan peminjaman, halaman,
+  saringan dan urutan, galat JSON seragam, log JSON, `/metrics`, serta
+  berhenti anggun. SQL yang sama berjalan di SQLite dan PostgreSQL. Diuji lewat
+  HTTP oleh `tests/api_perpustakaan.sh`, termasuk rebutan antarproses dan
+  laporan beban singkat.
 - **`web.tambah_header(res, nama, nilai)`** menambahkan header ke respons yang
   sudah jadi. Nama atau nilai berisi baris baru ditolak.
+- **Generator proyek `indk buat` (Fase 14, DX-01, V1).**
+  `indk buat aplikasi|pustaka|plugin <nama>` membuat proyek yang langsung
+  jalan dan lulus `indk uji`, `indk periksa`, serta `indk rapikan --periksa`:
+  aplikasi REST dengan konfigurasi, SQLite dan migrasi; pustaka dan plugin
+  `web` yang bisa dipasang dengan `indk paket tambah`; beserta README, lisensi,
+  dan CI tiga OS. Non-interaktif secara bawaan (`--tanya` untuk ditanya),
+  menolak nama yang tidak bisa diimpor, dan tidak pernah menimpa. Panduan:
+  `website/panduan/11_MEMBUAT_PROYEK.md`.
+- **`impor` menemukan modul di akar proyek** (direktori terdekat ke atas yang
+  berisi `indonesiaku.toml`), sebagai langkah pencarian paling akhir. Jadi
+  `tests/uji_x.idk` bisa meng-`impor` modul proyeknya. Hanya impor yang dulu
+  gagal yang berubah; paket di `.indk_paket/` tidak mendapat langkah ini.
+- **`indk periksa --produksi <berkas|direktori>...`: simbol tak terpakai lintas
+  berkas.** Menelusuri semua bentuk `impor` dari titik masuk dan memberi
+  peringatan (lokasi, simbol, alasan, saran) untuk fungsi, kelas, impor,
+  variabel global, parameter, dan variabel lokal yang tidak terjangkau. Metode,
+  callback, rute, dekorator, `uji_*`, refleksi lewat modul, dan API publik
+  pustaka tidak dilaporkan. Abaikan dengan `# periksa: abai`, awalan `_`, atau
+  `# periksa: pustaka` untuk satu berkas. `indk periksa` biasa, kompilasi, dan
+  program yang berjalan tidak berubah. Perintah baru di ekstensi VS Code:
+  "Periksa Produksi". Panduan: `03_PANDUAN_SINTAKS.md`.
 - **Penjadwal tugas: modul `penjadwal` (Fase 21 langkah 6, V1).**
   `Penjadwal` menjalankan fungsi menurut `Sekali(kapan)`, `Setiap(detik)`,
   atau `Cron(ekspresi, offset)` (lima field: `*`, rentang, daftar, langkah;
@@ -72,14 +136,46 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   aturan definisi ulang tabel di spesifikasi. `toml.bentuk(kamus)` menulis
   TOML yang bila diurai lagi sama dengan data asal. Galat `GalatTOML` menyebut
   sumber, baris, dan kolom tanpa mengutip nilainya; ukuran (1 MiB) dan
-  kedalaman (100) dibatasi. Panduan: `07_PUSTAKA_STANDAR.md` §2.38. YAML dan
-  TOML 1.1 belum didukung.
+  kedalaman (100) dibatasi. Panduan: `07_PUSTAKA_STANDAR.md` §2.38. TOML 1.1
+  belum didukung.
 - **`konfigurasi.muat()` menerima berkas `.toml`**, ditambah `urai_toml` dan
   `baca_toml`. Tabel diratakan menjadi `bagian.kunci` seperti INI. Larik yang
   berisi tabel dengan kunci rahasia disamarkan seluruhnya.
+- **Modul `yaml`: subset aman YAML 1.2 (Fase 24).** `yaml.urai(teks)` dan
+  `yaml.baca(jalur)` membaca pemetaan dan daftar (blok dan alir), semua gaya
+  teks termasuk `|` dan `>`, dan tipe skema inti: `no`, `yes`, tanggal, dan
+  `12:30` adalah teks. `yaml.ke_yaml(nilai)` menulis YAML yang bila diurai lagi
+  sama dengan data asal. Bentuk di luar subset selalu galat `GalatYAML`
+  berlokasi, tanpa mengutip nilai: anchor, alias, `<<`, tag, direktif, banyak
+  dokumen, kunci ganda, dan bulat berawalan nol. Tanpa alias, "YAML bomb"
+  tidak mungkin; ukuran (1 MiB) dan kedalaman (100) tetap dibatasi. Panduan:
+  `07_PUSTAKA_STANDAR.md` §2.39. ⚠️ `yaml` menjadi nama modul standar, jadi
+  paket bernama `yaml` ditolak.
+- **`konfigurasi.muat()` menerima berkas `.yaml` dan `.yml`**, ditambah
+  `urai_yaml` dan `baca_yaml`, dengan perataan dan penyamaran yang sama
+  seperti TOML.
 
 ### Diperbaiki
 
+- **Batas waktu di koneksi TLS dilaporkan sebagai kegagalan umum.** Lawan yang
+  diam saat handshake, baca, atau kirim menghasilkan "gagal membaca/mengirim",
+  berbeda dari koneksi tanpa TLS. Kini ketiganya menyebut batas waktu. Berlaku
+  untuk HTTPS, SMTP, dan Redis juga. Diuji `tests/ftp_server.sh`.
+- **`json_urai` dan `json_teks` linear untuk teks non-ASCII.** Teks berisi satu
+  karakter saja di atas U+007F membuat setiap akses karakter menghitung dari
+  awal, jadi biayanya kuadratik: string 32.000 karakter "é" perlu 0,7 detik
+  diurai, sekarang 15 ms. Keluarannya tidak berubah; argumen yang bukan teks kini
+  ditolak dengan pesan yang menyebut sebabnya (tetap `GalatTipe`). Regresi:
+  `tests/pustaka_performa.sh`.
+- **`migrasi` bisa dipakai di PostgreSQL.** `naikkan_semua()` selalu gagal
+  (`syntax error at or near ","`) dan `turunkan_satu()` juga, karena kueri
+  tabel catatannya memakai penanda `?`, sedangkan PostgreSQL memakai `$1`.
+  Regresi: `tests/db_bersama.sh` menjalankan migrasi yang sama di SQLite,
+  PostgreSQL, dan MariaDB.
+- **`validasi` menolak desimal di luar int64 sebagai galat biasa.** Field
+  bertipe `bulat` berisi `1e30` (mudah dikirim lewat JSON) dulu menaikkan
+  `ke_bulat() melebihi jangkauan` dari dalam `periksa()`, sehingga server
+  menjawab 500, bukan menolak masukannya. Regresi: `pustaka_validasi`.
 - **Pekerja antrean tidak lagi mati "database is locked" saat disk sibuk.**
   `db_batas_tunggu()` kini mengecek ulang kunci tiap 1–5 ms, bukan 100 ms:
   proses yang terus menulis hanya melepas kunci beberapa milidetik, sehingga
@@ -97,6 +193,21 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   GCC 15. Terbukti pada paket 1.6.2; paket 1.8.0 dibangun dengan kompilator dan
   mbedTLS yang sama. TLS 1.2 tidak terkena, dan verifikasi sertifikat tidak
   pernah terlewati. Regresi: `tests/tls_lokal.sh`, kini juga jalan di CI Windows.
+- **`coba` tidak menangkap galat VM di dalam generator, `peta`/`saring`, metode
+  ajaib, dan badan modul.** Pembagian dengan nol, indeks di luar jangkauan, dan
+  galat VM lain melewati `kecuali` di tempat itu; hanya `naikkan` yang
+  tertangkap. Kini semuanya tertangkap seperti di kode biasa.
+- **`coba` di dalam generator tidak ikut tertunda.** Selama generator berhenti
+  di `hasilkan`, `kecuali`-nya bisa menangkap galat milik pemanggil. Sesudah
+  dilanjutkan, `kecuali`-nya sendiri tidak lagi bekerja.
+- **Closure di dalam generator terputus dari variabelnya setelah `hasilkan`.**
+  Badan generator dan closure kini tetap berbagi satu variabel, seperti Python.
+- **Closure yang menangkap variabel di badan gelung bisa membaca nilai lain
+  setelah `hentikan` atau `lanjut`.** Variabelnya kini tetap utuh, seperti
+  saat badan gelung selesai biasa.
+- **`impor nama` atas modul yang gagal dimuat keluar dengan kode 70 tanpa
+  pesan** dan tidak bisa ditangkap. Kini galatnya tampil, dan `coba` di
+  pengimpor bisa menangkapnya.
 - **Linux/macOS: menulis ke soket yang sudah ditutup lawan mematikan proses**
   (SIGPIPE, kode keluar 141) tanpa bisa ditangkap `kecuali`, termasuk server
   web yang kliennya memutus koneksi saat dikirimi respons. Kini menjadi
@@ -112,12 +223,30 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `soket_baca()` tidak lagi menahan 64 KB memori untuk setiap potongan kecil.
 - `bita.ke_bita()` mengembalikan byte asli untuk teks yang bukan UTF-8 sah.
 - `teks_cari()`, `teks_pisah()`, dan `teks_pangkas()` linear pada teks non-ASCII.
+- Paket di `.indk_paket/` yang diimpor dari kedalaman direktori berbeda kini
+  satu modul, bukan disalin per jalur (`tests/../.indk_paket/x` dan
+  `.indk_paket/x`), sehingga kelas dan variabel globalnya sama.
+- **Windows: `jaringan.unduh` ke tujuan ber-backslash** seperti
+  `C:\data\a.txt` gagal dengan "awalan tidak boleh memuat pemisah jalur".
+  Kini diterima, juga dengan `lanjutkan=benar`. Diuji `tests/unduh_server.sh`.
 
 ### Keamanan
 
+- **Header rahasia tidak lagi ikut ke asal lain saat pengalihan.**
+  `http_ambil` dan `jaringan.unduh` meneruskan `Authorization`, `Cookie`, dan
+  `Proxy-Authorization` dari `kepala=` ke server mana pun yang dituju
+  pengalihan. Kini ketiganya hanya dikirim selama skema, host, dan port sama,
+  dan tidak kembali setelah sekali dibuang. Header lain tetap diteruskan.
+  ⚠️ Program yang mengandalkan pengalihan lintas host dengan header itu harus
+  memanggil tujuan akhirnya langsung. Diuji `tests/http_pengalihan_server.sh`.
 - **mbedTLS dinaikkan dari 3.6.2 ke 3.6.8 (LTS)**, sekaligus membawa perbaikan
   CVE dari 3.6.3 sampai 3.6.8. Disarankan memperbarui bila program Anda memakai
   `https://`, `tls_mulai`, atau modul `kripto`.
+- `indk paket` dan `indk --periksa-pembaruan` tidak lagi memuat modul dari
+  direktori kerja. Skripnya sendiri memang sudah dimuat dari pustaka standar,
+  tetapi modul yang di-`impor` skrip itu masih dicari di direktori kerja lebih
+  dulu, sehingga `toml.idk` atau `proses.idk` di proyek hasil klona ikut
+  dijalankan oleh `indk paket pasang`.
 
 ### Diubah
 

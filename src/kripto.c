@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "kripto.h"
+#include "kompres.h"
 #include "native.h"
 #include "memory.h"
 #include "object.h"
@@ -34,6 +35,7 @@
 #include "mbedtls/chachapoly.h"
 #include "mbedtls/hkdf.h"
 #include "mbedtls/md.h"
+#include "mbedtls/sha256.h"
 #include "mbedtls/constant_time.h"
 #include "mbedtls/platform_util.h"
 
@@ -315,4 +317,65 @@ Value nativeFnKriptoSama(int argCount, Value* args) {
     lepasRahasia(&a);
     lepasRahasia(&b);
     return BOOL_VAL(sama);
+}
+
+// Konteks SHA-256 mbedTLS tidak memuat pointer (mbedtls_sha256_clone juga hanya
+// menyalin strukturnya), jadi bita-nya bisa disimpan di daftar. Isi yang diubah
+// pengguna hanya menghasilkan hash yang salah: indeks buffer dihitung dengan
+// total & 63, tidak bisa keluar batas, dan is224 selalu dikembalikan ke 0.
+static bool bacaKeadaanSha256(Value v, const char* nama, mbedtls_sha256_context* ctx) {
+    mbedtls_sha256_init(ctx);
+    if (IS_KOSONG(v)) {
+        mbedtls_sha256_starts(ctx, 0);
+        return true;
+    }
+    Penyangga keadaan = {0};
+    if (!bacaBita(v, nama, "keadaan", sizeof(*ctx), &keadaan)) return false;
+    memcpy(ctx, keadaan.data, sizeof(*ctx));
+    // Bukan bagian keadaan yang sah: bila bukan 0, mbedTLS menulis 28 bita saja
+    // dan sisanya isi stack yang belum diisi.
+    ctx->MBEDTLS_PRIVATE(is224) = 0;
+    lepasRahasia(&keadaan);
+    return true;
+}
+
+// _kripto_sha256_lanjut(keadaan, data) -> keadaan baru. `kosong` = awal.
+Value nativeFnKriptoSha256Lanjut(int argCount, Value* args) {
+    const char* nama = "kripto.Sha256";
+    if (argCount != 2) {
+        nativeRaiseKelas(vm.galatTipe, "%s() memerlukan 2 argumen", nama);
+        return KOSONG_VAL;
+    }
+    mbedtls_sha256_context ctx;
+    const uint8_t* data;
+    size_t n;
+    bool milik;
+    if (!bacaKeadaanSha256(args[0], nama, &ctx)) return KOSONG_VAL;
+    if (!kompresAmbilBita(args[1], "kripto.Sha256()", &data, &n, &milik)) {
+        mbedtls_sha256_free(&ctx);
+        return KOSONG_VAL;
+    }
+    mbedtls_sha256_update(&ctx, data, n);
+    if (milik) {
+        mbedtls_platform_zeroize((void*)data, n);
+        free((void*)data);
+    }
+    Value hasil = daftarBita((const uint8_t*)&ctx, sizeof(ctx));
+    mbedtls_sha256_free(&ctx);
+    return hasil;
+}
+
+// _kripto_sha256_akhir(keadaan) -> daftar 32 bita. Keadaan tidak berubah.
+Value nativeFnKriptoSha256Akhir(int argCount, Value* args) {
+    const char* nama = "kripto.Sha256";
+    if (argCount != 1) {
+        nativeRaiseKelas(vm.galatTipe, "%s() memerlukan 1 argumen", nama);
+        return KOSONG_VAL;
+    }
+    mbedtls_sha256_context ctx;
+    if (!bacaKeadaanSha256(args[0], nama, &ctx)) return KOSONG_VAL;
+    uint8_t intisari[32];
+    mbedtls_sha256_finish(&ctx, intisari);
+    mbedtls_sha256_free(&ctx);
+    return daftarBita(intisari, sizeof(intisari));
 }

@@ -1,0 +1,102 @@
+== semua bita 0..255, termasuk NUL ==
+256 256
+0 256 512
+benar 256
+benar [] []
+sambung
+512 2 514
+[200, 200, 114]
+== posisi ==
+10 [10, 11]
+10 [10]
+512 [0, 255]
+519 []
+3 3
+  GalatNilai: aliran.pindah(): posisi tujuan sebelum awal berkas
+  GalatNilai: aliran.pindah(): posisi tujuan sebelum awal berkas
+posisi tetap 3
+  GalatNilai: aliran.pindah(): posisi tujuan terlalu besar
+  GalatNilai: aliran.pindah(): asal harus "awal", "kini", atau "akhir", bukan 'tengah'
+  GalatTipe: aliran.pindah(): geser harus bulat dan asal harus teks
+abXYef
+== UTF-8 terpotong di batas potongan ==
+1 benar ["a", "é", "€", "😀", "z"]
+2 benar ["aé", "€", "😀", "z"]
+3 benar ["aé", "€", "😀", "z"]
+4 benar ["aé€", "😀", "z"]
+5 benar ["aé€", "😀z"]
+6 benar ["aé€", "😀z"]
+7 benar ["aé€😀", "z"]
+8 benar ["aé€😀", "z"]
+9 benar ["aé€😀", "z"]
+10 benar ["aé€😀", "z"]
+11 benar ["aé€😀z"]
+12 benar ["aé€😀z"]
+  GalatNilai: aliran.baca_teks(): isi bukan UTF-8 yang sah
+0
+a€
+  GalatNilai: aliran.baca_teks(): isi bukan UTF-8 yang sah
+== baris ==
+["satu", "", "dua é", "", "tanpa akhir"]
+[[97, 0, 255, 13, 10], [10], [98]]
+  GalatNilai: aliran.baca_baris(): baris bukan UTF-8 yang sah (pakai mentah=benar)
+[97, 0, 255, 13, 10]
+batas panjang baris
+1000
+  GalatNilai: aliran.baca_baris(): baris melebihi batas 1000 bita
+== berkas kosong ==
+[] "" kosong 0 0
+[] []
+== galat ==
+  GalatOS: aliran.buka(): 'uji_aliran_sementara/tidak_ada.bin' tidak ada
+  GalatOS: aliran.buka(): 'uji_aliran_sementara' adalah direktori
+  GalatOS: aliran.buka(): 'uji_aliran_sementara' adalah direktori
+  GalatNilai: aliran.buka(): mode tidak dikenal 'rb' (pakai "b", "t", atau "s")
+  GalatNilai: aliran.buka(): jalur memuat karakter NUL
+  GalatTipe: aliran.buka(): jalur dan mode harus teks
+  GalatNilai: aliran.baca(): aliran dibuka untuk menulis
+  GalatNilai: aliran.tulis(): elemen ke-1 bukan bita (bulat 0..255)
+  GalatNilai: aliran.tulis(): elemen ke-0 bukan bita (bulat 0..255)
+  GalatNilai: aliran.tulis(): elemen ke-0 bukan bita (bulat 0..255)
+  GalatTipe: aliran.tulis(): data harus teks atau daftar bita (bulat 0..255)
+  GalatNilai: aliran.tulis(): aliran dibuka untuk membaca
+  GalatNilai: aliran.baca(): n harus 1..16777216 bita, bukan 0
+  GalatNilai: aliran.baca(): n harus 1..16777216 bita, bukan 16777217
+  GalatTipe: aliran.baca(): n harus bulat
+  GalatTipe: aliran.baca_baris(): mentah harus logika
+  GalatNilai: aliran.baca(): aliran sudah ditutup
+  GalatNilai: aliran.posisi(): aliran sudah ditutup
+  GalatNilai: aliran.siram(): aliran sudah ditutup
+  GalatNilai: aliran.pindah(): mode sambung selalu menulis di akhir
+blok gagal; isi tetap ditulis: sebagian
+  GalatNilai: aliran.tulis(): aliran sudah ditutup
+salah
+== salin sambil di-hash ==
+["data.bin", "salinan 日本.bin"]
+benar benar
+== kripto.Sha256 ==
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+benar benar 32
+  GalatNilai: kripto.Sha256(): elemen ke-0 bukan bita (bulat 0..255)
+  GalatTipe: kripto.Sha256(): data harus teks atau daftar bita (bulat 0..255)
+benar
+benar
+== paket/urai bulat ==
+[1, 2] [2, 1, 0, 0]
+[255, 254] [255]
+258 513
+65534 -2
+[127, 255, 255, 255, 255, 255, 255, 255] [0, 0, 0, 0, 0, 0, 0, 128]
+  GalatBita: paket_bulat: 256 tidak muat di 1 bita tak bertanda
+  GalatBita: paket_bulat: -1 tidak muat di 1 bita tak bertanda
+  GalatBita: paket_bulat: 128 tidak muat di 1 bita bertanda
+  GalatBita: paket_bulat: -129 tidak muat di 1 bita bertanda
+  GalatBita: paket_bulat: -1 tidak muat di 8 bita tak bertanda
+  GalatBita: paket_bulat: nilai harus bulat
+  GalatBita: paket_bulat: ukuran harus 1..8 bita, bukan 9
+  GalatBita: paket_bulat: ukuran harus 1..8 bita, bukan 2.0
+  GalatBita: paket_bulat: urutan harus "besar" atau "kecil", bukan "tengah"
+  GalatBita: urai_bulat: data harus 1..8 bita, bukan 0
+  GalatBita: urai_bulat: elemen bukan bita (bulat 0..255): 256
+  GalatBita: urai_bulat: nilai melebihi bulat 64-bit bertanda

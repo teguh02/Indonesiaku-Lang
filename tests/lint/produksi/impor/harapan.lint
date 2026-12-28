@@ -1,0 +1,12 @@
+catatan: modul 'tidak_ada_modul' yang diimpor utama.idk tidak ditemukan; isinya tidak diperiksa
+murni.idk:1  peringatan: variabel global 'BATAS' hanya dipakai kode yang juga tidak terpakai; hapus, atau awali namanya dengan '_'
+murni.idk:2  peringatan: fungsi 'pakai' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:1  peringatan: impor 'json' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:2  peringatan: impor 'j' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:5  peringatan: impor 'murni' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:9  peringatan: impor 'kedua' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:9  peringatan: impor 'tiga' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:10  peringatan: impor 'rata' hanya dipakai kode yang juga tidak terpakai; hapus, atau beri alias berawalan '_'
+utama.idk:11  peringatan: impor 'teks' tidak pernah dipakai; hapus, atau beri alias berawalan '_'
+utama.idk:20  peringatan: fungsi 'mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+10 temuan

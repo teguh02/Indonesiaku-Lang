@@ -1,0 +1,10 @@
+impor json
+impor jalur
+dari bagian impor kecil
+variabel VERSI = "1"
+variabel _BATAS = 5
+fungsi kirim(alamat, isi) { kembalikan _bungkus(json.teks_json(isi)) }
+fungsi _bungkus(t) { kembalikan t }
+fungsi _mati(t) { kembalikan t }
+kelas _KelasMati { }
+kelas Publik { }

@@ -196,7 +196,7 @@ jobs:
             -DDEBUG_STRESS_GC \
             -o indk_asan \
             src/main.c src/indk_api.c src/chunk.c src/compiler.c src/debug.c src/format.c src/memory.c \
-            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
+            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/periksa.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/aliran.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
 
       - name: Run every example under sanitizers
         env:
@@ -236,7 +236,7 @@ jobs:
         run: |
           gcc -std=c11 -g -O0 -Isrc -o indk_dbg \
             src/main.c src/indk_api.c src/chunk.c src/compiler.c src/debug.c src/format.c src/memory.c \
-            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
+            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/periksa.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/aliran.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
 
       - name: Valgrind on representative examples
         run: |
@@ -272,7 +272,7 @@ jobs:
           mkdir -p mbedtls-obj && mv *.o mbedtls-obj/
           gcc -std=c11 -O0 -g --coverage -Isrc -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -o indk \
             src/main.c src/indk_api.c src/chunk.c src/compiler.c src/debug.c src/format.c src/memory.c \
-            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c mbedtls-obj/*.o -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
+            src/native.c src/object.c src/scanner.c src/table.c src/value.c src/vm.c src/db.c src/periksa.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/aliran.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c mbedtls-obj/*.o -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm
 
       - name: Exercise every example
         run: |
@@ -314,7 +314,7 @@ jobs:
           clang -g -O1 -fsanitize=fuzzer,address,undefined -Isrc \
             tests/fuzz_compile.c src/indk_api.c src/chunk.c src/compiler.c src/debug.c src/format.c \
             src/memory.c src/native.c src/object.c src/scanner.c src/table.c \
-            src/value.c src/vm.c src/db.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm -o fuzz_compile
+            src/value.c src/vm.c src/db.c src/periksa.c src/pola.c src/kripto.c src/kompres.c src/arsip.c src/arsip_buat.c src/aliran.c src/miniz_bungkus.c src/sistem.c src/tls.c src/sqlite3.c src/vendor/mbedtls/library/*.c -Isrc/vendor/mbedtls/include -DMBEDTLS_USER_CONFIG_FILE='"mbedtls_user_config.h"' -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -lm -o fuzz_compile
 
       - name: Seed corpus from examples
         run: |
@@ -452,6 +452,7 @@ jobs:
           set -u
           gagal=0
           for t in tests/builtin_konsisten.sh \
+                   tests/referensi_api.sh \
                    tests/acak_aman.sh \
                    tests/test_anotasi_bytecode.sh \
                    tests/test_baris_panjang.sh \
@@ -477,14 +478,17 @@ jobs:
                    tests/web_pantau_server.sh \
                    tests/keamanan_app.sh \
                    tests/administrasi_mahasiswa.sh \
+                   tests/api_perpustakaan.sh \
                    tests/versi_konsisten.sh \
                    tests/http_pengalihan_server.sh \
                    tests/tls_lokal.sh \
                    tests/unduh_server.sh \
                    tests/surel_server.sh \
+                   tests/ftp_server.sh \
                    tests/redis_driver.sh \
                    tests/berkas_tautan.sh \
                    tests/antrean_pekerja.sh \
+                   tests/aliran_besar.sh \
                    tests/cakupan_lintas_os.sh; do
             echo "=== $t ==="
             if bash "$t"; then echo "  ok"; else echo "  GAGAL: $t"; gagal=1; fi

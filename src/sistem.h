@@ -30,6 +30,9 @@ void sistemSiapkanProses(int* argc, const char*** argv);
 // would read the bytes as the ANSI code page. Use them instead of the C
 // library calls for any path that came from a user.
 FILE* sistemBukaBerkas(const char* jalur, const char* mode);
+// The same, but refuses a directory (fopen() of one succeeds on glibc) and
+// raises GalatOS "fungsi(): 'jalur' <alasan>" instead of only returning NULL.
+FILE* sistemBukaBerkasAtauGalat(const char* fungsi, const char* jalur, const char* mode);
 int sistemHapusBerkas(const char* jalur);
 // ada_berkas(): true when something that is not a directory exists at
 // `jalur`. Asks the filesystem for metadata (stat / GetFileAttributesExW)

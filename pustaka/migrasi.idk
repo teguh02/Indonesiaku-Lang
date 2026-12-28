@@ -20,13 +20,15 @@
 # program dua kali tidak menjalankan ulang DDL yang sama.
 #
 # YANG TIDAK DILAKUKAN: merakit SQL. Sama seperti db.idk, dialek dan penanda
-# parameter tetap milik pemanggil ($1 di PostgreSQL, ? di SQLite dan MySQL).
+# parameter di dalam langkah tetap milik pemanggil ($1 di PostgreSQL, ? di
+# SQLite dan MySQL). Hanya kueri tabel catatan di bawah yang menyesuaikan diri.
 #
 # PERINGATAN MySQL: DDL di MySQL/MariaDB memicu implicit commit, jadi batal()
 # tidak bisa mengembalikan CREATE/ALTER yang sudah terlanjur jalan. Rollback
 # transaksional di sini hanya sepenuhnya aman pada SQLite dan PostgreSQL.
 
 impor db
+impor pg
 
 variabel TABEL = "_migrasi_indk"
 
@@ -92,8 +94,16 @@ fungsi _urut(daftar_migrasi) {
 }
 
 
+# Penanda parameter ke-n. Diperiksa lewat kelas, bukan k.jenis(): pembungkus
+# koneksi buatan pemanggil yang hanya punya eksekusi()/ambil_semua() tetap jalan.
+fungsi _penanda(k, n) {
+    kembalikan "$" + ke_teks(n) jika adalah_instansi(k, pg.Koneksi) selain "?"
+}
+
+
 fungsi _catat(k, m) {
-    k.eksekusi("INSERT INTO " + TABEL + " (versi, nama, diterapkan_pada) VALUES (?, ?, ?)",
+    k.eksekusi("INSERT INTO " + TABEL + " (versi, nama, diterapkan_pada) VALUES (" +
+               _penanda(k, 1) + ", " + _penanda(k, 2) + ", " + _penanda(k, 3) + ")",
                [m["versi"], m["nama"], format_tanggal("%Y-%m-%d %H:%M:%S")])
 }
 
@@ -146,7 +156,7 @@ fungsi turunkan_satu(k, daftar_migrasi) {
             coba {
                 variabel turun = m["turun"]
                 turun(k)
-                k.eksekusi("DELETE FROM " + TABEL + " WHERE versi = ?", [m["versi"]])
+                k.eksekusi("DELETE FROM " + TABEL + " WHERE versi = " + _penanda(k, 1), [m["versi"]])
                 k.komit()
             } kecuali Galat sebagai e {
                 k.batal()

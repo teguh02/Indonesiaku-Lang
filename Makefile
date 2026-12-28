@@ -55,11 +55,13 @@ SOURCES = src/main.c \
           src/memory.c \
           src/native.c \
           src/db.c \
+          src/periksa.c \
           src/pola.c \
           src/kripto.c \
           src/kompres.c \
           src/arsip.c \
           src/arsip_buat.c \
+          src/aliran.c \
           src/sistem.c \
           src/sqlite3.c \
           src/tls.c \

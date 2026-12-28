@@ -1,0 +1,6 @@
+utama.idk:1  peringatan: parameter 'mubazir' pada fungsi 'hitung' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:4  peringatan: parameter 'b_mati' pada fungsi 'berbaris' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:27  peringatan: parameter 'z_mati' pada fungsi 'lokal_param' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:28  peringatan: variabel lokal 'lokal_mati' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:30  peringatan: kelas lokal 'LokalMati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+5 temuan

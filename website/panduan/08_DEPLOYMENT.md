@@ -475,10 +475,12 @@ membuat ID sendiri.
 - **Graceful shutdown lewat SIGTERM.** `docker stop` mengirim SIGTERM lalu
   SIGKILL setelah 10 detik; permintaan yang sedang berjalan saat itu terputus.
   Satu-satunya jalur berhenti anggun hari ini adalah `app.berhenti()` dari
-  dalam aplikasi. Menangkap sinyal membutuhkan dukungan C dan masih
+  dalam aplikasi, misalnya dari rute khusus admin seperti di
+  `examples/api_perpustakaan/`. Menangkap sinyal membutuhkan dukungan C dan masih
   direncanakan (Fase 22 roadmap).
 - Tracing terdistribusi (OpenTelemetry) dan metrics memori/GC.
-- Hasil uji beban. Belum ada angka kapasitas resmi; ukur sendiri sebelum
+- Angka kapasitas resmi. `tests/api_perpustakaan.sh` hanya melaporkan latensi
+  dan memori dari beban singkat; ukur sendiri di mesin Anda sebelum
   mengandalkan server ini.
 
 ## 8.11 Tugas terjadwal

@@ -34,7 +34,7 @@ tanpa perubahan visi eksplisit dari pemilik proyek terlebih dulu.
 1. **Python hanya referensi semantik dan ergonomi** (truthiness, objek, fungsi, koleksi, exception bila relevan), **bukan sumber sintaks yang harus disalin tanpa seleksi**. Setiap perbedaan dengan Python yang disengaja oleh proyek adalah keputusan desain yang lebih tinggi prioritasnya.
 2. **Kata kunci dan API publik bahasa menggunakan Bahasa Indonesia** sesuai aturan naming saat ini (contoh `fungsi`, `kelas`, `jika`, `kembalikan`). Jangan memperkenalkan sinonim keyword Inggris hanya agar kompatibel 1:1 dengan Python.
 3. **Blok program menggunakan kurung kurawal `{ ... }` seperti PHP/C**, termasuk isi fungsi, metode, kelas, kondisi dan perulangan. Indentasi hanyalah gaya pemformatan, bukan pembatas blok. Jangan menambahkan blok berbasis indentasi atau `:` ala Python.
-4. **Disiplin penggunaan simbol terinspirasi Go:** nama variabel, parameter, fungsi, kelas, atau impor yang dideklarasikan tetapi tidak pernah digunakan harus dideteksi dan mendapat **diagnostik** agar developer dapat menghapus atau mengomentari deklarasi yang tidak diperlukan. **Rincian dan tingkat keparahan masih harus dirancang**: Go secara khusus menolak unused local variables/imports, tetapi tidak secara umum menolak semua fungsi/kelas yang tidak digunakan. Untuk Indonesiaku, pemeriksaan function/class/global dan lintas-modul memerlukan analisis reachability/entrypoint. Jangan menganggap fitur ini sudah ada atau langsung membuat error kompilasi yang mematahkan kode sah versi 1.x.
+4. **Disiplin penggunaan simbol terinspirasi Go:** nama variabel, parameter, fungsi, kelas, atau impor yang dideklarasikan tetapi tidak pernah digunakan harus dideteksi dan mendapat **diagnostik** agar developer dapat menghapus atau mengomentari deklarasi yang tidak diperlukan. **Rincian dan tingkat keparahan masih harus dirancang**: Go secara khusus menolak unused local variables/imports, tetapi tidak secara umum menolak semua fungsi/kelas yang tidak digunakan. Untuk Indonesiaku, pemeriksaan function/class/global dan lintas-modul memerlukan analisis reachability/entrypoint. V1 tersedia sebagai peringatan di `indk periksa --produksi`; jangan mengubahnya menjadi error kompilasi yang mematahkan kode sah versi 1.x.
 5. **Kebijakan bertahap:** `indk periksa` saat ini (lokal/impor saja) dipertahankan apa adanya; pemeriksaan simbol global/fungsi/kelas tidak terpakai baru muncul sebagai **pemeriksaan mode build/production terpisah**, bukan mengubah perilaku `indk periksa` interaktif harian. Semua perubahan menjadi error default harus melewati evaluasi SemVer, deprecation/migration guide dan, jika breaking, direncanakan ke v2.0.
 6. **Pengecualian untuk menghindari false positive:** API publik yang sengaja diekspor untuk konsumen lain, metode override, hook/reflection, callback, dynamic import, symbol yang dipakai dari modul lain, entrypoint, kode contoh, serta variabel yang sengaja diabaikan harus mempunyai aturan eksplisit. Hindari menghapus fungsi/kelas hanya karena pemanggil tidak terlihat di satu file.
 7. **Tes wajib desain:** contoh positif/negatif untuk unused lokal, impor, parameter, fungsi internal, kelas internal, export publik, hook, closure, reflection dan variasi lintas-file; periksa perubahan code generation, debugger dan laporan error untuk mencegah false positive.
@@ -160,6 +160,7 @@ incomplete, however good the C code is.
 | `examples/` + `tests/expected/` | one golden example exercising the feature (stdout only, stderr empty) |
 | `tests/galat/` | `.idk` + `.err` pair for anything that must fail |
 | `website/panduan/` | `03_PANDUAN_SINTAKS.md` for syntax, `07_PUSTAKA_STANDAR.md` for new builtins — these ARE the live site |
+| `website/referensi/katalog.json` | an entry for every new public builtin, error class, or function/class in a covered module (signature copied from the code, `id` + `en` text, runnable example, `"sejak": null` until a release tag has it); a new `pustaka/` module goes in `belum_tercakup` until it is documented. `tests/referensi_api.sh` fails otherwise and says what to add |
 | `editors/vscode-indonesiaku/` | new keywords/builtins → `language-data.js` + `syntaxes/indonesiaku.tmLanguage.json`; new syntax worth a snippet → `snippets/indonesiaku.code-snippets`; keep LSP providers working |
 | `CHANGELOG.md` | entry, marked ⚠️ when it breaks compatibility |
 | `docs/ROADMAP.md`, `docs/ANALISIS/02_PETA_FITUR_PYTHON.md` | flip status to ✅ |
@@ -280,14 +281,24 @@ agents alike:
 - **Installed packages are a resolution step, not an `INDK_PATH` entry.**
   `findInPackages` in `vm.c` maps `impor nama[.sub]` to
   `.indk_paket/nama/nama.idk` (or `nama/sub.idk`) in the nearest ancestor
-  holding `indonesiaku.toml` (walking up with `../`, no realpath); an
+  holding `indonesiaku.toml` (walking up by text with `parentDir`, never by
+  appending `../`: the resolved path is the module cache key, so
+  `tests/../x.idk` beside `x.idk` would load one file twice); an
   importer that is itself inside `.indk_paket/` uses the project that
-  contains it. It is the LAST step, after the stdlib roots, so a package can
-  never shadow or hijack a stdlib module -- keep it last. CLI subcommands
-  written in Indonesiaku (`indk paket`, `--periksa-pembaruan`) load their
-  script by absolute path through `jalankanPustakaCli`/`vmCariPustakaInterpreter`,
-  never `impor nama`, which would check the cwd first and let a project
-  replace the tool. `_info_jalur` FOLLOWS symlinks; code that copies or
+  contains it. It comes after the stdlib roots, so a package can never shadow
+  or hijack a stdlib module -- keep it there. When `.indk_paket/` has no such
+  module, the project root itself is tried (`<root>/nama[/sub].idk`), which is
+  how `tests/x.idk` imports the project's own modules; an importer inside
+  `.indk_paket/` deliberately does NOT get this last step. CLI subcommands
+  written in Indonesiaku (`indk paket`, `indk buat`, `--periksa-pembaruan`)
+  load their script by absolute path through
+  `jalankanPustakaCli`/`vmCariPustakaInterpreter`, never `impor nama`, which
+  would check the cwd first and let a project replace the tool. That alone is
+  not enough: `jalankanPustakaCli` must also `setScriptPath()` to that script,
+  or the tool's OWN imports (`toml`, `proses`) resolve from the cwd -- a cloned
+  project's `toml.idk` used to run inside `indk paket`. For the same reason
+  such scripts use `dari x impor f`, never `impor "pustaka/x.idk"`, whose
+  path is always tried in the cwd first. `_info_jalur` FOLLOWS symlinks; code that copies or
   deletes trees must ask `_adalah_tautan` first. All package-manager logic is
   in `pustaka/paket.idk`. Two traps found while building it:
   `jalur_indk()` returns `\` on Windows while `pustaka/jalur.idk` only knows
@@ -295,12 +306,31 @@ agents alike:
   read-only on Windows, so Indonesiaku cannot delete a clone it made — the
   git mirror cache in `.indk_paket/.cache/` is kept on purpose and test
   workspaces are removed by the `.sh`/`.ps1` wrappers. `kasus` is a keyword.
+- **`indk buat` templates (`pustaka/buat_templat.idk`) are user property.**
+  They carry NO Indonesiaku copyright notice, and every generated `.idk` must
+  pass `indk periksa` and `indk rapikan --periksa` unedited
+  (`tests/buat_cli.idk` checks all three kinds, and really runs them). A new
+  template module name or a new name a template binds must be added to
+  `_DIPAKAI_TEMPLAT` in `pustaka/buat.idk`, or a project of that name imports
+  itself. Name checks ask the real scanner and builtin table through the
+  internal native `_jenis_nama`; do not add a second keyword list.
 - **One TOML parser: `pustaka/toml.idk`.** `pustaka/paket.idk` calls its
   internal `_urai(..., ditolak)` with a list of refused forms, because
   `_sunting_dependensi` edits the manifest line by line: allowing arrays,
   multi-line strings or `[dependensi.x]` there would let `tambah`/`hapus`
   corrupt a valid file. TOML errors must never quote a value (it may be a
   password); report the position and the key name only.
+- **`pustaka/yaml.idk` is a strict subset: a form outside it is an error with a
+  position, never a guess.** Keep anchors, aliases, `<<` and tags rejected --
+  without aliases the result is never larger than the input, which is the whole
+  defence against YAML bombs. After changing the scanner, compare it with
+  PyYAML using a YAML 1.2 core resolver; the known, intended differences are
+  listed in `docs/RENCANA_FITUR/selesai/yaml.md` §7. Its lookup tables are
+  built inside functions because one chunk holds only 256 constants.
+- **`daftar(teks)` glues a stray UTF-8 continuation byte to the character
+  before it**, so `" \x80"` is ONE element that starts with ASCII. A validity
+  check that only looks at elements above `"~"` misses it; test
+  `panjang_byte(c) > 1` as well (`_utf8_sah` in `pustaka/yaml.idk`).
 - **`pustaka/antrean.idk` claims a job with ONE `UPDATE ... RETURNING`.** Never
   split it into SELECT + UPDATE, or wrap it in `db_mulai` (a deferred `BEGIN`):
   two workers then take the same row, and only `tests/antrean_pekerja.sh`
@@ -399,6 +429,16 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   `kembalikan`/`hentikan`/`lanjut` inside `dengan` were correct without
   touching any of those three statements -- `exitTryBlocks()` already handles
   them.
+- **Every entry into `run()` goes through `runWithHandlers()`, and every failed
+  C-entered call leaves through `abortNested()`** (`vm.c`). `runtimeError()`
+  inside `coba` only records a message and stops `run()`; a caller that does
+  not resume it makes `coba` silently blind in generators, `peta` callbacks
+  and module bodies. `abortNested()` also closes upvalues BEFORE lowering
+  `stackTop`. A suspended generator owns its handlers and captured variables
+  (`suspendFrameState`/`resumeFrameState`); anything new that lives per frame
+  must be moved there too. Every compiler path that drops a local uses
+  `emitPopLocal()`: a bare `OP_POP` on a captured one leaves its upvalue open
+  on a dead slot, which suspension would then carry along. Golden: `generator_coba_closure`.
 - **A new `Table` on a heap object needs THREE edits, not one.** `ObjClass.fields`
   (class attributes) had to be `initTable`d in `newClass`, `freeTable`d in
   `freeObject`, and — the one that silently corrupts — `markTable`d in
@@ -558,6 +598,15 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   those strings in `src/vm.c` breaks the debugger silently -- run
   `npm run test:dap` (also in the `editor-lsp` CI job). Step into/out are
   emulated in the adapter because awakutu only has `langkah` (step over).
+- **`indk periksa --produksi` lives in `src/periksa.c`, not in the compiler.** It
+  walks tokens (project files are compiled first, so the source is valid), builds
+  one node per top-level `fungsi`/`kelas`/global/import, and reports what is
+  unreachable from the entry points. Rule: when in doubt stay silent -- an
+  approximation may miss a finding, never report a used symbol. New syntax that
+  binds or reads a name (a new `sebagai`, a pattern, a spread) must be taught to
+  `kumpulkanSimbol`/`membacaNama`, with a case in `tests/lint/produksi/`. Plain
+  `indk periksa` output is frozen (the LSP parses it), including one known false
+  positive for `[{...} untuk e dalam x]` that only the production mode filters.
 - `allowTupleRHS` in `compiler.c` gates the bare-comma tupel (`x = 1, 2`). It is enabled by
   exactly four callers — `expressionStatement`, `varDeclaration`, `returnStatement` (both
   branches), and the `OP_INDEX_SET` path — and `maybeTupleTail` additionally requires
@@ -598,6 +647,17 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   `tools/vendor_mbedtls.sh`. The same `= {0}` trap applies to our own C unions.
 - **Cryptography lives in `src/kripto.c` and is ALWAYS mbedTLS** (Fase 18 V1): the C side only validates lengths, copies VM bytes to malloc buffers via `hashInputBytes`, and `mbedtls_platform_zeroize`s secrets before `free`. Never write a primitive by hand. `_kripto_aead_buka` returns `kosong` on an authentication failure and `pustaka/kripto.idk` raises ONE `GalatKripto` message for every cause (tag/key/nonce/AAD/truncation) -- do not make the messages more specific, that is a decryption oracle. `tests/galat/kripto_*.err` contain line numbers from `pustaka/kripto.idk`, so editing that file means re-reading those fixtures.
 - **Archive extraction (`src/arsip.c`, Fase 23) is two-pass and never follows links.** Pass 1 reads and decompresses the whole archive and checks the existing destination, writing nothing; only then pass 2 writes. Every file an archive creates must go through `siapkanDirektori`/`bukaTujuanBerkas` (lstat each component via `sistemJenisTanpaTautan`, `O_NOFOLLOW` on POSIX) -- a plain `sistemBukaBerkas` there reopens zip slip through a symlink. Ratio limits are checked on the bytes actually inflated, not only on header sizes. Include miniz only with `MINIZ_NO_ZLIB_COMPATIBLE_NAMES`, and never hand it a NULL buffer even for size 0 (it calls `fwrite(NULL, ...)`, which UBSan flags).
+- **Binary data has no VM type on purpose (`src/aliran.c`, Fase 23).** It is a
+  daftar of bulat 0..255, handled one chunk at a time by `pustaka/aliran.idk`
+  over the ordinary `ObjFile`; memory was measured flat (12.7 MB for 5 MB and
+  200 MB files). Report write failures from `fflush`/`fclose` too: `fwrite`
+  only fills a buffer, so a full disk first shows up at `siram()`/`tutup()`.
+  `kripto.Sha256` keeps the pointer-free mbedTLS context as a daftar bita
+  instead of a new object type; do not copy that trick for a context that
+  holds pointers. **Inside `pustaka/bita.idk` use `format()`, never an
+  f-string:** f-strings call `ke_teks`, which that module redefines as its
+  UTF-8 decoder. A script named `berkas.idk` in `examples/` shadows the module,
+  which is why the `aliran` golden does not import it.
 - **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`diri._id_terakhir`, also `req["id"]`), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method.
 - **File transfer (Fase 17) lives in `pustaka/berkas.idk` + `pustaka/jaringan.idk`
   over internal natives in `src/sistem.c`** (`_info_lengkap`, `_ganti_nama`,
@@ -609,9 +669,28 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   adding tree code. `_soket_baca_kepala` exists because splitting HTTP headers
   with `teks_cari` + slicing is per CHARACTER and corrupts binary bodies at the
   boundary -- split bytes in C. `unduh()` must keep writing to a temp file in the
-  DESTINATION directory (rename is only atomic within one filesystem). A user
+  DESTINATION directory (rename is only atomic within one filesystem).
+  With `lanjutkan=benar` that file has a FIXED name plus an `.info` holding the
+  validator and an owner token; `_Parsial.tulis` re-checks the token and
+  open-append-closes per chunk on purpose, because a handle kept open by a
+  superseded process could write into the finished file. Any 206 that does not
+  match offset, total AND validator must restart from zero, never append. A user
   script named `berkas.idk` shadows the module (importer's dir first), which is
   why the goldens live in `examples/berkas_lokal/`.
+- **FTP/FTPS (Fase 17) is `pustaka/ftp.idk`.** Every command goes through
+  `_perintah()` (rejects control characters, refuses unsolicited replies); the
+  data channel always connects to `soket_alamat_peer(control)`, never to the
+  address in a PASV reply. Any failure mid-transfer must close the control
+  channel, or later replies are off by one. FTPS data channels must resume the
+  control session (`_tls_mulai_sesi(data, control)`): vsftpd/ProFTPD refuse them
+  otherwise. In TLS 1.3 the session exists only after a ticket arrives, which
+  `mbedtls_ssl_read` reports as WANT_READ -- the same code as a socket timeout;
+  `terimaBita` in `src/tls.c` is the only place that can tell them apart. Our
+  sockets always block, but mbedTLS reports their timeout as a broken connection,
+  so `terimaBita`/`kirimBita` map it to WANT_*; never `continue` on that, or a
+  silent peer hangs the program. End an upload with
+  `_soket_akhiri_tulis` and read to EOF before closing, or unread tickets turn
+  the close into an RST that drops the tail.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
   (MIME, no network).** Every header value goes through `_satu_baris` and every
   command through `_perintah`, which both reject CR/LF -- never write to the
@@ -652,7 +731,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - `compiler/` is **not** the language compiler — it's the Windows installer (Inno Setup `.iss` + assets). `dist/` holds prebuilt `Indonesiaku-Setup-*.exe`. All language implementation lives in `src/`.
 - Root-level `test_*.idk` files are ad-hoc scratch scripts (git-ignored), not the test suite.
 - Typed errors use `kecuali GalatTipe sebagai e` or `kecuali (GalatTipe, GalatNilai) sebagai e`; instances carry `.pesan`. Keep the legacy `kecuali e` form working when changing VM error paths, and root newly created error instances/message strings until their fields own them.
-- `src/` map: `main.c` CLI/REPL · `scanner.c` lexer · `compiler.c` single-pass parser+codegen (Pratt) · `chunk.c` bytecode · `vm.c` interpreter loop + native registration + import · `native.c` builtins · `value.c`/`object.c` values & heap objects · `table.c` hash table · `memory.c` allocation + GC · `debug.c` disassembler.
+- `src/` map: `main.c` CLI/REPL · `scanner.c` lexer · `compiler.c` single-pass parser+codegen (Pratt) · `chunk.c` bytecode · `vm.c` interpreter loop + native registration + import · `native.c` builtins · `value.c`/`object.c` values & heap objects · `table.c` hash table · `memory.c` allocation + GC · `debug.c` disassembler · `periksa.c` `indk periksa --produksi`.
 - `docker/images/Dockerfile` is multi-stage (build → slim Alpine runtime, ~12.6 MB); it bundles the `indk` binary + `pustaka/` + `examples/`. Image is `teguh02/indonesiaku:<version>` and `:latest` on Docker Hub. Keep the `LABEL version` in sync with `INDK_VERSION`.
 
 ## Website (`website/`) vs language planning (`docs/`)
@@ -664,6 +743,13 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
 - **Theme:** `darkMode: 'class'`; the inline pre-paint script in each `<head>` applies `dark` from `localStorage['indk-theme']` or `prefers-color-scheme`. Never move that script below the stylesheet or the page flashes light.
 - **SPA gotchas:** new pages must also load `marked` + `highlight.js` in the `<head>` (Senna does not swap `<head>`, so the docs reader would break when reached by SPA navigation); docs code uses `history.replaceState(history.state, …)` because plain `null` wipes Senna's history entry and breaks the back button.
 - `website/playground/index.html` is the playground client (plain HTML+JS, no build step). It `POST`s `{ kode }` to `/api/jalankan` and expects `{ stdout, stderr, kode_keluar, ms }`. The API is served by the same Docker bundle; until it exists the page shows a "backend tidak tersedia" state.
+- **`/referensi/` renders `website/referensi/katalog.json` directly** (no build
+  step; `assets/referensi.js`). Catalog text goes in through `textContent`,
+  never `innerHTML`. Slugs are permanent links: builtins and prefixed libraries
+  use the bare name, namespace modules (`berkas`, `web`, `db`) use
+  `modul.nama`. Example output is compared byte for byte, so an example must
+  print nothing that varies by OS, time, or port. When tagging a release, fill
+  the `sejak` of entries that the checker prints under `CATAT`.
 - **Aset statis diberi versi: `assets/site.css?v=1.0.0`.** Cloudflare men-cache
   `assets/*` sampai 4 jam, jadi tanpa query ini HTML baru bisa berpasangan
   dengan CSS/JS lama dan tata letak rusak di produksi (pernah terjadi pada

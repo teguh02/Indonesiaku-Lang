@@ -148,3 +148,64 @@ fungsi tulis_berkas(jalur, data) {
         naikkan GalatBita(e.pesan)
     }
 }
+
+# format(), bukan f-string: f-string memanggil ke_teks(), dan di modul ini nama
+# itu milik dekoder UTF-8 di atas.
+fungsi _periksa_urutan(nama, urutan) {
+    jika urutan != "besar" dan urutan != "kecil" {
+        naikkan GalatBita(format("{}: urutan harus \"besar\" atau \"kecil\", bukan {}", nama, repr(urutan)))
+    }
+}
+
+# paket_bulat(nilai, ukuran, urutan="besar", bertanda=salah) -> daftar `ukuran`
+# bita (1..8), padanan int.to_bytes. urutan "besar" = big-endian (bita paling
+# berarti dulu, urutan jaringan), "kecil" = little-endian. GalatBita bila
+# nilai tidak muat; tidak pernah dipotong diam-diam.
+fungsi paket_bulat(nilai, ukuran, urutan = "besar", bertanda = salah) {
+    _periksa_urutan("paket_bulat", urutan)
+    jika jenis(nilai) != "angka" atau ke_bulat(nilai) bukan adalah nilai {
+        naikkan GalatBita("paket_bulat: nilai harus bulat")
+    }
+    jika tidak (ukuran dalam [1, 2, 3, 4, 5, 6, 7, 8] dan ke_bulat(ukuran) adalah ukuran) {
+        naikkan GalatBita(format("paket_bulat: ukuran harus 1..8 bita, bukan {}", repr(ukuran)))
+    }
+    # `sisa` = bit di atas yang diwakili: 0 bila muat, atau -1 untuk negatif.
+    variabel sisa = nilai >> (8 * ukuran - 1 jika bertanda atau ukuran == 8 selain 8 * ukuran)
+    jika tidak (sisa == 0 atau (bertanda dan sisa == -1)) {
+        variabel tanda = "bertanda" jika bertanda selain "tak bertanda"
+        naikkan GalatBita(format("paket_bulat: {} tidak muat di {} bita {}", nilai, ukuran, tanda))
+    }
+    variabel hasil = []
+    untuk i dalam rentang(ukuran) {
+        variabel geser = ukuran - 1 - i jika urutan == "besar" selain i
+        tambah(hasil, (nilai >> (8 * geser)) & 255)
+    }
+    kembalikan hasil
+}
+
+# urai_bulat(data, urutan="besar", bertanda=salah) -> bulat dari 1..8 bita,
+# padanan int.from_bytes. GalatBita bila 8 bita tak bertanda melebihi bulat
+# 64-bit bertanda milik bahasa ini.
+fungsi urai_bulat(data, urutan = "besar", bertanda = salah) {
+    _periksa_urutan("urai_bulat", urutan)
+    variabel n = panjang(data)
+    jika n < 1 atau n > 8 {
+        naikkan GalatBita(format("urai_bulat: data harus 1..8 bita, bukan {}", n))
+    }
+    variabel hasil = 0
+    untuk i dalam rentang(n) {
+        variabel b = data[i jika urutan == "besar" selain n - 1 - i]
+        jika tidak (jenis(b) == "angka" dan ke_bulat(b) adalah b dan b >= 0 dan b <= 255) {
+            naikkan GalatBita(format("urai_bulat: elemen bukan bita (bulat 0..255): {}", repr(b)))
+        }
+        jika i == 0 dan b >= 128 {
+            jika bertanda {
+                b = b - 256
+            } jika_lain n == 8 {
+                naikkan GalatBita("urai_bulat: nilai melebihi bulat 64-bit bertanda")
+            }
+        }
+        hasil = hasil * 256 + b
+    }
+    kembalikan hasil
+}

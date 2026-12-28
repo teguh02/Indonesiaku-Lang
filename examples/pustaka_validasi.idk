@@ -95,6 +95,7 @@ fungsi uji_regresi() {
     cetak("== regresi")
     cetak(periksa({"n": "99999999999999999999"}, {"n": {"tipe": "bulat"}}).galat)
     cetak(periksa({"n": 1e999}, {"n": {"tipe": "bulat"}}).galat)
+    cetak(periksa({"n": 1e30}, {"n": {"tipe": "bulat"}}).galat, periksa({"n": -1e30}, {"n": {"tipe": "bulat"}}).galat)
     cetak(validasi.adalah_bulat("9223372036854775807"), validasi.adalah_bulat("9223372036854775808"))
     cetak(validasi.adalah_url("http://a.com:99999999999999999999/"))
     untuk u dalam ["http://exa" + chr(8232) + "mple.com/", "http://exa" + chr(160) + "mple.com/",

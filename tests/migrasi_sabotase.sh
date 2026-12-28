@@ -100,7 +100,7 @@ sabotase "pemeriksaan versi terpasang dilewati" \
 
 # 3. Rollback tidak menghapus catatan versi -> status tetap terpasang.
 sabotase "penghapusan catatan saat rollback dihapus" \
-    '                k.eksekusi("DELETE FROM " + TABEL + " WHERE versi = ?", [m["versi"]])' \
+    '                k.eksekusi("DELETE FROM " + TABEL + " WHERE versi = " + _penanda(k, 1), [m["versi"]])' \
     '                variabel abaikan_hapus = 0'
 
 # 4. turunkan_satu mengambil yang TERLAMA, bukan terbaru.

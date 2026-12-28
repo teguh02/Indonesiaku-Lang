@@ -379,3 +379,22 @@ fungsi verifikasi_kata_sandi(sandi, tersimpan) {
 fungsi perlu_hash_ulang(tersimpan, iterasi=ITERASI_SANDI) {
     kembalikan _urai_hash(tersimpan)[0] < iterasi
 }
+
+# Sha256(data="") -> SHA-256 bertahap, padanan hashlib.sha256: hash data yang
+# datang sepotong demi sepotong tanpa mengumpulkannya. Untuk data yang sudah
+# utuh pakai builtin sha256(); untuk satu berkas pakai berkas.sha256().
+kelas Sha256 {
+    init(data = "") {
+        diri._keadaan = _kripto_sha256_lanjut(kosong, data)
+    }
+
+    # perbarui(data) -> diri. Teks (UTF-8) atau daftar bita.
+    perbarui(data) {
+        diri._keadaan = _kripto_sha256_lanjut(diri._keadaan, data)
+        kembalikan diri
+    }
+
+    # bita()/heksa() boleh dipanggil di tengah; perbarui() tetap bisa lanjut.
+    bita() { kembalikan _kripto_sha256_akhir(diri._keadaan) }
+    heksa() { kembalikan bita.ke_heksa(diri.bita()) }
+}

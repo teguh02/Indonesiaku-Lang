@@ -121,7 +121,8 @@ typedef struct ObjUpvalue {
     Obj obj;
     Value* location;
     Value closed;
-    struct ObjUpvalue* next;
+    struct ObjUpvalue* next;  // vm.openUpvalues, or ObjGenerator.upvalues
+    int slot;                 // frame slot, valid only in ObjGenerator.upvalues
 } ObjUpvalue;
 
 typedef struct {
@@ -192,12 +193,25 @@ typedef enum {
     GEN_SELESAI        // exhausted or terminated by an error
 } GeneratorState;
 
+// A 'coba' handler of a suspended generator. The frame is rebuilt at another
+// stack position, so the stack top is kept relative to the frame.
+typedef struct {
+    uint8_t* handlerIp;
+    int stackOffset;
+} GeneratorHandler;
+
 typedef struct {
     Obj obj;
     ObjClosure* closure;
     uint8_t* ip;              // resume point, NULL before the first call
     Value slots[GEN_SLOTS_MAX];
     int slotCount;            // live slots saved at the yield
+    // Captured slots: closed while suspended (closures keep working on the
+    // upvalue's own copy), reopened on resume so both see one variable.
+    ObjUpvalue* upvalues;     // highest slot first, like vm.openUpvalues
+    GeneratorHandler* handlers;   // active 'coba' blocks, outermost first
+    int handlerCount;
+    int handlerCapacity;
     GeneratorState state;
 } ObjGenerator;
 

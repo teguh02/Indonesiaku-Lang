@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/aliran.idk - Baca/tulis berkas biner bertahap (modul `aliran`).
+# Pemakaian:
+#     impor aliran
+#     dengan aliran.buka("besar.bin") sebagai f {
+#         untuk potongan dalam f.potongan() { ... }
+#     }
+#
+# baca_semua() dan bita.baca_berkas() memuat seluruh berkas ke memori. Aliran
+# membaca sepotong demi sepotong, jadi memorinya mengikuti ukuran potongan,
+# bukan ukuran berkas.
+#
+# Data biner memakai konvensi repo: **daftar bulat 0..255** (modul `bita`).
+# tulis() juga menerima teks (ditulis sebagai bita UTF-8-nya).
+#
+# Galat: GalatOS untuk yang ditolak sistem operasi (tidak ada, akses ditolak,
+# disk penuh), GalatNilai untuk aliran yang sudah ditutup, mode yang tidak
+# cocok, baris melebihi batas dan UTF-8 rusak, GalatTipe untuk tipe argumen.
+
+UKURAN_POTONGAN = 65536        # 64 KiB
+BATAS_BARIS = 1048576          # 1 MiB
+
+kelas GalatAliran < GalatNilai {
+    init(pesan) { diri.pesan = pesan }
+}
+
+# Aliran dibuat lewat buka(), bukan langsung.
+kelas Aliran {
+    init(berkas, mode) {
+        diri._berkas = berkas
+        diri._mode = mode
+    }
+
+    _masuk_() { kembalikan diri }
+    _keluar_() { diri.tutup() }
+
+    _wajib_mode(nama, boleh) {
+        jika diri._mode dalam boleh {
+            kembalikan kosong
+        }
+        jika nama == "pindah" {
+            naikkan GalatAliran("aliran.pindah(): mode sambung selalu menulis di akhir")
+        }
+        variabel untuk_apa = "membaca" jika diri._mode == "b" selain "menulis"
+        naikkan GalatAliran(f"aliran.{nama}(): aliran dibuka untuk {untuk_apa}")
+    }
+
+    # baca(n) -> daftar paling banyak n bita. Lebih pendek dari n hanya di
+    # akhir berkas; [] bila sudah habis.
+    baca(n = UKURAN_POTONGAN) {
+        diri._wajib_mode("baca", "b")
+        kembalikan _aliran_baca(diri._berkas, n)
+    }
+
+    # baca_teks(n) -> teks UTF-8 dari sekitar n bita: karakter yang terpotong
+    # di ujung dilengkapi (paling banyak 3 bita lagi). "" bila sudah habis.
+    baca_teks(n = UKURAN_POTONGAN) {
+        diri._wajib_mode("baca_teks", "b")
+        kembalikan _aliran_baca_teks(diri._berkas, n)
+    }
+
+    # baca_baris(batas, mentah) -> satu baris, atau kosong bila sudah habis.
+    # Teks tanpa "\n"/"\r\n"; mentah=benar memberi daftar bita apa adanya,
+    # termasuk "\n". `batas` = bita terbanyak sebelum "\n".
+    baca_baris(batas = BATAS_BARIS, mentah = salah) {
+        diri._wajib_mode("baca_baris", "b")
+        kembalikan _aliran_baca_baris(diri._berkas, batas, mentah)
+    }
+
+    # potongan(ukuran) -> generator daftar bita sampai berkas habis.
+    potongan(ukuran = UKURAN_POTONGAN) {
+        variabel p = diri.baca(ukuran)
+        selagi panjang(p) > 0 {
+            hasilkan p
+            p = diri.baca(ukuran)
+        }
+    }
+
+    # baris(batas, mentah) -> generator baris sampai berkas habis.
+    baris(batas = BATAS_BARIS, mentah = salah) {
+        variabel b = diri.baca_baris(batas, mentah)
+        selagi b bukan adalah kosong {
+            hasilkan b
+            b = diri.baca_baris(batas, mentah)
+        }
+    }
+
+    # tulis(data) -> jumlah bita. Data ditampung dulu; siram()/tutup()
+    # menyerahkannya ke sistem operasi dan melaporkan kegagalannya.
+    tulis(data) {
+        diri._wajib_mode("tulis", "ts")
+        kembalikan _aliran_tulis(diri._berkas, data)
+    }
+
+    # posisi() -> bita dari awal berkas.
+    posisi() { kembalikan _aliran_posisi(diri._berkas) }
+
+    # pindah(geser, asal) -> posisi baru. asal: "awal", "kini", "akhir".
+    pindah(geser, asal = "awal") {
+        diri._wajib_mode("pindah", "bt")
+        kembalikan _aliran_pindah(diri._berkas, geser, asal)
+    }
+
+    siram() { _aliran_siram(diri._berkas) }
+
+    # tutup() aman dipanggil berulang.
+    tutup() { _aliran_tutup(diri._berkas) }
+}
+
+# buka(jalur, mode="b") -> Aliran. Mode sama dengan buka_berkas(): "b" baca,
+# "t" tulis (berkas lama dikosongkan), "s" sambung di akhir.
+fungsi buka(jalur, mode = "b") {
+    kembalikan Aliran(_aliran_buka(jalur, mode), mode)
+}

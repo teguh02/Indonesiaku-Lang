@@ -1,0 +1,3 @@
+impor siklus_b
+fungsi mulai(n) { kembalikan siklus_b.lanjut_b(n) }
+fungsi selesai() { kembalikan 0 }
