@@ -6,5 +6,6 @@ SQLite: database is locked
 batas waktu
 ["a", "b!", "c", "pemegang", "pemegang!"]
 db: handle sudah ditutup
+salah
 db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
 []
