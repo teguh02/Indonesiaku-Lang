@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu pegangan SQLite dipakai banyak tugas. Transaksi yang terbuka milik tugas
+# db_batas_tunggu() di dalam tugas hanya menahan tugas itu. Pemegang kuncinya
+# bisa tugas lain di proses yang sama: kalau seluruh proses ikut tidur, ia tidak
+# pernah sempat komit dan setiap penunggu berakhir "database is locked".
+impor asinkron
+dari asinkron impor GalatBatasWaktu
+
+JALUR = "sqlite_tunggu_kunci_uji.db"
+
+fungsi bersihkan() {
+    untuk akhiran dalam ["", "-journal"] {
+        jika ada_berkas(JALUR + akhiran) { hapus_berkas(JALUR + akhiran) }
+    }
+}
+fungsi buka(milidetik) {
+    d = db_buka(JALUR)
+    db_batas_tunggu(d, milidetik)
+    kembalikan d
+}
+fungsi isi(d) {
+    kembalikan [b["isi"] untuk b dalam db_ambil_semua(d, "SELECT isi FROM t ORDER BY isi")]
+}
+# kerja() berjalan selagi tugas lain memegang kunci selama `lama` detik, atau
+# sampai kerja() selesai bila kosong.
+fungsi sela(mulai, lama, kerja) {
+    pemegang = buka(5000)
+    selesai = [salah]
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            mulai(pemegang)
+            jika lama == kosong {
+                selagi tidak selesai[0] { henti(0.01) }
+            } selain { henti(lama) }
+            db_komit(pemegang)
+        })
+        henti(0.02)
+        coba { kerja() } akhirnya { selesai[0] = benar }
+    })
+    db_tutup(pemegang)
+}
+fungsi menulis(d) {
+    db_eksekusi(d, "BEGIN IMMEDIATE")
+    db_eksekusi(d, "INSERT INTO t VALUES ('pemegang')")
+}
+fungsi membaca(d) {              # penulis lain baru terhalang saat komit
+    db_mulai(d)
+    db_ambil_satu(d, "SELECT * FROM t")
+}
+
+fungsi utama() {
+    d = buka(5000)
+    db_eksekusi(d, "CREATE TABLE t (isi TEXT)")
+
+    # Tugas lain tetap berjalan selama menunggu.
+    detak = [0]
+    asinkron.kelompok(fungsi(k) {
+        jam = k.mulai(fungsi() { selagi benar { henti(0.01); detak[0] = detak[0] + 1 } })
+        sela(menulis, 0.2, fungsi() { db_eksekusi(d, "INSERT INTO t VALUES ('a')") })
+        jam.batalkan()
+    })
+    cetak("menunggu penulis:", isi(d), detak[0] > 3)
+
+    # Terhalang saat komit: pernyataannya diulang, hasilnya tetap satu.
+    sela(membaca, 0.1, fungsi() { db_eksekusi(d, "INSERT INTO t VALUES ('b')") })
+    sela(membaca, 0.1, fungsi() {
+        cetak(db_ambil_satu(d, "UPDATE t SET isi = isi || '!' WHERE isi <> 'a' RETURNING isi"),
+              db_baris_terpengaruh(d))
+    })
+    sela(membaca, 0.1, fungsi() {
+        db_mulai(d)
+        db_eksekusi(d, "INSERT INTO t VALUES ('c')")
+        db_komit(d)
+    })
+    cetak("menunggu pembaca:", isi(d))
+
+    # Batas tunggu habis, dan batas yang tidak diatur (0): galat seperti biasa.
+    pendek = buka(50)
+    langsung = db_buka(JALUR)
+    sela(menulis, kosong, fungsi() {
+        untuk x dalam [pendek, langsung] {
+            coba { db_eksekusi(x, "INSERT INTO t VALUES ('gagal')") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+        }
+        # Pembatalan berlaku di tengah penantian.
+        coba {
+            asinkron.batas_waktu(0.03, fungsi() { db_eksekusi(d, "INSERT INTO t VALUES ('batal')") })
+        } kecuali GalatBatasWaktu { cetak("batas waktu") }
+    })
+    cetak(isi(d))
+
+    # Pegangan yang ditutup selagi ditunggu.
+    sela(menulis, kosong, fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            k.mulai(fungsi() {
+                coba { db_eksekusi(pendek, "DELETE FROM t") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+            })
+            henti(0.01)
+            db_tutup(pendek)
+        })
+    })
+
+    # Transaksi milik tugas lain tidak bisa ditutup dari sini.
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            db_mulai(d)
+            db_eksekusi(d, "DELETE FROM t")
+            henti(0.2)
+            db_komit(d)
+        })
+        henti(0.01)
+        coba { db_tutup(d) } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+    })
+    cetak(isi(d))
+    db_tutup(d)
+    db_tutup(langsung)
+}
+
+bersihkan()
+coba { asinkron.jalankan(utama) } akhirnya { bersihkan() }

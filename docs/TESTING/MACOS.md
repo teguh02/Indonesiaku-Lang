@@ -3246,6 +3246,57 @@ PERINGATAN: FTP polos ke 127.0.0.1: sandi dan isi berkas bisa dibaca siapa pun d
 
 Memakai port 127.0.0.1:18724.
 
+#### ASN-09 — Menunggu kunci SQLite tidak menahan tugas lain
+
+Berkas `ASN-09.idk`:
+
+```indonesiaku
+# db_batas_tunggu() di dalam tugas tidak menahan tugas lain.
+impor asinkron
+
+J = "asn09_uji.db"
+asinkron.jalankan(fungsi() {
+    a = db_buka(J)
+    b = db_buka(J)
+    db_batas_tunggu(b, 10000)
+    db_eksekusi(a, "CREATE TABLE t (isi TEXT)")
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            db_eksekusi(a, "BEGIN IMMEDIATE")
+            db_eksekusi(a, "INSERT INTO t VALUES ('a')")
+            henti(0.3)
+            coba { db_tutup(b); cetak("b tidak sedang bertransaksi: boleh ditutup") } akhirnya { db_komit(a) }
+        })
+        henti(0.05)
+        c = db_buka(J)
+        db_batas_tunggu(c, 10000)
+        db_eksekusi(c, "INSERT INTO t VALUES ('c')")      # menunggu komit di atas
+        coba { db_eksekusi(b, "SELECT 1") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+        db_tutup(c)
+    })
+    cetak(db_ambil_semua(a, "SELECT isi FROM t"))
+    db_mulai(a)
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() { coba { db_tutup(a) } kecuali GalatNilai sebagai e { cetak(e.pesan) } })
+    })
+    db_komit(a)
+    db_tutup(a)
+})
+hapus_berkas(J)
+```
+
+Jalankan `indk ASN-09.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+b tidak sedang bertransaksi: boleh ditutup
+db: handle sudah ditutup
+[{"isi": "a"}, {"isi": "c"}]
+db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+```
+
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
