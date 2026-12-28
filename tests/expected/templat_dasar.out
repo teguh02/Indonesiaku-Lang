@@ -27,6 +27,8 @@ ditolak: panggilan fungsi
 ditolak: operator
 ditolak: variabel tidak ada
 ditolak: untuk tanpa penutup
+ditolak: jika tanpa penutup
+ditolak: jika-selain tanpa penutup
 ditolak: kurung tidak ditutup
 ditolak: tag tidak dikenal
 ditolak: impor modul, bukan berkas templat

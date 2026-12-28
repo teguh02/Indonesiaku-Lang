@@ -1,0 +1,2 @@
+fungsi f() { kembalikan 1 }
+buang f()

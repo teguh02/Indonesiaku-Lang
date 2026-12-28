@@ -1760,7 +1760,7 @@ ditolak dengan `GalatWeb`.
 | Nama | Jenis | Isi |
 |---|---|---|
 | `indk_http_permintaan_total{metode,status}` | counter | Permintaan yang dijawab. Metode di luar GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS digabung jadi `LAIN` |
-| `indk_http_durasi_detik` | histogram | Durasi `tangani()`, bucket bawaan Prometheus (5 ms – 10 s); p50/p95 lewat `histogram_quantile()` |
+| `indk_http_durasi_detik` | histogram | Durasi nyata `tangani()`, termasuk waktu menunggu, bucket bawaan Prometheus (5 ms – 10 s); p50/p95 lewat `histogram_quantile()` |
 | `indk_mulai_detik` | gauge | Waktu `pantau()` dipanggil — tanda proses baru restart |
 
 Path **tidak** dijadikan label: tiap `/todos/123` akan menjadi deret waktu

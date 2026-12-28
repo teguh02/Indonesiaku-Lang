@@ -1,0 +1,2 @@
+tests/lint/komprehensi_elemen_kurawal.idk:20  variabel lokal 'sisa' tidak pernah dipakai
+1 temuan

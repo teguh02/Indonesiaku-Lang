@@ -55,6 +55,11 @@ void sistemAbaikanSigpipe(void);
 // CPU time used by this process, in seconds (user + kernel). Backs jam().
 double sistemWaktuCpu(void);
 
+// Monotonic wall clock in seconds from an arbitrary start: for measuring
+// elapsed time, waiting included. Never jumps when the system clock is set.
+double sistemJamMonoton(void);
+Value nativeFnJamMonoton(int argCount, Value* args);  // _jam_monoton()
+
 // Absolute path of the running interpreter (UTF-8) into `out`. False when it
 // cannot be determined or does not fit. Shared by jalur_indk() and the
 // module search, which looks for pustaka/ next to the interpreter.

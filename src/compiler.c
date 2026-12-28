@@ -2237,6 +2237,26 @@ static void block() {
 
 static bool skipBalancedBraces();
 
+// Is a '{' that follows this token a kamus/himpunan literal, not a block? Only
+// tokens that need an expression after them qualify; anything else is a block.
+// `beforeThat` tells the two uses of `selain` apart: an else-block follows the
+// '}' of its `jika`, the `selain` of `a jika c selain b` follows a condition.
+static bool opensBraceLiteral(TokenType beforeThat, TokenType before) {
+    switch (before) {
+        case TOKEN_EQUAL: case TOKEN_COLON: case TOKEN_COMMA:
+        case TOKEN_KEMBALIKAN: case TOKEN_HASILKAN: case TOKEN_DALAM:
+        case TOKEN_JIKA: case TOKEN_JIKA_LAIN: case TOKEN_SELAGI:
+        case TOKEN_DAN: case TOKEN_ATAU: case TOKEN_TIDAK:
+        case TOKEN_EQUAL_EQUAL: case TOKEN_BANG_EQUAL: case TOKEN_PIPE:
+            return true;
+        case TOKEN_SELAIN:
+            return beforeThat != TOKEN_RIGHT_BRACE && beforeThat != TOKEN_NEWLINE &&
+                   beforeThat != TOKEN_SEMICOLON;
+        default:
+            return isCompoundAssign(before);
+    }
+}
+
 // K3: inside a function, `x = ...` creates a function-local. The compiler is
 // single-pass, so before compiling the body we peek over its tokens once and
 // pre-declare a slot for every name assigned there. Doing it lazily at the
@@ -2264,6 +2284,8 @@ static void prescanFunctionBody() {
     bool callGroup[UINT8_COUNT];
     int groupDepth = 0;
     int depth = 1;
+    // Per open '{': literal or block? Only a block can hold a statement.
+    bool literalBrace[UINT8_COUNT] = {false};
     Token prev2 = parser.previous;
     Token prev = parser.previous;   // the '{' we just consumed
     Token token = parser.current;   // already-scanned lookahead: start here
@@ -2279,12 +2301,22 @@ static void prescanFunctionBody() {
             if (groupDepth > 0) groupDepth--;
         }
 
-        if (token.type == TOKEN_LEFT_BRACE) depth++;
+        bool inExpression = groupDepth > 0 ||
+                            (depth < UINT8_COUNT && literalBrace[depth]);
+        if (token.type == TOKEN_LEFT_BRACE) {
+            depth++;
+            if (depth < UINT8_COUNT) {
+                literalBrace[depth] = inExpression || opensBraceLiteral(prev2.type, prev.type);
+            }
+        }
         else if (token.type == TOKEN_RIGHT_BRACE) { if (--depth == 0) break; }
         else if (token.type == TOKEN_FUNGSI || token.type == TOKEN_KELAS) {
-            // ponytail: scan to the body's '{'; safe while no construct before
-            // it can contain braces (no dict literals / anonymous functions yet).
-            while (token.type != TOKEN_LEFT_BRACE && token.type != TOKEN_EOF) {
+            // Scan to the body's '{'. One inside the parameter list belongs to
+            // a default value (`fungsi(opsi = {}) { ... }`).
+            int parens = 0;
+            while ((token.type != TOKEN_LEFT_BRACE || parens > 0) && token.type != TOKEN_EOF) {
+                if (token.type == TOKEN_LEFT_PAREN) parens++;
+                else if (token.type == TOKEN_RIGHT_PAREN) parens--;
                 token = scanToken();
             }
             if (token.type == TOKEN_EOF || !skipBalancedBraces()) break;
@@ -2301,13 +2333,15 @@ static void prescanFunctionBody() {
                 token = scanToken();
             } while (token.type == TOKEN_COMMA);
             continue;
-        } else if (token.type == TOKEN_UNTUK &&
+        } else if (token.type == TOKEN_UNTUK && !inExpression &&
                    (prev.type == TOKEN_NEWLINE || prev.type == TOKEN_LEFT_BRACE ||
                     prev.type == TOKEN_RIGHT_BRACE || prev.type == TOKEN_SEMICOLON)) {
             // K21: a statement-level `untuk x dalam` assigns x, so x is a
             // function-local like `x = ...`. Only at statement start: the
             // `untuk` of a comprehension follows an expression, and its
-            // variable stays private to the comprehension (Python 3).
+            // variable stays private to the comprehension (Python 3). That
+            // expression may itself end in '}' (`[{"a": e} untuk e dalam x]`),
+            // so the previous token alone cannot tell: inExpression does.
             Token next = scanToken();
             if (next.type == TOKEN_IDENTIFIER && pendingCount < UINT8_COUNT) {
                 pending[pendingCount++] = next;
@@ -3917,21 +3951,43 @@ static void deleteVariable(Token name) {
     emitBytes(OP_DELETE_GLOBAL, identifierConstant(&name));
 }
 
-// The base (list/kamus/instance) is already on the stack.
+// The base is already on the stack. As in Python's `del`, only the LAST trailer
+// is deleted and everything before it is read: every trailer is compiled by its
+// ordinary (read) rule, then the final read opcode is turned into the matching
+// delete, which has the same operands.
 static void buangFromBase() {
-    if (match(TOKEN_LEFT_BRACKET)) {
-        expression();
-        consume(TOKEN_RIGHT_BRACKET, "Harapkan ']' setelah indeks pada 'buang'.");
-        emitByte(OP_INDEX_DELETE);
-    } else if (match(TOKEN_DOT)) {
-        consume(TOKEN_IDENTIFIER, "Harapkan nama atribut setelah '.' pada 'buang'.");
-        emitBytes(OP_DELETE_PROPERTY, identifierConstant(&parser.previous));
-    } else {
-        errorAtCurrent("Harapkan '[' atau '.' setelah nama pada 'buang'.");
+    int opcode = -1;    // offset of the last trailer's read opcode, if deletable
+    do {
+        if (match(TOKEN_LEFT_BRACKET)) {
+            subscript(false);
+            opcode = currentChunk()->count - 1;
+        } else if (match(TOKEN_DOT)) {
+            dot(false);
+            // dot() also consumes a method call: `o.m()` ends in ')'.
+            bool isCall = parser.previous.type == TOKEN_RIGHT_PAREN;
+            opcode = isCall ? -1 : currentChunk()->count - 2;
+        } else if (match(TOKEN_LEFT_PAREN)) {
+            call(false);
+            opcode = -1;
+        } else {
+            errorAtCurrent("Harapkan '[' atau '.' setelah nama pada 'buang'.");
+            return;
+        }
+    } while (check(TOKEN_LEFT_BRACKET) || check(TOKEN_DOT) || check(TOKEN_LEFT_PAREN));
+
+    if (opcode < 0) {
+        semanticError("Hasil panggilan tidak dapat di-'buang'.");
+        return;
+    }
+    uint8_t* code = &currentChunk()->code[opcode];
+    switch (*code) {
+        case OP_INDEX_GET:    *code = OP_INDEX_DELETE; break;
+        case OP_GET_PROPERTY: *code = OP_DELETE_PROPERTY; break;
+        default:              semanticError("Irisan tidak dapat di-'buang'."); break;
     }
 }
 
-// buang nama | buang wadah[indeks] | buang objek.atribut
+// buang nama | buang sasaran[indeks] | buang sasaran.atribut
 static void buangStatement() {
     if (match(TOKEN_DIRI)) {
         namedVariable(syntheticToken("diri"), false);
@@ -3943,19 +3999,16 @@ static void buangStatement() {
         return;
     }
 
-    // A bare name deletes the binding itself; with '[' or '.' the name is the
-    // container/instance instead.
-    if (!checkNext(TOKEN_LEFT_BRACKET) && !checkNext(TOKEN_DOT)) {
-        Token name = parser.current;
-        advance();
-        deleteVariable(name);
-        return;
-    }
-
+    // A bare name deletes the binding itself; with a trailer the name is only
+    // read as the start of the target.
     Token name = parser.current;
     advance();
-    namedVariable(name, false);
-    buangFromBase();
+    if (check(TOKEN_LEFT_BRACKET) || check(TOKEN_DOT) || check(TOKEN_LEFT_PAREN)) {
+        namedVariable(name, false);
+        buangFromBase();
+    } else {
+        deleteVariable(name);
+    }
 }
 
 // Pops the value on top of the stack into `name`, resolving it like a plain

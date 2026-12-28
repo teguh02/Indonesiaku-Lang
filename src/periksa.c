@@ -1270,19 +1270,6 @@ static void laporkanBersarang(int nb, const Bersarang* s) {
                                   "hapus, atau tandai '# periksa: abai'", nama));
 }
 
-// Linter lama membaca `[{...} untuk e dalam x]` sebagai pernyataan `untuk`
-// karena ada '}' di depannya, lalu melaporkan `e`. Keluaran `indk periksa`
-// dibekukan, jadi salah lapor itu disaring di sini saja.
-static bool variabelKomprehensi(const Temuan* t) {
-    const Berkas* b = &BERKAS(t->berkas);
-    for (int i = 2; i < b->tk.n; i++) {
-        if (b->tk.d[i].baris == t->baris && b->tk.d[i].id >= 0 &&
-            jenisDi(b, i - 1) == TOKEN_UNTUK && jenisDi(b, i - 2) == TOKEN_RIGHT_BRACE &&
-            strcmp(namaDari(b->tk.d[i].id), t->lokal) == 0) return true;
-    }
-    return false;
-}
-
 static int bandingTemuan(const void* a, const void* b) {
     const Temuan* x = (const Temuan*)a;
     const Temuan* y = (const Temuan*)b;
@@ -1312,7 +1299,7 @@ static int cetakLaporan(void) {
         bool definisi = berawalan(t->pesan, "fungsi '") || berawalan(t->pesan, "kelas '");
         if (!definisi && dalamKodeMati(t->berkas, t->baris)) continue;
         if (t->lokal != NULL &&
-            (memuat(&BERKAS(t->berkas).abai, t->baris) || variabelKomprehensi(t))) continue;
+            memuat(&BERKAS(t->berkas).abai, t->baris)) continue;
         fprintf(stderr, "%s:%d  peringatan: %s\n", BERKAS(t->berkas).tampil, t->baris, t->pesan);
         jumlah++;
     }

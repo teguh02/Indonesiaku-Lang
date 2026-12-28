@@ -1,0 +1,11 @@
+[[{"a": 1}, {"a": 2}], "global"]
+[[{"a": 2}], "global"]
+[{1: {"kuadrat": 1}, 2: {"kuadrat": 4}}, "global"]
+[7, "global"]
+[[{"a": 1, "b": {"c": [1]}}], "global"]
+[[{"a": 1}, {"a": 2}], "global"]
+[{1: {"a": 1}}, "global"]
+[{}, "global"]
+isi
+5
+2 [{"a": 4}, 4] global

@@ -1,0 +1,21 @@
+fungsi a(x) {
+    kembalikan [{"a": e} untuk e dalam x]
+}
+fungsi b(x) {
+    kembalikan [{"a": 1} untuk e dalam x jika e > 1]
+}
+fungsi c(x) {
+    kembalikan {e: {"a": [e]} untuk e dalam x}
+}
+fungsi d(x) {
+    kembalikan [fungsi() { kembalikan 1 } untuk e dalam x]
+}
+fungsi e1(x, c) {
+    kembalikan kosong jika c selain {e: {"a": 1} untuk e dalam x}
+}
+fungsi e2(x) {
+    kembalikan [fungsi(o = {}) { kembalikan o } untuk e dalam x]
+}
+fungsi pernyataan(x) {
+    jika x { cetak(x) } untuk sisa dalam x { cetak(1) }
+}

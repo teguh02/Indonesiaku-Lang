@@ -1625,6 +1625,19 @@ k = Kotak(7)
 buang k.isi           # hapus atribut
 ```
 
+Sasarannya boleh bertingkat. Seperti di Python, hanya bagian **terakhir** yang
+dihapus:
+
+```indonesiaku
+data = {"nilai": {"ani": 90, "budi": 80}, "daftar": [[1, 2], [3, 4]]}
+buang data["nilai"]["budi"]
+buang data["daftar"][1][0]
+cetak(data)           # {"nilai": {"ani": 90}, "daftar": [[1, 2], [4]]}
+```
+
+Irisan (`buang a[0:2]`) dan hasil panggilan (`buang f()`) ditolak saat
+kompilasi.
+
 Menghapus indeks/kunci/atribut yang tidak ada menimbulkan `GalatIndeks`,
 `GalatKunci`, atau `GalatAtribut` — semuanya bisa ditangkap `coba/kecuali`.
 

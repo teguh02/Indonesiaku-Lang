@@ -158,8 +158,9 @@ periksa "tag melebihi batas ditolak" "terlalu banyak tag (maksimum 10000)" \
     "$(echo "$keluar" | sed -n 2p)"
 periksa "'{{' tanpa '}}' ditolak" "baris 1: '{{' tanpa '}}'" \
     "$(echo "$keluar" | sed -n 3p)"
-periksa "blok tanpa penutup ditolak" "1" \
-    "$(echo "$keluar" | sed -n 4p | grep -c 'tidak ditemukan sampai akhir berkas')"
+periksa "blok tanpa penutup menyebut penutupnya" \
+    "tag 'akhirjika' tidak ditemukan sampai akhir berkas" \
+    "$(echo "$keluar" | sed -n 4p)"
 
 # --- 4. XSS dan Unicode tetap aman lewat jalur berkas ---------------------
 cat > "$TPL/xss.html" <<'EOF'

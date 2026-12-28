@@ -1,0 +1,3 @@
+kelas K { m() { kembalikan 1 } }
+o = K()
+buang o.m()

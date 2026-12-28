@@ -166,6 +166,9 @@ Aturan yang dijamin:
   menimpa nama yang sudah ada dan tetap terdefinisi setelah loop, dengan
   nilai elemen terakhir. Variabel comprehension tetap privat.
 - `buang x` menghapus nama; membacanya lagi menaikkan `GalatNama`.
+- `buang sasaran[i]` dan `buang sasaran.atribut` menghapus hanya bagian
+  terakhir; `sasaran` boleh bertingkat (`diri.k["b"]`, `d[x][y]`, `o.f()[i]`)
+  dan hanya dibaca. Irisan dan hasil panggilan ditolak saat kompilasi.
 
 ## 7. Alur kendali
 

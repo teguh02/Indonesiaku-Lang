@@ -481,8 +481,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   `prescanFunctionBody` pre-declares the name after a statement-level `untuk`
   as a function-local (K3). Only at statement start (previous token newline,
   `{`, `}` or `;`): a comprehension's `untuk` follows an expression, and its
-  variable must stay private (Python 3). Do not reintroduce `addLocal` for the
-  loop variable.
+  variable must stay private (Python 3). A comprehension element can itself end
+  in `}` (`[{"a": e} untuk e dalam x]`), so the previous token is not enough:
+  the prescan also tracks whether it is inside `(`/`[` or a literal `{`
+  (`opensBraceLiteral`; add any new token that can precede a literal). Do not
+  reintroduce `addLocal` for the loop variable.
 - `rentang()` returns an `OBJ_RANGE` (start/stop/step doubles, no list). `untuk` is desugared to `OP_LIST_LEN` + `OP_INDEX_GET`, so any sequence those two opcodes accept is iterable — currently list, rentang, and teks (per character). Add a type there to make it iterable.
 - `x dalam y` / `x tidak dalam y` compile to `OP_IN` (+ `OP_NOT`) at `PREC_COMPARISON` (`containsValue` in `vm.c`). `TOKEN_TIDAK` now has an infix rule (`notIn`), so because of B16 a line starting with `tidak` right after an expression is a compile error ("Harapkan 'dalam'"). Comparison chaining is not implemented yet.
 - **`{` is position-dependent.** `statement()` consumes `{` as a block; everywhere else the Pratt prefix rule `dictLiteral` reads it as a dict literal (`OP_BUILD_DICT`). A bare `{"a": 1}` statement is therefore a block, not a dict — the guides say to write `x = {"a": 1}`. `{` does NOT raise the scanner's `groupingDepth` (blocks need newline tokens), so `dictLiteral` skips `TOKEN_NEWLINE` by hand for multi-line literals. Dict keys must evaluate to strings.
@@ -658,7 +661,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   f-string:** f-strings call `ke_teks`, which that module redefines as its
   UTF-8 decoder. A script named `berkas.idk` in `examples/` shadows the module,
   which is why the `aliran` golden does not import it.
-- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`diri._id_terakhir`, also `req["id"]`), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method.
+- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`diri._id_terakhir`, also `req["id"]`), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method. Measure elapsed time with the internal `_jam_monoton()`, not `jam()`, which is CPU time and stands still while a handler waits.
 - **File transfer (Fase 17) lives in `pustaka/berkas.idk` + `pustaka/jaringan.idk`
   over internal natives in `src/sistem.c`** (`_info_lengkap`, `_ganti_nama`,
   `_salin_berkas`, `_buat_eksklusif`, `_hapus_tautan`, `_sha256_berkas`) and
