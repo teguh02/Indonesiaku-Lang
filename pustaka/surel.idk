@@ -121,6 +121,36 @@ kelas Klien {
         diri._antre = []        # baris balasan yang sudah lengkap
         diri._sisa = []         # karakter baris yang belum lengkap
         diri._kemampuan = {}
+        diri._sibuk = salah     # sebuah tugas sedang berdialog dengan server
+        diri._ditutup = salah   # tutup() dipanggil selagi _sibuk
+    }
+
+    # _sendirian(kerja) -> hasil kerja(). Satu dialog SMTP milik satu tugas:
+    # perintah tugas lain yang menyusup menambah penerima pada email orang, atau
+    # menjadi isinya. Dialog yang disela pembatalan (bukan turunan Galat, jadi
+    # tidak lewat jalur galat di bawah) ditutup, karena balasannya yang datang
+    # terlambat akan terbaca sebagai jawaban perintah berikutnya.
+    _sendirian(kerja) {
+        jika diri._sibuk {
+            naikkan GalatSurel("Klien surel sedang dipakai tugas lain; " +
+                               "buat satu Klien untuk tiap tugas")
+        }
+        diri._sibuk = benar
+        diri._ditutup = salah
+        variabel tuntas = salah
+        coba {
+            variabel hasil = kerja()
+            tuntas = benar
+            kembalikan hasil
+        } kecuali Galat sebagai e {
+            tuntas = benar
+            naikkan e
+        } akhirnya {
+            diri._sibuk = salah
+            jika tidak tuntas {
+                diri._putus()
+            }
+        }
     }
 
     _masuk_() {
@@ -307,8 +337,10 @@ kelas Klien {
     # sambung() -> diri, dengan koneksi siap kirim (TLS dan AUTH selesai).
     # Koneksinya tetap terbuka untuk kirim() berikutnya sampai tutup().
     sambung() {
-        diri._tetap = benar
-        kembalikan diri._buka()
+        kembalikan diri._sendirian(fungsi() {
+            diri._tetap = benar
+            kembalikan diri._buka()
+        })
     }
 
     _buka() {
@@ -321,6 +353,11 @@ kelas Klien {
             naikkan e
         } kecuali GalatOS sebagai e {
             naikkan GalatSambunganSurel(e.pesan)
+        }
+        # Selama menyambung belum ada soket yang bisa ditutup tutup().
+        jika diri._ditutup {
+            diri._putus()
+            naikkan GalatSambunganSurel("klien surel ditutup selagi menyambung")
         }
         coba {
             soket_batas_waktu(diri._soket, diri.batas_waktu)
@@ -345,9 +382,19 @@ kelas Klien {
         kembalikan diri
     }
 
-    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang.
+    # tutup(): QUIT lalu tutup soket; aman dipanggil berulang. Selagi tugas lain
+    # berdialog, soketnya langsung ditutup dan tugas itu menerima galat.
     tutup() {
         diri._tetap = salah
+        jika diri._sibuk {
+            diri._ditutup = benar
+            diri._putus()
+        } selain {
+            diri._sendirian(fungsi() { diri._pamit() })
+        }
+    }
+
+    _pamit() {
         jika diri._soket == kosong {
             kembalikan kosong
         }
@@ -369,6 +416,10 @@ kelas Klien {
             naikkan GalatTipe("kirim() memerlukan surel.Pesan")
         }
         variabel data = pesan.mime()
+        kembalikan diri._sendirian(fungsi() { kembalikan diri._kirim(pesan, data) })
+    }
+
+    _kirim(pesan, data) {
         diri._buka()
         coba {
             kembalikan diri._transaksi(pesan, data)
@@ -377,7 +428,7 @@ kelas Klien {
             naikkan e
         } akhirnya {
             jika tidak diri._tetap {
-                diri.tutup()
+                diri._pamit()
             }
         }
     }
