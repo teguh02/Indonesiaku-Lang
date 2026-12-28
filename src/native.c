@@ -1310,6 +1310,187 @@ Value nativeFnTeksGabung(int argCount, Value* args) {
     return hasil;
 }
 
+// Posisi byte pertama `cari` di s[dari..], atau -1. Pencocokan per BYTE aman
+// untuk UTF-8: pola yang diawali byte pemimpin tidak pernah cocok di tengah
+// karakter lain.
+static int cariByte(const ObjString* s, int dari, const ObjString* cari) {
+    if (cari->length > s->length - dari) return -1;
+    const char* p = s->chars + dari;
+    const char* akhir = s->chars + s->length - cari->length;
+    while (p <= akhir) {
+        p = memchr(p, cari->chars[0], (size_t)(akhir - p) + 1);
+        if (p == NULL) return -1;
+        if (memcmp(p, cari->chars, (size_t)cari->length) == 0) return (int)(p - s->chars);
+        p++;
+    }
+    return -1;
+}
+
+// _teks_cari(teks, cari) -> indeks KARAKTER kemunculan pertama, atau -1.
+//
+// Isi teks_cari() di pustaka/teks.idk. Versi .idk memanggil potong() per
+// posisi, dan potong() O(n) pada teks non-ASCII, jadi pencariannya O(n^2):
+// satu unggahan gambar 50 KB menahan server belasan detik.
+Value nativeFnTeksCari(int argCount, Value* args) {
+    if (argCount != 2 || !IS_STRING(args[0]) || !IS_STRING(args[1])) {
+        nativeRaiseKelas(vm.galatTipe, "teks_cari() memerlukan (teks, teks)");
+        return KOSONG_VAL;
+    }
+    ObjString* s = AS_STRING(args[0]);
+    ObjString* cari = AS_STRING(args[1]);
+    if (cari->length == 0) return INT_VAL(0);
+    int posisi = cariByte(s, 0, cari);
+    if (posisi < 0 || s->charCount == s->length) return INT_VAL(posisi);
+    int indeks = 0;
+    for (int i = 0; i < posisi; i++) {
+        if (((unsigned char)s->chars[i] & 0xC0) != 0x80) indeks++;
+    }
+    return INT_VAL(indeks);
+}
+
+// _teks_pisah(teks, pemisah, maks) -> daftar bagian; maks < 0 = tanpa batas,
+// selain itu paling banyak `maks` pemisahan (seperti str.split di Python).
+//
+// Memotong per BYTE, linear. Itu juga syarat kebenaran untuk badan biner:
+// potong() menghitung karakter, sehingga berkas yang diawali byte 0x80..0xBF
+// (semua PNG: 0x89) kehilangan byte itu di batas pemotongan.
+Value nativeFnTeksPisah(int argCount, Value* args) {
+    if (argCount != 3 || !IS_STRING(args[0]) || !IS_STRING(args[1]) || !IS_INT(args[2])) {
+        nativeRaiseKelas(vm.galatTipe, "teks_pisah() memerlukan (teks, teks, bulat)");
+        return KOSONG_VAL;
+    }
+    ObjString* s = AS_STRING(args[0]);
+    ObjString* pemisah = AS_STRING(args[1]);
+    int64_t sisa = AS_INT(args[2]);
+    ObjList* hasil = newList();
+    push(OBJ_VAL(hasil));
+    int mulai = 0;
+    while (pemisah->length > 0 && sisa != 0) {
+        int posisi = cariByte(s, mulai, pemisah);
+        if (posisi < 0) break;
+        Value bagian = OBJ_VAL(copyString(s->chars + mulai, posisi - mulai));
+        push(bagian);
+        writeValueArray(&hasil->items, bagian);
+        pop();
+        mulai = posisi + pemisah->length;
+        if (sisa > 0) sisa--;
+    }
+    Value ekor = OBJ_VAL(copyString(s->chars + mulai, s->length - mulai));
+    push(ekor);
+    writeValueArray(&hasil->items, ekor);
+    pop();
+    pop();
+    return OBJ_VAL(hasil);
+}
+
+// _teks_pangkas(teks) -> tanpa spasi, tab, dan baris baru di kedua ujung.
+// Per byte: teks[i] O(n) pada teks non-ASCII, sehingga satu header berisi
+// 60 KB spasi dan satu huruf non-ASCII pernah menahan server 2 detik.
+Value nativeFnTeksPangkas(int argCount, Value* args) {
+    if (argCount != 1 || !IS_STRING(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "teks_pangkas() memerlukan (teks)");
+        return KOSONG_VAL;
+    }
+    ObjString* s = AS_STRING(args[0]);
+    int awal = 0;
+    int akhir = s->length;
+    while (awal < akhir && strchr(" \t\r\n", s->chars[awal]) != NULL && s->chars[awal] != '\0') awal++;
+    while (akhir > awal && strchr(" \t\r\n", s->chars[akhir - 1]) != NULL && s->chars[akhir - 1] != '\0') akhir--;
+    return OBJ_VAL(copyString(s->chars + awal, akhir - awal));
+}
+
+// _teks_bita(teks) -> daftar byte mentah teks. Isi bita.ke_bita(): ord() per
+// karakter membaca byte non-UTF-8 (gambar unggahan) sebagai titik kode lain.
+Value nativeFnTeksBita(int argCount, Value* args) {
+    if (argCount != 1 || !IS_STRING(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "ke_bita() memerlukan (teks)");
+        return KOSONG_VAL;
+    }
+    ObjString* s = AS_STRING(args[0]);
+    ObjList* hasil = newList();
+    push(OBJ_VAL(hasil));
+    for (int i = 0; i < s->length; i++) {
+        writeValueArray(&hasil->items, INT_VAL((unsigned char)s->chars[i]));
+    }
+    pop();
+    return OBJ_VAL(hasil);
+}
+
+static int nilaiHeksa(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// Panjang urutan UTF-8 sah (RFC 3629) di awal s, atau 0. Bentuk overlong,
+// surrogate, dan kode di atas U+10FFFF tidak sah.
+static int urutanUtf8Sah(const unsigned char* s, int n) {
+    if (s[0] < 0x80) return 1;
+    int lebar = s[0] >= 0xC2 && s[0] < 0xE0 ? 2
+              : s[0] >= 0xE0 && s[0] < 0xF0 ? 3
+              : s[0] >= 0xF0 && s[0] < 0xF5 ? 4 : 0;
+    if (lebar == 0 || lebar > n) return 0;
+    for (int i = 1; i < lebar; i++) {
+        if ((s[i] & 0xC0) != 0x80) return 0;
+    }
+    if (s[0] == 0xE0 && s[1] < 0xA0) return 0;
+    if (s[0] == 0xED && s[1] >= 0xA0) return 0;
+    if (s[0] == 0xF0 && s[1] < 0x90) return 0;
+    if (s[0] == 0xF4 && s[1] >= 0x90) return 0;
+    return lebar;
+}
+
+// _dekode_persen(teks) -> teks dengan '+' menjadi spasi dan %XX didekode
+// sebagai BYTE lalu dibaca sebagai UTF-8, seperti urllib.parse.unquote_plus.
+// %XX yang bukan heksa dibiarkan; byte yang bukan UTF-8 sah menjadi U+FFFD,
+// jadi hasilnya selalu teks sah untuk templat maupun basis data.
+Value nativeFnDekodePersen(int argCount, Value* args) {
+    if (argCount != 1 || !IS_STRING(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_dekode_persen() memerlukan (teks)");
+        return KOSONG_VAL;
+    }
+    ObjString* s = AS_STRING(args[0]);
+    unsigned char* bita = malloc((size_t)s->length + 1);
+    if (bita == NULL) {
+        nativeRaise("_dekode_persen(): kehabisan memori");
+        return KOSONG_VAL;
+    }
+    int n = 0;
+    for (int i = 0; i < s->length; i++) {
+        char c = s->chars[i];
+        if (c == '%' && i + 2 < s->length) {
+            int tinggi = nilaiHeksa(s->chars[i + 1]);
+            int rendah = nilaiHeksa(s->chars[i + 2]);
+            if (tinggi >= 0 && rendah >= 0) {
+                bita[n++] = (unsigned char)(tinggi * 16 + rendah);
+                i += 2;
+                continue;
+            }
+        }
+        bita[n++] = c == '+' ? ' ' : (unsigned char)c;
+    }
+    TextBuf buf;
+    initTextBuf(&buf);
+    int mulai = 0;
+    int i = 0;
+    while (i < n) {
+        int lebar = urutanUtf8Sah(bita + i, n - i);
+        if (lebar > 0) {
+            i += lebar;
+            continue;
+        }
+        textAppend(&buf, (const char*)bita + mulai, i - mulai);
+        textAppend(&buf, "\xEF\xBF\xBD", 3);
+        mulai = ++i;
+    }
+    textAppend(&buf, (const char*)bita + mulai, n - mulai);
+    free(bita);
+    Value hasil = OBJ_VAL(copyString(buf.length > 0 ? buf.chars : "", buf.length));
+    freeTextBuf(&buf);
+    return hasil;
+}
+
 Value nativeFnKeTeks(int argCount, Value* args) {
     if (argCount != 1) {
         nativeRaiseKelas(vm.galatTipe, "ke_teks() memerlukan 1 argumen");
@@ -1463,6 +1644,34 @@ Value nativeFnBaca(int argCount, Value* args) {
     buffer[read] = '\0';
     ObjString* result = takeString(buffer, (int)read);
     return OBJ_VAL(result);
+}
+
+// _baca_potongan(berkas, n) -> paling banyak n bita dari posisi kini, "" di
+// akhir berkas. baca() memuat semua sisa berkas; unggahan butuh memori tetap.
+Value nativeFnBacaPotongan(int argCount, Value* args) {
+    if (argCount != 2 || !IS_FILE(args[0]) || !IS_INT(args[1]) ||
+        AS_INT(args[1]) < 1 || AS_INT(args[1]) > 1048576) {
+        nativeRaiseKelas(vm.galatTipe, "_baca_potongan() memerlukan (berkas, 1..1048576)");
+        return KOSONG_VAL;
+    }
+    ObjFile* file = AS_FILE(args[0]);
+    if (!file->isOpen || file->handle == NULL) {
+        nativeRaise("_baca_potongan() pada berkas yang sudah tertutup");
+        return KOSONG_VAL;
+    }
+    int n = (int)AS_INT(args[1]);
+    char* buffer = ALLOCATE(char, n + 1);
+    size_t terbaca = fread(buffer, 1, (size_t)n, (FILE*)file->handle);
+    // Galat baca bukan akhir berkas: menyamakannya memotong unggahan diam-diam.
+    bool gagal = ferror((FILE*)file->handle) != 0;
+    buffer[terbaca] = '\0';
+    ObjString* hasil = gagal ? NULL : copyString(buffer, (int)terbaca);
+    FREE_ARRAY(char, buffer, n + 1);
+    if (gagal) {
+        nativeRaiseKelas(vm.galatOS, "gagal membaca berkas");
+        return KOSONG_VAL;
+    }
+    return OBJ_VAL(hasil);
 }
 
 Value nativeFnBacaBaris(int argCount, Value* args) {
@@ -2119,6 +2328,58 @@ Value nativeFnTlsMulai(int argCount, Value* args) {
     return KOSONG_VAL;
 }
 
+// _tls_mulai_sesi(soket, induk) -> kosong. TLS untuk protokol dengan dua
+// koneksi ke satu server (FTPS). `induk` berupa teks: soket ini kanal kendali
+// ke host itu, dan sesinya disimpan. `induk` berupa soket: soket ini kanal
+// data yang meneruskan sesi kanal kendali tersebut. Banyak server FTPS
+// (vsftpd dan ProFTPD secara bawaan) menolak kanal data tanpa sesi yang
+// diteruskan, sebab itulah bukti kedua koneksi milik klien yang sama.
+Value nativeFnTlsMulaiSesi(int argCount, Value* args) {
+    if (argCount != 2 || !IS_SOCKET(args[0]) || !(IS_STRING(args[1]) || IS_SOCKET(args[1]))) {
+        nativeRaiseKelas(vm.galatTipe, "_tls_mulai_sesi() memerlukan (soket, teks | soket)");
+        return KOSONG_VAL;
+    }
+    ObjSocket* sock = AS_SOCKET(args[0]);
+    if (!sock->isOpen || sock->tls != NULL) {
+        nativeRaise("_tls_mulai_sesi() memerlukan soket terbuka yang belum memakai TLS");
+        return KOSONG_VAL;
+    }
+    char galat[256];
+    galat[0] = '\0';
+    IndkTls* tls = IS_STRING(args[1])
+        ? indkTlsMulaiInduk(sock->fd, AS_CSTRING(args[1]), galat, sizeof(galat))
+        : indkTlsMulaiAnak(sock->fd, AS_SOCKET(args[1])->tls, galat, sizeof(galat));
+    if (tls == NULL) {
+        nativeRaiseKelas(vm.galatOS, "%s", galat);
+        return KOSONG_VAL;
+    }
+    sock->tls = tls;
+    return KOSONG_VAL;
+}
+
+// _soket_akhiri_tulis(soket) -> kosong. Memberi tahu lawan bahwa kiriman
+// sudah selesai (close_notify + FIN) sambil tetap bisa membaca. Menutup soket
+// yang masih punya data masuk belum terbaca (mis. tiket sesi TLS 1.3) membuat
+// OS mengirim RST, dan ekor unggahan yang belum dibaca server ikut hilang.
+Value nativeFnSoketAkhiriTulis(int argCount, Value* args) {
+    if (argCount != 1 || !IS_SOCKET(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_soket_akhiri_tulis() memerlukan soket");
+        return KOSONG_VAL;
+    }
+    ObjSocket* sock = AS_SOCKET(args[0]);
+    if (!sock->isOpen) {
+        nativeRaise("_soket_akhiri_tulis() pada soket yang sudah tertutup");
+        return KOSONG_VAL;
+    }
+    indkTlsAkhiriTulis(sock->tls);
+#ifdef _WIN32
+    shutdown((indk_socket_t)sock->fd, SD_SEND);
+#else
+    shutdown((indk_socket_t)sock->fd, SHUT_WR);
+#endif
+    return KOSONG_VAL;
+}
+
 // soket_terima(server) -> soket klien (blocking sampai ada koneksi).
 Value nativeFnSoketTerima(int argCount, Value* args) {
     if (argCount != 1) {
@@ -2238,7 +2499,10 @@ Value nativeFnSoketBaca(int argCount, Value* args) {
         return KOSONG_VAL;
     }
     buffer[received] = '\0';
-    ObjString* result = takeString(buffer, received);
+    // Disalin seukuran datanya: menyerahkan `buffer` membuat potongan 2 byte
+    // menahan 64 KB, dan klien yang menetes menghabiskan memori server.
+    ObjString* result = copyString(buffer, received);
+    FREE_ARRAY(char, buffer, cap);
     return OBJ_VAL(result);
 }
 

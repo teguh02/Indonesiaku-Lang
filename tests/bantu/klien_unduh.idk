@@ -60,6 +60,17 @@ cetak("batal       :", galat_dari(DASAR + "/biner", D + "/batal.bin", kosong, ko
 
 cetak("batas waktu :", galat_dari(DASAR + "/diam", D + "/diam.bin", kosong, kosong, kosong, salah, 0.5))
 
+# Pemisah khas Windows. Di POSIX "\\" bagian sah dari nama, jadi di sana
+# yang diuji tetap "/".
+variabel DW = ganti(D, "/", "\\") + "\\" jika "\\" dalam jalur_indk() selain D + "/"
+buat_direktori(D + "/sub")
+variabel sub = DW + ("sub\\" jika "\\" dalam jalur_indk() selain "sub/")
+untuk lanjut_ dalam [salah, benar] {
+    variabel h = jaringan.unduh(DASAR + "/biner", sub + "w.bin", timpa=benar, lanjutkan=lanjut_)
+    cetak("jalur OS    :", h["jalur"] == sub + "w.bin", h["sha256"] == HARAPAN, isi_direktori(D + "/sub"))
+}
+berkas.hapus_direktori_bertingkat(D + "/sub")
+
 # Tidak boleh ada berkas parsial atau sementara yang tertinggal.
 cetak("isi akhir   :", isi_direktori(D))
 berkas.hapus_direktori_bertingkat(D)

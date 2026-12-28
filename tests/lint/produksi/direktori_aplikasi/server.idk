@@ -1,0 +1,3 @@
+impor rute
+dari umum impor waktu_kini
+cetak(rute.pasang(), waktu_kini())

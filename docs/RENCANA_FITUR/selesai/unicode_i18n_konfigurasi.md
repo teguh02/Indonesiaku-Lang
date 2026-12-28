@@ -154,7 +154,7 @@ cetak(unicode.pangkas(chr(0x3000) + "teks" + chr(0xA0)))
   `proses`/`pembaruan`. Langkah berikut: ekstrak ke `pustaka/toml.idk`
   (paket mengimpornya), lalu daftarkan `.toml` di `konfigurasi.muat` (saat
   ini `.toml` ditolak dengan pesan jelas). Tidak menulis pengurai kedua.
-- **YAML:** ditunda. Spesifikasi YAML 1.2 besar (anchor/alias → bom
+- **YAML:** ditunda *(kini selesai sebagai subset aman, lihat `yaml.md`)*. Spesifikasi YAML 1.2 besar (anchor/alias → bom
   "billion laughs", tag, multi-dokumen, gaya blok/alir); subset kecil yang
   tidak mengikuti spesifikasi akan membaca berkas nyata secara keliru tanpa
   galat. Pilihan aman berikutnya: subset terdokumentasi tanpa anchor/tag,

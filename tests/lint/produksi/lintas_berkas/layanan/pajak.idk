@@ -1,0 +1,3 @@
+fungsi tarif() { kembalikan 1 }
+fungsi tarif_lama() { kembalikan 2 }
+fungsi _rahasia() { kembalikan 3 }

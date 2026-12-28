@@ -1,0 +1,182 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien untuk tests/ftp_server.sh. argumen[0]: folder kerja berisi port.json.
+# Mencetak satu baris per kasus; "H" menggantikan nama host.
+
+impor ftp
+impor "pustaka/json.idk"
+impor berkas
+
+variabel D = argumen[0]
+variabel PORT = json_urai(baca_semua(D + "/port.json"))
+variabel SANDI = "S4ndi-R4hasia!"
+
+fungsi klien(nama, host = "localhost", detik = 5) {
+    kembalikan ftp.Klien(host, port=PORT[nama], pengguna="toko", sandi=SANDI, batas_waktu=detik,
+                         keamanan="polos" jika nama dalam ["polos", "nlst", "dos"] selain "tls")
+}
+
+fungsi nama_galat(e) {
+    untuk pasangan dalam [(ftp.GalatAutentikasiFtp, "autentikasi"), (ftp.GalatBalasanFtp, "balasan"),
+                        (ftp.GalatKeamananFtp, "keamanan"), (ftp.GalatSambunganFtp, "sambungan"),
+                        (ftp.GalatTransferFtp, "transfer"), (GalatNilai, "nilai"), (GalatOS, "OS")] {
+        jika adalah_instansi(e, pasangan[0]) {
+            kembalikan pasangan[1]
+        }
+    }
+    kembalikan "LAIN"
+}
+
+# kasus_galat(label, f): f harus gagal; jenis dan pesannya dicetak.
+fungsi kasus_galat(label, f) {
+    coba {
+        f()
+        cetak(label, "-> TIDAK GAGAL")
+    } kecuali Galat sebagai e {
+        cetak(label, "->", nama_galat(e), ganti(ganti(e.pesan, "localhost", "H"), D, "D"))
+    }
+}
+
+fungsi dengan_klien(nama, f, detik = 5) {
+    dengan klien(nama, "localhost", detik) sebagai k {
+        kembalikan f(k)
+    }
+}
+
+fungsi ringkas(isi) {
+    kembalikan [f"{e['nama']}|{e['jenis']}|{e['ukuran']}|{e['waktu_ubah']}" untuk e dalam isi]
+}
+
+jika panjang(argumen) > 1 {
+    kasus_galat("CA lain", fungsi() { klien("tls13").sambung() })
+    keluar(0)
+}
+
+variabel besar = D + "/unggah ☕.bin"
+
+fungsi alur_penuh(nama) {
+    dengan klien(nama) sebagai k {
+        cetak(nama, "daftar:", ringkas(k.daftar("/")))
+        variabel h = k.unduh("/besar.bin", besar, timpa=benar)
+        cetak("  unduh:", h["ukuran"], h["sha256"] == berkas.sha256(besar))
+        variabel lapor = []
+        cetak("  unggah:", k.unggah(besar, "/baru.bin", kemajuan=fungsi(n, total) { lapor.tambah((n, total)) }), lapor[-1], k.ukuran("/baru.bin"))
+        k.unduh("/baru.bin", D + "/balik.bin", sha256=huruf_besar(h["sha256"]))
+        cetak("  bolak-balik sama:", berkas.sha256(D + "/balik.bin") == h["sha256"])
+        hapus_berkas(D + "/balik.bin")
+        k.buat_direktori("/sub baru")
+        k.ganti_nama("/baru.bin", "/akhir.bin")
+        k.hapus("/akhir.bin")
+        cetak("  kosong:", k.unduh("/kosong", D + "/kosong.bin")["ukuran"], k.unggah(D + "/kosong.bin", "/k2"))
+        hapus_berkas(D + "/kosong.bin")
+        kasus_galat("  hapus lagi", fungsi() { k.hapus("/akhir.bin") })
+        cetak("  masih tersambung:", k.ukuran("/a b.txt"))
+    }
+}
+
+alur_penuh("tls13")
+alur_penuh("tls12")
+
+fungsi mode_polos() {
+    # 127.0.0.1: PASV hanya untuk IPv4.
+    dengan klien("polos", "127.0.0.1") sebagai k {
+        cetak("LIST unix:", ringkas(k.daftar("/")))
+        k.unduh("/a b.txt", D + "/a.txt")
+        cetak("PASV ke host lain:", baca_semua(D + "/a.txt"))
+        hapus_berkas(D + "/a.txt")
+        # Pemisah Windows; di POSIX "\\" bukan pemisah, jadi "/" tetap dipakai.
+        variabel tujuan = ganti(D, "/", "\\") + "\\b.txt" jika "\\" dalam jalur_indk() selain D + "/b.txt"
+        cetak("tujuan khas OS:", k.unduh("/a b.txt", tujuan)["ukuran"])
+        hapus_berkas(D + "/b.txt")
+    }
+    cetak("LIST dos:", dengan_klien("dos", fungsi(k) { kembalikan ringkas(k.daftar()) }))
+    cetak("NLST:", dengan_klien("nlst", fungsi(k) { kembalikan ringkas(k.daftar("-R")) }))
+    dengan ftp.Klien("127.0.0.1", port=PORT["anonim"], keamanan="polos") sebagai k {
+        cetak("anonim:", k.ukuran("/a b.txt"))
+    }
+}
+mode_polos()
+
+fungsi keamanan() {
+    kasus_galat("tanpa AUTH TLS", fungsi() { klien("tanpa_auth").sambung() })
+    kasus_galat("sisipan AUTH TLS", fungsi() { klien("injeksi").sambung() })
+    kasus_galat("nama sertifikat", fungsi() { klien("tls13", "127.0.0.1").sambung() })
+    kasus_galat("PROT ditolak", fungsi() { klien("prot_tolak").sambung() })
+    kasus_galat("auth gagal", fungsi() { klien("auth_gagal").sambung() })
+    kasus_galat("gema sandi", fungsi() { dengan_klien("gema", fungsi(k) { k.hapus("/x") }) })
+    kasus_galat("nama jahat", fungsi() { dengan_klien("nama_jahat", fungsi(k) { k.daftar() }) })
+    dengan klien("tls13") sebagai k {
+        untuk j dalam ["/a\r\nDELE /b", "/a\nb", "/a\tb", ""] {
+            kasus_galat("sisipan CRLF", fungsi() { k.hapus(j) })
+        }
+        kasus_galat("sisipan ganti", fungsi() { k.ganti_nama("/a b.txt", "/b\r\nDELE /c") })
+        cetak("  tidak ada yang terkirim:", k.ukuran("/a b.txt"))
+    }
+}
+keamanan()
+
+fungsi unduhan_gagal() {
+    variabel t = D + "/tujuan"
+    tulis_semua(t, "lama")
+    fungsi ke_t(jauh, maks = kosong, kemajuan = kosong, sha = kosong) {
+        kembalikan fungsi(k) { k.unduh(jauh, t, timpa=benar, maks_ukuran=maks, kemajuan=kemajuan, sha256=sha) }
+    }
+    kasus_galat("putus di tengah", fungsi() { dengan_klien("putus", ke_t("/besar.bin")) })
+    kasus_galat("tanpa close_notify", fungsi() { dengan_klien("potong_tls", ke_t("/besar.bin")) })
+    kasus_galat("terpotong tanpa SIZE", fungsi() { dengan_klien("potong_tanpa_size", ke_t("/besar.bin")) })
+    kasus_galat("kurang dari SIZE", fungsi() { dengan_klien("pendek", ke_t("/a b.txt")) })
+    kasus_galat("data diam", fungsi() { dengan_klien("diam_data", ke_t("/a b.txt"), 0.5) })
+    kasus_galat("maks SIZE", fungsi() { dengan_klien("tls13", ke_t("/besar.bin", 1000)) })
+    kasus_galat("maks aliran", fungsi() { dengan_klien("tanpa_batas", ke_t("/besar.bin", 100000)) })
+    kasus_galat("batal", fungsi() { dengan_klien("tls13", ke_t("/a b.txt", kosong, fungsi(n, total) { kembalikan salah })) })
+    kasus_galat("perintah di kemajuan", fungsi() { dengan_klien("tls13", fungsi(k) {
+        k.unduh("/a b.txt", t, timpa=benar, kemajuan=fungsi(n, total) { k.ukuran("/a b.txt") })
+    }) })
+    kasus_galat("tutup di kemajuan", fungsi() { dengan_klien("tls13", fungsi(k) {
+        k.unduh("/a b.txt", t, timpa=benar, kemajuan=fungsi(n, total) { k.tutup() })
+    }) })
+    kasus_galat("sha salah", fungsi() { dengan_klien("tls13", ke_t("/a b.txt", kosong, kosong, "0" * 64)) })
+    kasus_galat("tidak ada", fungsi() { dengan_klien("tls13", ke_t("/hilang")) })
+    kasus_galat("sudah ada", fungsi() { dengan_klien("tls13", fungsi(k) { k.unduh("/a b.txt", t) }) })
+    cetak("tujuan tetap:", baca_semua(t))
+    cetak("lengkap tanpa close_notify:", dengan_klien("tanpa_notify", fungsi(k) { kembalikan k.unduh("/a b.txt", t, timpa=benar)["ukuran"] }))
+    hapus_berkas(t)
+}
+unduhan_gagal()
+
+fungsi unggahan_gagal() {
+    kasus_galat("disk penuh", fungsi() { dengan_klien("penuh", fungsi(k) { k.unggah(besar, "/x") }) })
+    kasus_galat("STOR ditolak", fungsi() { dengan_klien("tolak", fungsi(k) { k.unggah(besar, "/x") }) })
+    kasus_galat("unggah macet", fungsi() { dengan_klien("diam_unggah", fungsi(k) { k.unggah(besar, "/x") }, 1) })
+    kasus_galat("unggah direktori", fungsi() { dengan_klien("tls13", fungsi(k) { k.unggah(D, "/x") }) })
+    kasus_galat("maks unggah", fungsi() { dengan_klien("tls13", fungsi(k) { k.unggah(besar, "/x", maks_ukuran=10) }) })
+    dengan klien("tls13") sebagai k {
+        kasus_galat("batal unggah", fungsi() { k.unggah(besar, "/x", kemajuan=fungsi(n, total) { kembalikan salah }) })
+        kasus_galat("sesudah batal", fungsi() { k.ukuran("/x") })
+        cetak("  tersambung lagi:", k.sambung().ukuran("/a b.txt"))
+    }
+}
+unggahan_gagal()
+
+fungsi protokol() {
+    kasus_galat("bukan FTP", fungsi() { klien("bukan_ftp").sambung() })
+    kasus_galat("diam", fungsi() { klien("diam", "localhost", 0.5).sambung() })
+    kasus_galat("handshake macet", fungsi() { klien("diam_tls", "localhost", 0.5).sambung() })
+    kasus_galat("menetes", fungsi() { klien("menetes", "localhost", 1).sambung() })
+    kasus_galat("berbelit", fungsi() { klien("berbelit").sambung() })
+    kasus_galat("port rusak", fungsi() { dengan_klien("port_rusak", fungsi(k) { k.daftar() }) })
+    kasus_galat("balasan liar", fungsi() {
+        dengan_klien("lebih_awal", fungsi(k) {
+            k.buat_direktori("/x")
+            k.buat_direktori("/y")
+            k.buat_direktori("/z")
+        })
+    })
+    kasus_galat("belum tersambung", fungsi() { klien("tls13").daftar() })
+}
+protokol()
+hapus_berkas(besar)

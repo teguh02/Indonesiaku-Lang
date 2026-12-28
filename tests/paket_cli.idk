@@ -335,9 +335,13 @@ fungsi uji_path_transitif() {
     h = pkt(app2, ["daftar"])
     lapor(berisi(h.keluaran, "dasar  (dependensi tidak langsung)"), "daftar menandai dependensi tidak langsung", h.keluaran)
 
+    # Bandingkan isi utuh: mencari "v2" pernah cocok dengan nama folder
+    # sementara yang acak, karena path repo ikut tertulis di manifest.
+    variabel p_manifest = jalur.gabung(app2, "indonesiaku.toml")
+    variabel manifest_awal = baca_semua(p_manifest)
     h = pkt(app2, ["tambah", "dasar", "--git", dasar, "--tag", "v2"])
     lapor(h.kode_keluar == 1 dan berisi(h.galat, "konflik dependensi 'dasar'"), "konflik versi ditolak", h.galat)
-    lapor(!berisi(baca_semua(jalur.gabung(app2, "indonesiaku.toml")), "v2"), "manifest dikembalikan sesudah gagal")
+    lapor(baca_semua(p_manifest) == manifest_awal, "manifest dikembalikan sesudah gagal")
 
     variabel nakal = buat_repo("nakal", {
         "nakal.idk": "variabel X = 1\n",

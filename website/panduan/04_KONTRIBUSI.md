@@ -158,6 +158,7 @@ Indonesiaku/
 ├── website/               # Situs dokumentasi + panduan pengguna
 │   ├── index.html
 │   ├── docs.html          # Markdown reader (array DOCS)
+│   ├── referensi/         # Referensi API (katalog.json + halaman)
 │   ├── assets/
 │   └── panduan/           # Panduan pengguna (README, 01..07)
 ├── docs/                  # Perencanaan bahasa (internal)

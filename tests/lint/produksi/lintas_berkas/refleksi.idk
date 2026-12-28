@@ -1,0 +1,2 @@
+fungsi lewat_nama() { kembalikan 1 }
+fungsi juga_publik() { kembalikan 2 }

@@ -1,0 +1,7 @@
+utama.idk:1  peringatan: variabel global 'MATI' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:2  peringatan: variabel global 'hanya_ditulis' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:8  peringatan: variabel global 'ditulis_fungsi' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+utama.idk:18  peringatan: fungsi 'mati' tidak pernah dipakai; hapus, atau tandai '# periksa: abai'
+utama.idk:24  peringatan: variabel global 'hanya_di_mati' hanya dipakai kode yang juga tidak terpakai; hapus, atau awali namanya dengan '_'
+utama.idk:33  peringatan: variabel lokal 'lokal_mati' tidak pernah dipakai; hapus, atau awali namanya dengan '_'
+6 temuan

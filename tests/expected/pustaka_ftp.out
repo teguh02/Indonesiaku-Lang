@@ -1,0 +1,12 @@
+fungsi
+tls 21 30
+Klien(): keamanan harus "tls" atau "polos"
+Klien(): port harus bulat 1-65535, bukan 0
+Klien(): host harus teks tidak kosong tanpa spasi
+Klien(): batas_waktu harus angka minimal 0.01 detik
+Klien(): pengguna dan sandi harus diisi keduanya (variabel lingkungan belum disetel?)
+Klien(): pengguna dan sandi harus teks tidak kosong tanpa karakter kontrol
+hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\nDELE /b"
+unduh(): maks_ukuran harus bilangan bulat >= 0, bukan -1
+klien FTP belum tersambung atau koneksinya sudah ditutup; panggil sambung()
+benar benar
