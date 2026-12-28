@@ -13,5 +13,5 @@ tersambung lagi: 1
 kanal data dari 127.0.0.1 terputus: soket_baca() pada soket yang sudah tertutup
 tersambung: salah []
 == kemajuan() milik pemakainya sendiri
-klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()
+benar klien FTP sedang mentransfer; jangan memanggil metodenya dari kemajuan()
 unduh "besar": dibatalkan setelah 10 bita

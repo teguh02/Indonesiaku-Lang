@@ -517,6 +517,10 @@ kelas Klien {
 
     # sambung() -> diri, siap dipakai: TLS, login, dan mode biner selesai.
     sambung() {
+        # Sudah tersambung: tidak ada yang dikirim, jadi boleh dari kemajuan().
+        jika diri._dipakai dan diri._pemakai adalah _tugas_kini() dan diri._soket bukan adalah kosong {
+            kembalikan diri
+        }
         kembalikan diri._sendirian(fungsi() { kembalikan diri._sambung() })
     }
 

@@ -118,7 +118,7 @@ fungsi uji() {
 
         cetak("== kemajuan() milik pemakainya sendiri")
         f.sambung()
-        fungsi curang(sudah, total) { cetak(hasil(fungsi() { kembalikan f.ukuran("satu") })); kembalikan salah }
+        fungsi curang(sudah, total) { cetak(f.sambung() adalah f, hasil(fungsi() { kembalikan f.ukuran("satu") })); kembalikan salah }
         cetak(hasil(fungsi() { kembalikan f.unduh("besar", lokal, timpa=benar, kemajuan=curang) }))
         layanan.batalkan()
     })
