@@ -2819,7 +2819,7 @@ Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Be
 
 ### ASN — Tugas kooperatif (Fase 20)
 
-#### ASN-01 — Modul `asinkron`: kelompok, galat pertama, batas waktu, pembatalan
+#### ASN-01 — Modul `asinkron`: kelompok, galat pertama, batas waktu, pembatalan (sejak 1.10.0)
 
 Berkas `ASN-01.idk`:
 
@@ -2878,7 +2878,7 @@ batas_waktu() melewati batas 0.05 detik
 bukan turunan Galat
 ```
 
-#### ASN-02 — Klien lambat tidak menahan klien lain (soket di satu proses)
+#### ASN-02 — Klien lambat tidak menahan klien lain (soket di satu proses) (sejak 1.10.0)
 
 Berkas `ASN-02.idk`:
 
@@ -2929,7 +2929,7 @@ halo lambat
 
 Perlu sekitar 1 detik. Port 127.0.0.1 mulai 18700 dipakai; bila terpakai, port berikutnya dicoba.
 
-#### ASN-03 — Server web serentak: klien diam, dan penutupan yang rapi
+#### ASN-03 — Server web serentak: klien diam, dan penutupan yang rapi (sejak 1.10.0)
 
 Berkas `ASN-03.idk`:
 
@@ -2996,7 +2996,7 @@ dilayani: 5
 
 Perlu sekitar 5 detik: klien yang diam diputus 5 detik sesudah `berhenti()`. Memakai port 127.0.0.1:18720.
 
-#### ASN-04 — Satu koneksi database hanya untuk satu tugas
+#### ASN-04 — Satu koneksi database hanya untuk satu tugas (sejak 1.10.0)
 
 Berkas `ASN-04.idk`:
 
@@ -3044,7 +3044,7 @@ batas waktu, koneksi hidup: salah
 
 Memakai port 127.0.0.1:18721.
 
-#### ASN-05 — Transaksi SQLite hanya untuk tugas yang membukanya
+#### ASN-05 — Transaksi SQLite hanya untuk tugas yang membukanya (sejak 1.10.0)
 
 Berkas `ASN-05.idk`:
 
@@ -3088,7 +3088,7 @@ db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya
 [{"isi": "sesudahnya"}]
 ```
 
-#### ASN-06 — Satu `surel.Klien` hanya untuk satu tugas
+#### ASN-06 — Satu `surel.Klien` hanya untuk satu tugas (sejak 1.10.0)
 
 Berkas `ASN-06.idk`:
 
@@ -3140,7 +3140,7 @@ Klien surel sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
 
 Memakai port 127.0.0.1:18722.
 
-#### ASN-07 — Satu `mqtt.Klien` hanya untuk satu tugas
+#### ASN-07 — Satu `mqtt.Klien` hanya untuk satu tugas (sejak 1.10.0)
 
 Berkas `ASN-07.idk`:
 
@@ -3190,7 +3190,7 @@ benar
 
 Memakai port 127.0.0.1:18723.
 
-#### ASN-08 — Satu `ftp.Klien` hanya untuk satu tugas
+#### ASN-08 — Satu `ftp.Klien` hanya untuk satu tugas (sejak 1.10.0)
 
 Berkas `ASN-08.idk`:
 
@@ -3244,7 +3244,7 @@ PERINGATAN: FTP polos ke 127.0.0.1: sandi dan isi berkas bisa dibaca siapa pun d
 
 Memakai port 127.0.0.1:18724.
 
-#### ASN-09 — Menunggu kunci SQLite tidak menahan tugas lain
+#### ASN-09 — Menunggu kunci SQLite tidak menahan tugas lain (sejak 1.10.0)
 
 Berkas `ASN-09.idk`:
 
@@ -3937,8 +3937,8 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (sejak 1.9.0) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
 | OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
 | OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
-| OTO-51 | `asinkron_acak.sh` | `asinkron_acak.sh: SEMUA LULUS (60 benih)` — modul `asinkron` dengan urutan giliran dikocok |
-| OTO-52 | `web_serentak_server.sh` | `web_serentak_server: N lulus, 0 gagal` — `app.jalankan(serentak=)`: 1000 koneksi, penutupan, dan (Linux) kebocoran. `N` berbeda per OS |
+| OTO-51 | `asinkron_acak.sh` (sejak 1.10.0) | `asinkron_acak.sh: SEMUA LULUS (60 benih)` — modul `asinkron` dengan urutan giliran dikocok |
+| OTO-52 | `web_serentak_server.sh` (sejak 1.10.0) | `web_serentak_server: N lulus, 0 gagal` — `app.jalankan(serentak=)`: 1000 koneksi, penutupan, dan (Linux) kebocoran. `N` berbeda per OS |
 
 ## 6. Uji khusus Windows
 
@@ -4415,6 +4415,7 @@ Temuan tingkat sedang yang paling berdampak (lengkapnya di lampiran):
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
+| — | 1.10.0 | `Indonesiaku-Setup-1.10.0.exe` + `indk-windows.zip` (tag `v1.10.0`) | — | ⬜ belum diuji |
 | 2026-12-29 | 1.9.0 | `Indonesiaku-Setup-1.9.0.exe` + `indk-windows.zip` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di Windows 11 | 🟨 sebagian, hanya `indk-windows.zip`: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** (bagian pertama OTO-01), HTTPS ke server publik dengan `INDK_CA_BUNDLE`. Installer ⬜ belum dipasang; katalog bagian 4, CLI, dan sisa OTO/WIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `Indonesiaku-Setup-1.8.0.exe` + `indk-windows.zip` (tag `v1.8.0`) | — | ⬜ belum diuji. Prioritas: CLI-15/16 dan OTO-15 (`indk paket`), modul baru Fase 17–25 |
 | — | 1.7.0 | `Indonesiaku-Setup-1.7.0.exe` + `indk-windows.zip` (tag `v1.7.0`) | — | ⬜ belum diuji. Prioritas: SSR-TPL-03 (templat lanjutan) |
