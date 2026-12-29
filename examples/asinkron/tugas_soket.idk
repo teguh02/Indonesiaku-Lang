@@ -70,14 +70,20 @@ fungsi baca_semua(s, n) {
     }
     kembalikan total
 }
-# Kedua sisi menulis dulu: soket yang memblokir akan saling mengunci di sini.
+# Kedua sisi menulis selagi membaca, masing-masing di tugas sendiri. Pengiriman
+# yang memblokir akan mengunci di sini begitu buffer kernel penuh. Menulis
+# semuanya dulu baru membaca bukan pilihan: bila buffernya lebih kecil dari
+# datanya, kedua sisi saling menunggu selamanya.
+fungsi tukar(s) {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        t = k.mulai(fungsi() { kembalikan soket_tulis(s, BESAR) })
+        n = baca_semua(s, panjang(BESAR))
+        kembalikan [t.tunggu() == panjang(BESAR), n]
+    })
+}
 cetak(serentak(2, fungsi(s) {
-    soket_tulis(s, BESAR)
-    cetak("server menerima", baca_semua(s, panjang(BESAR)))
-}, fungsi(i, s) {
-    n = soket_tulis(s, BESAR)
-    kembalikan [n == panjang(BESAR), baca_semua(s, panjang(BESAR))]
-}))
+    cetak("server:", tukar(s))
+}, fungsi(i, s) { kembalikan tukar(s) }))
 
 cetak("== bita, dan daftar yang diubah selagi dikirim")
 cetak(serentak(1, fungsi(s) {
