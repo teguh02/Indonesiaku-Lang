@@ -2575,6 +2575,20 @@ Value nativeFnSoketAkhiriTulis(int argCount, Value* args) {
     return KOSONG_VAL;
 }
 
+// accept() di macOS yang gagal karena fd habis MENUTUP koneksinya; di sistem
+// lain koneksi itu tetap mengantre. Jadi di sana accept() tidak dipanggil
+// sebelum jelas ada tempat untuk fd barunya.
+static bool adaTempatFd(indk_socket_t s) {
+#ifdef __APPLE__
+    int percobaan = dup(s);
+    if (percobaan < 0) return false;
+    close(percobaan);
+#else
+    (void)s;
+#endif
+    return true;
+}
+
 // soket_terima(server) -> soket klien (blocking sampai ada koneksi).
 Value nativeFnSoketTerima(int argCount, Value* args) {
     if (argCount != 1) {
@@ -2591,8 +2605,10 @@ Value nativeFnSoketTerima(int argCount, Value* args) {
         return KOSONG_VAL;
     }
     if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
-    indk_socket_t c;
-    if (tugasBisaTunda()) {
+    indk_socket_t c = INDK_INVALID_SOCKET;
+    if (!tugasBisaTunda()) {
+        c = accept((indk_socket_t)server->fd, NULL, NULL);
+    } else if (adaTempatFd((indk_socket_t)server->fd)) {
         // Tanpa menunggu walau poll bilang siap: koneksinya bisa sudah batal
         // atau diambil tugas lain, dan accept() biasa akan menahan semuanya.
         aturTanpaTunggu((indk_socket_t)server->fd, true);
@@ -2602,8 +2618,6 @@ Value nativeFnSoketTerima(int argCount, Value* args) {
         if (belumSiap && tugasTungguSoket(server->fd, POLLIN, server->batas)) return KOSONG_VAL;
         // Windows dan BSD mewariskan mode soket server ke koneksi barunya.
         if (c != INDK_INVALID_SOCKET) aturTanpaTunggu(c, false);
-    } else {
-        c = accept((indk_socket_t)server->fd, NULL, NULL);
     }
     if (c == INDK_INVALID_SOCKET) {
         nativeRaiseKelas(vm.galatOS, "soket_terima() gagal menerima koneksi");
