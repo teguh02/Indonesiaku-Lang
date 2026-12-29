@@ -737,7 +737,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   waiting and ask `tugasBisaTunda()` first: outside a task, in a C callback, in a
   generator or in a module body it must block exactly as before. Any new opcode
   that calls `callValue()` must return `INTERPRET_TUNDA` when `vm.tunda` is set.
-  Read sockets through `bacaSoket()`. `GalatDibatalkan` is not a `Galat` on
+  Read sockets through `bacaSoket()` and send through `kirimTanpaTunggu()`:
+  macOS ignores `MSG_DONTWAIT` in `send()` once the send buffer is full, so
+  everything except Linux toggles `O_NONBLOCK`. A socket test must read while it
+  writes: Linux buffers grow to megabytes and hide a peer that writes everything
+  first, which deadlocks on macOS. `GalatDibatalkan` is not a `Galat` on
   purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
   (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
 - **A db_* native may be run again (Fase 20).** Inside a task `dbBusyHandler`
