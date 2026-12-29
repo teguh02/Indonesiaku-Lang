@@ -300,6 +300,10 @@ baca di tugas yang berbeda, seperti di golden `tugas_soket`.
 yang dilaporkan, sehingga tugas lain di soket yang sama kelaparan. Karena itu
 gelung memberi satu entri per fd dengan minat digabung, di semua OS.
 
+`accept()` macOS yang gagal karena fd habis menutup koneksinya, bukan
+mengembalikannya ke antrean. Di dalam tugas, `soket_terima()` di macOS karena itu
+memeriksa dulu apakah masih ada fd, supaya "koneksi baru ditunda" tetap benar.
+
 ## 7. Fungsi yang tetap memblokir
 
 | Operasi | V1 | V2 |
