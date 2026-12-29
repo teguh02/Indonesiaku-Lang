@@ -115,8 +115,15 @@ fungsi server_my(s) {
         jika p[0] == 22 {
             sql = bita.ke_teks(p[1:])
             berkolom = sql[:1] == "S"
-            balasan = paket(1, [0, 1, 0, 0, 0, 1 jika berkolom selain 0, 0, 0, 0, 0, 0, 0])
-            jika berkolom { balasan = balasan + paket(2, kolom) + paket(3, eof) }
+            berparameter = "?" dalam sql
+            balasan = paket(1, [0, 1, 0, 0, 0, 1 jika berkolom selain 0, 0,
+                                1 jika berparameter selain 0, 0, 0, 0, 0])
+            urut = 2
+            jika berparameter {
+                balasan = balasan + paket(2, kolom) + paket(3, eof)
+                urut = 4
+            }
+            jika berkolom { balasan = balasan + paket(urut, kolom) + paket(urut + 1, eof) }
             soket_tulis(s, balasan)
         } jika_lain p[0] == 23 {
             jeda(sql)
@@ -134,6 +141,10 @@ fungsi server_my(s) {
 }
 
 # --- uji ---
+
+kelas TeksRusak {
+    _teks_() { naikkan GalatNilai("teks rusak") }
+}
 
 # "ditolak" untuk pemakaian bersama, "putus" untuk koneksi yang sudah ditutup.
 fungsi coba_ambil(ambil, k, apa) {
@@ -184,6 +195,14 @@ fungsi uji(nama, sambung, ambil, mulai, komit) {
             selagi tidak ulang._sibuk { henti(0) }
             ulang.tutup()
             cetak("ditutup selagi menyambung:", v.tunggu(), ulang.hidup())
+        } selain {
+            # Parameter yang gagal disandikan belum mengirim apa pun, jadi
+            # koneksi dan transaksinya tetap hidup.
+            mulai(satu)
+            coba {
+                satu.ambil_satu("S?" jika nama == "mysql" selain "S$1", [TeksRusak()])
+            } kecuali Galat sebagai e { cetak("parameter rusak:", e.pesan, coba_ambil(ambil, satu, "Stetap")) }
+            coba { komit(satu) } kecuali Galat sebagai e { cetak(e.pesan) }
         }
 
         # Dibatalkan di tengah kueri: balasan yang terlambat tidak boleh

@@ -517,9 +517,30 @@ kelas Koneksi {
     }
 
     _tukar(sql, parameter) {
+        # Disandikan sebelum ada yang terkirim: galat dari _teks_ milik
+        # pemanggil tidak boleh memutus koneksi yang masih sehat.
+        variabel perintah = _gabung([[22], _teks_bita(sql)])
+        # Bitmap NULL + tipe + nilai.
+        variabel bitmap = _nol((panjang(parameter) + 7) // 8)
+        variabel tipe = daftar()
+        variabel nilai = daftar()
+        variabel ke = 0
+        untuk pv dalam parameter {
+            jika pv == kosong {
+                bitmap[ke // 8] = bitmap[ke // 8] + (2 ** (ke % 8))
+                tambah(tipe, 6)
+                tambah(tipe, 0)
+            } selain {
+                tambah(tipe, 253)
+                tambah(tipe, 0)
+                untuk x dalam _nilai_bita(pv) { tambah(nilai, x) }
+            }
+            ke = ke + 1
+        }
+
         diri._sinkron = salah
         diri.urut = 0
-        diri._kirim(_gabung([[22], _teks_bita(sql)]))
+        diri._kirim(perintah)
         variabel siap = diri._terima()
         jika siap[0] == 255 { diri._galat(siap) }
 
@@ -546,24 +567,6 @@ kelas Koneksi {
         z = 0
         selagi z < n_kolom { diri._terima(); z = z + 1 }
         jika n_kolom > 0 { diri._terima() }
-
-        # Bitmap NULL + tipe + nilai.
-        variabel bitmap = _nol((panjang(parameter) + 7) // 8)
-        variabel tipe = daftar()
-        variabel nilai = daftar()
-        variabel ke = 0
-        untuk pv dalam parameter {
-            jika pv == kosong {
-                bitmap[ke // 8] = bitmap[ke // 8] + (2 ** (ke % 8))
-                tambah(tipe, 6)
-                tambah(tipe, 0)
-            } selain {
-                tambah(tipe, 253)
-                tambah(tipe, 0)
-                untuk x dalam _nilai_bita(pv) { tambah(nilai, x) }
-            }
-            ke = ke + 1
-        }
 
         diri.urut = 0
         diri._kirim(_gabung([[23], id_stmt, [0], _le32(1), bitmap, [1],
