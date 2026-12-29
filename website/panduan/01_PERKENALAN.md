@@ -29,7 +29,7 @@ Menjadi bahasa pemrograman pertama yang fully mendukung pemrograman dalam Bahasa
 
 ## Fitur Utama
 
-### ✅ Tersedia saat ini (v1.9.0)
+### ✅ Tersedia saat ini (v1.10.0)
 
 **Tipe Data**
 - ✅ Angka (integer & float, direpresentasikan sebagai `double`)
@@ -197,11 +197,11 @@ cetak("Luas:", hitung_luas(10, 5))
 
 | Metrik | Nilai |
 |--------|-------|
-| Baris kode (`src/`, tanpa SQLite bawaan) | ~27,2K |
+| Baris kode (`src/`, tanpa SQLite bawaan) | ~28,5K |
 | Jumlah opcode VM | 87 |
-| Contoh program (`examples/`) | 255 |
-| Golden test | 223 |
-| Tes kesalahan (`tests/galat/`) | 184 |
+| Contoh program (`examples/`) | 263 |
+| Golden test | 231 |
+| Tes kesalahan (`tests/galat/`) | 189 |
 | Pustaka standar (`pustaka/`) | 56 modul — teks, daftar, matematika, kamus, json, http, web, templat, db, pg, my, csv, pola, proses, dan lainnya |
 
 ---
