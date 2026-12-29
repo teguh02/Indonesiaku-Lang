@@ -289,6 +289,13 @@ sinkron dan asinkron.
 - Galat yang tidak tertangkap disimpan di tugas dan dinaikkan di `tunggu()` atau
   kelompoknya. Tidak pernah hilang diam-diam.
 
+**Jebakan macOS.** `send()` di macOS mengabaikan `MSG_DONTWAIT` saat buffer kirim
+penuh, jadi satu pengiriman besar menghentikan seluruh gelung. Karena itu selain
+di Linux, `kirimTanpaTunggu()` menyetel `O_NONBLOCK` di sekitar `send()`. Buffer
+soket macOS juga jauh lebih kecil daripada Linux: dua sisi yang sama-sama menulis
+data besar sampai habis sebelum membaca akan saling menunggu selamanya. Tulis dan
+baca di tugas yang berbeda, seperti di golden `tugas_soket`.
+
 ## 7. Fungsi yang tetap memblokir
 
 | Operasi | V1 | V2 |
