@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Klien beban untuk server_serentak.idk:
+#   indk beban_serentak.idk PORT diam N       N klien diam, lalu satu GET /hai
+#   indk beban_serentak.idk PORT minta N P    N GET /tunggu, P sekaligus
+#   indk beban_serentak.idk PORT campur N P   N koneksi, sebagian putus di tengah
+#   indk beban_serentak.idk PORT tutup        satu klien diam, lalu GET /matikan
+# Kode keluar 1 bila ada balasan yang salah.
+impor asinkron
+impor "pustaka/teks.idk"
+
+PORT = ke_bulat(argumen[0])
+MODE = argumen[1]
+N = ke_bulat(argumen[2]) jika panjang(argumen) > 2 selain 0
+P = ke_bulat(argumen[3]) jika panjang(argumen) > 3 selain 50
+
+fungsi buka() {
+    s = soket_sambung("127.0.0.1", PORT)
+    soket_batas_waktu(s, 60)
+    kembalikan s
+}
+
+fungsi sisa(s) {
+    bagian = []
+    selagi benar {
+        b = soket_baca(s)
+        jika b == "" { kembalikan teks_gabung(bagian, "") }
+        tambah(bagian, b)
+    }
+}
+
+fungsi minta(jalur) {
+    s = buka()
+    coba {
+        soket_tulis(s, "GET " + jalur + " HTTP/1.1\r\nHost: x\r\n\r\n")
+        kembalikan sisa(s)
+    } akhirnya { soket_tutup(s) }
+}
+
+salah_jawab = 0
+fungsi harap(balasan, status) {
+    global salah_jawab
+    jika tidak teks_mulai_dengan(balasan, "HTTP/1.1 " + status + " ") {
+        jika salah_jawab == 0 { cetak("balasan salah:", repr(balasan[:80])) }
+        salah_jawab = salah_jawab + 1
+    }
+}
+
+fungsi satu_campuran(i) {
+    jenis_beban = i % 5
+    jika jenis_beban == 0 { harap(minta("/hai"), "200") }
+    jika jenis_beban == 1 { harap(minta("/ledak"), "500") }
+    jika jenis_beban == 2 { harap(minta("/tunggu"), "200") }
+    jika jenis_beban == 3 {               # putus di tengah permintaan
+        s = buka()
+        soket_tulis(s, "GET / HTTP/1.1\r\nHost")
+        soket_tutup(s)
+    }
+    jika jenis_beban == 4 {               # putus di tengah balasan
+        s = buka()
+        soket_tulis(s, "GET /besar HTTP/1.1\r\n\r\n")
+        soket_baca(s)
+        soket_tutup(s)
+    }
+}
+
+fungsi ramai(kerja) {
+    asinkron.kelompok(fungsi(k) {
+        fungsi buat(i) { kembalikan fungsi() { kerja(i) } }
+        untuk i dalam rentang(N) { k.mulai(buat(i)) }
+    }, batas = P)
+}
+
+fungsi utama() {
+    jika MODE == "diam" {
+        diam = [buka() untuk i dalam rentang(N)]
+        harap(minta("/hai"), "200")
+        cetak("dilayani di antara", N, "klien diam")
+        untuk s dalam diam { soket_tutup(s) }
+    } jika_lain MODE == "minta" {
+        ramai(fungsi(i) { harap(minta("/tunggu"), "200") })
+    } jika_lain MODE == "campur" {
+        ramai(satu_campuran)
+    } jika_lain MODE == "tutup" {
+        s = buka()
+        harap(minta("/matikan"), "200")
+        cetak("klien diam diputus:", soket_baca(s) == "")
+        soket_tutup(s)
+    }
+}
+asinkron.jalankan(utama)
+jika salah_jawab > 0 {
+    cetak(f"{salah_jawab} balasan salah")
+    keluar(1)
+}

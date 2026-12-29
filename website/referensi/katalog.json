@@ -2899,15 +2899,16 @@
       "jenis": "fungsi",
       "kategori": "soket",
       "modul": null,
-      "signature": "soket_dengar(port[, alamat])",
+      "signature": "soket_dengar(port[, alamat[, antrean]])",
       "ringkas": {"id": "Membuka soket server TCP.", "en": "Opens a TCP server socket."},
       "parameter": [
         {"nama": "port", "tipe": "angka", "wajib": true, "ket": {"id": "1 sampai 65535.", "en": "1 to 65535."}},
-        {"nama": "alamat", "tipe": "teks", "wajib": false, "ket": {"id": "\"127.0.0.1\" (bawaan) atau \"0.0.0.0\" untuk semua antarmuka.", "en": "\"127.0.0.1\" (default) or \"0.0.0.0\" for every interface."}}
+        {"nama": "alamat", "tipe": "teks", "wajib": false, "ket": {"id": "\"127.0.0.1\" (bawaan) atau \"0.0.0.0\" untuk semua antarmuka.", "en": "\"127.0.0.1\" (default) or \"0.0.0.0\" for every interface."}},
+        {"nama": "antrean", "tipe": "angka", "wajib": false, "ket": {"id": "Koneksi yang boleh mengantre sebelum diterima, 1 sampai 65535; sistem operasi bisa memotongnya.", "en": "Connections that may queue before being accepted, 1 to 65535; the operating system may cap it."}}
       ],
       "kembali": {"tipe": "soket"},
       "galat": [
-        {"nama": "GalatNilai", "ket": {"id": "Port atau alamat tidak diterima.", "en": "The port or address is not accepted."}},
+        {"nama": "GalatNilai", "ket": {"id": "Port, alamat, atau antrean tidak diterima.", "en": "The port, address, or antrean is not accepted."}},
         {"nama": "GalatIzin", "ket": {"id": "Dijalankan dengan --sandbox.", "en": "Running with --sandbox."}},
         {"nama": "GalatOS", "ket": {"id": "Port sedang dipakai.", "en": "The port is in use."}}
       ],
@@ -5067,7 +5068,7 @@
         {"signature": "pantau(kesehatan = \"/health\", kesiapan = \"/ready\", periksa_siap = kosong, metrik = \"/metrics\")", "ringkas": {"id": "Menyalakan rute kesehatan, kesiapan, dan metrik Prometheus.", "en": "Enables health, readiness, and Prometheus metrics routes."}},
         {"signature": "metrik_teks()", "ringkas": {"id": "Metrik dalam format teks Prometheus.", "en": "Metrics in Prometheus text format."}},
         {"signature": "tangani(mentah, peer = kosong)", "ringkas": {"id": "Memproses satu permintaan mentah tanpa soket; berguna untuk pengujian.", "en": "Handles one raw request without a socket; useful in tests."}},
-        {"signature": "jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar, alamat = \"127.0.0.1\", tenggat = 30)", "ringkas": {"id": "Menjalankan server dan mengembalikan banyaknya koneksi yang dilayani. batas_waktu memutus klien yang diam, tenggat memutus permintaan yang belum utuh sesudah sekian detik; 0 berarti tanpa batas.", "en": "Runs the server and returns the number of connections served. batas_waktu drops a silent client, tenggat drops a request still incomplete after that many seconds; 0 means no limit."}},
+        {"signature": "jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar, alamat = \"127.0.0.1\", tenggat = 30, serentak = 1)", "ringkas": {"id": "Menjalankan server dan mengembalikan banyaknya koneksi yang dilayani. batas_waktu memutus klien yang diam, tenggat memutus permintaan yang belum utuh sesudah sekian detik; 0 berarti tanpa batas. serentak adalah jumlah koneksi yang dilayani sekaligus.", "en": "Runs the server and returns the number of connections served. batas_waktu drops a silent client, tenggat drops a request still incomplete after that many seconds; 0 means no limit. serentak is the number of connections served at once."}},
         {"signature": "berhenti()", "ringkas": {"id": "Menghentikan gelung server setelah balasan saat ini.", "en": "Stops the server loop after the current response."}}
       ],
       "catatan": [

@@ -19,10 +19,12 @@ bukan perkiraan.
 
 ## 8.1 Batas yang harus disadari lebih dulu
 
-`app.jalankan()` melayani **satu permintaan pada satu waktu**. VM Indonesiaku
-satu utas dan belum punya thread, jadi:
+Bawaan `app.jalankan()` melayani **satu permintaan pada satu waktu**, dan VM
+Indonesiaku hanya satu utas, jadi:
 
-- permintaan yang lambat **menahan** permintaan berikutnya;
+- permintaan yang lambat **menahan** permintaan berikutnya. `serentak = N`
+  menghilangkan ini untuk penangan yang menunggu jaringan, tetapi tidak untuk
+  hitungan, SQLite, berkas, TLS keluar, dan `hash_sandi()`;
 - reverse proxy **tidak** mengubah itu — ia hanya menampung koneksi di depan;
 - server ini **bukan** server produksi mandiri.
 
@@ -256,8 +258,8 @@ server {
 }
 ```
 
-**Batas laju bukan hiasan di sini.** Karena aplikasi melayani satu permintaan
-pada satu waktu, satu klien yang membanjiri membuat semua yang lain menunggu.
+**Batas laju bukan hiasan di sini.** Aplikasi hanya punya satu utas, jadi
+satu klien yang membanjiri membuat semua yang lain menunggu.
 Dengan konfigurasi di atas, 40 permintaan beruntun menghasilkan 24 × `200` dan
 16 × `503` — yang berlebih ditolak proxy sebelum menyentuh aplikasi.
 
@@ -370,8 +372,8 @@ Untuk SQLite, yang perlu ditulis adalah berkas DB beserta berkas `-wal` dan
       - ./data:/app/data
 ```
 
-> **Satu permintaan pada satu waktu.** Gelung server bawaan melayani
-> berurutan, jadi satu kueri lambat menahan semua permintaan lain. Beri
+> **Satu kueri pada satu waktu.** SQLite menahan seluruh proses, juga dengan
+> `serentak`, jadi satu kueri lambat menahan semua permintaan lain. Beri
 > indeks pada kolom yang dipakai `WHERE`, dan hindari N+1 — satu kueri untuk
 > daftar, bukan satu kueri per baris.
 
@@ -400,7 +402,7 @@ Untuk SQLite, yang perlu ditulis adalah berkas DB beserta berkas `-wal` dan
 - [ ] `server_tokens off`
 - [ ] Log aplikasi tidak memuat badan atau header (bawaan `app.jalankan()`)
 - [ ] Rencana pembaruan sertifikat
-- [ ] Disadari: satu permintaan pada satu waktu
+- [ ] Disadari: satu permintaan pada satu waktu, atau `serentak` dengan data dan koneksi bersama sudah diperiksa
 - [ ] `app.pantau()` aktif, `/metrics` dibatasi di proxy (§8.10)
 - [ ] Disadari: belum ada graceful shutdown lewat SIGTERM (§8.10)
 

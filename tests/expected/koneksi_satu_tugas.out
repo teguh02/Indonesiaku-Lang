@@ -1,0 +1,26 @@
+== redis
+bersamaan: ditolak Slambat
+bergantian: Sketiga
+transaksi: ditolak Smilik transaksi Ssesudah
+transaksi ditolak: ERR salah argumen Skeempat
+ditutup selagi menyambung: galat salah
+sesudah dibatalkan: putus
+ditutup tugas lain: putus
+ditinggal: koneksi Redis tidak tersedia (tugasnya selesai tanpa menutup transaksi); panggil sambung_ulang()
+== postgres
+bersamaan: ditolak Slambat
+bergantian: Sketiga
+transaksi: ditolak Smilik transaksi Ssesudah
+parameter rusak: teks rusak Stetap
+sesudah dibatalkan: putus
+ditutup tugas lain: putus
+ditinggal: koneksi PostgreSQL sudah ditutup (tugasnya selesai tanpa menutup transaksi)
+== mysql
+bersamaan: ditolak Slambat
+bergantian: Sketiga
+transaksi: ditolak Smilik transaksi Ssesudah
+parameter rusak: teks rusak Stetap
+sesudah dibatalkan: putus
+ditutup tugas lain: putus
+ditinggal: koneksi MySQL sudah ditutup (tugasnya selesai tanpa menutup transaksi)
+uji selesai

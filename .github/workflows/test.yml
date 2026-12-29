@@ -239,7 +239,7 @@ jobs:
           # report; that fails the step. Program-level runtime errors (exit 70)
           # are expected for some inputs and are not sanitizer failures.
           rc=0
-          for f in examples/*.idk examples/oop/*.idk; do
+          for f in examples/*.idk examples/oop/*.idk examples/asinkron/*.idk; do
             echo "== $f =="
             # timeout: examples/todo_server.idk melayani request selamanya.
             # Tanpa ini job menggantung sampai batas 6 jam GitHub lalu dibatalkan.
@@ -601,6 +601,7 @@ jobs:
                    tests/aliran_besar.sh \
                    tests/zona_waktu.sh \
                    tests/asinkron_acak.sh \
+                   tests/web_serentak_server.sh \
                    tests/cakupan_lintas_os.sh; do
             echo "=== $t ==="
             if bash "$t"; then echo "  ok"; else echo "  GAGAL: $t"; gagal=1; fi

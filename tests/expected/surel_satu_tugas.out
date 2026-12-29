@@ -1,0 +1,10 @@
+bersamaan: Klien surel sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+yang pertama: terkirim
+bergantian: terkirim
+[(["ana@contoh.id"], ["Isi untuk ana@contoh.id"]), (["budi@contoh.id"], ["Isi untuk budi@contoh.id"])]
+dibatalkan, masih tersambung: salah
+sesudah dibatalkan: terkirim
+(["dedi@contoh.id"], ["Isi untuk dedi@contoh.id"])
+ditutup tugas lain: benar 3
+ditutup saat menyambung: klien surel ditutup selagi menyambung 3 benar
+dipakai lagi: terkirim

@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Server uji untuk app.jalankan(serentak = N). Dijalankan
+# tests/web_serentak_server.sh dan tolok ukur Fase 20.
+impor web
+
+app = web.Aplikasi()
+
+app.rute("GET", "/hai", fungsi(req) { kembalikan web.teks(200, "hai") })
+
+# Meniru penangan yang menunggu layanan lain.
+app.rute("GET", "/tunggu", fungsi(req) {
+    henti(0.05)
+    kembalikan web.teks(200, "selesai menunggu")
+})
+
+app.rute("GET", "/ledak", fungsi(req) {
+    henti(0)
+    kembalikan 1 / 0
+})
+
+BESAR = teks_gabung(["x" * 65535] * 16, "")       # sekitar 1 MB
+app.rute("GET", "/besar", fungsi(req) { kembalikan web.teks(200, BESAR) })
+
+app.rute("GET", "/matikan", fungsi(req) {
+    app.berhenti()
+    kembalikan web.teks(200, "berhenti")
+})
+
+fungsi atur(nama, bawaan) {
+    nilai = ambil_lingkungan(nama, "")
+    kembalikan ke_bulat(nilai) jika nilai != "" selain bawaan
+}
+
+cetak("dilayani:", app.jalankan(atur("IDK_PORT", 8851), batas_waktu = atur("IDK_BATAS", 10),
+                                catat = salah, serentak = atur("IDK_SERENTAK", 1200)))

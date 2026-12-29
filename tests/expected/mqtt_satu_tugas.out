@@ -1,0 +1,26 @@
+== tugas lain memakai klien yang sedang menerima
+ping: klien MQTT sedang dipakai tugas lain; buat satu klien untuk tiap tugas
+ditolak: benar
+ditolak: benar
+ditolak: benar
+ditolak: benar
+ditolak: benar
+ditolak: benar
+ditolak: benar
+penerima: halo benar []
+bergantian: benar kosong
+== terima() yang dibatalkan tidak merusak koneksi
+batas_waktu() melewati batas 0.05 detik
+benar lagi
+== permintaan yang dibatalkan menutup koneksi
+batas_waktu() melewati batas 0.02 detik
+salah koneksi MQTT tidak tersedia (dibatalkan di tengah permintaan); panggil sambung_ulang()
+tersambung lagi: 1 0
+== tutup() dari tugas lain
+koneksi MQTT terputus: soket_baca_bita() pada soket yang sudah tertutup
+salah ["DISCONNECT"]
+== tutup() selagi menyambung ulang
+tersambung: salah
+klien MQTT ditutup selagi menyambung salah
+== broker mati terdeteksi walau terima() terus dibatalkan
+broker MQTT tidak menjawab PINGREQ

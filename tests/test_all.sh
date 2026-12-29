@@ -879,6 +879,17 @@ if [ -f tests/asinkron_acak.sh ]; then
     TOTAL=$((TOTAL+1))
 fi
 
+# app.jalankan(serentak=): 1000 koneksi, kebocoran, fd habis, penutupan.
+if [ -f tests/web_serentak_server.sh ]; then
+    echo ""
+    if bash tests/web_serentak_server.sh; then
+        PASSED=$((PASSED+1))
+    else
+        FAILED=$((FAILED+1)); FAILURES="$FAILURES web-serentak"
+    fi
+    TOTAL=$((TOTAL+1))
+fi
+
 # Modul surel (Fase 21) terhadap server SMTP palsu lokal: TLS/STARTTLS, AUTH,
 # server yang putus atau diam, dan sandi yang tidak pernah bocor.
 if [ -f tests/surel_server.sh ]; then

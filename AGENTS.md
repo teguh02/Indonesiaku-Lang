@@ -693,7 +693,7 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   f-string:** f-strings call `ke_teks`, which that module redefines as its
   UTF-8 decoder. A script named `berkas.idk` in `examples/` shadows the module,
   which is why the `aliran` golden does not import it.
-- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`diri._id_terakhir`, also `req["id"]`), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method. Measure elapsed time with the internal `_jam_monoton()`, not `jam()`, which is CPU time and stands still while a handler waits.
+- **`app.tangani()` in `pustaka/web.idk` is a thin wrapper over `_tangani()`** (Fase 22): it mints the request id (`req["id"]`; `diri._id_terakhir` is written right before `tangani()` returns and is only valid until the caller suspends, since with `jalankan(serentak=)` another request may then run), and when `app.pantau()` is on it records `/metrics` counters and appends `X-Request-ID`. Every early `return` inside `_tangani` is therefore counted for free -- add new response paths there, never in the wrapper. Without `pantau()` responses must stay byte-identical (existing web goldens depend on it), and metric labels must stay bounded: never label by path or raw client method. The server loop must call `diri.tangani()`, never `_tangani()`: subclasses override it, e.g. for access checks. Measure elapsed time with the internal `_jam_monoton()`, not `jam()`, which is CPU time and stands still while a handler waits.
 - **File transfer (Fase 17) lives in `pustaka/berkas.idk` + `pustaka/jaringan.idk`
   over internal natives in `src/sistem.c`** (`_info_lengkap`, `_ganti_nama`,
   `_salin_berkas`, `_buat_eksklusif`, `_hapus_tautan`, `_sha256_berkas`) and
@@ -743,9 +743,24 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   writes: Linux buffers grow to megabytes and hide a peer that writes everything
   first, which deadlocks on macOS. Never list one fd twice in the `poll()` array:
   macOS reports it only in the last entry, so `susunFd()` merges the waiters.
+  `accept()` failing with `EMFILE` on macOS also closes the pending connection,
+  so `soket_terima()` in a task checks for a free fd first (`adaTempatFd()`).
   `GalatDibatalkan` is not a `Galat` on
   purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
   (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
+- **A db_* native may be run again (Fase 20).** Inside a task `dbBusyHandler`
+  never sleeps: it sets `db->terkunci`, the statement ends in `SQLITE_BUSY`, and
+  `dbWaitLock()` suspends the task so the whole native repeats. Call
+  `dbWaitLock()` last, after finalizing the statement, in any new native that
+  runs SQL, and do nothing irreversible before the SQL.
+- **`app.jalankan(serentak=N)` (`_jalankan_serentak` in `pustaka/web.idk`)** runs
+  each connection as a task; `serentak=1` must keep the old loop. Both share
+  `_layani()`, so per-connection behaviour goes there. Wait for a free slot
+  BEFORE `soket_terima()`, so the excess stays in the kernel backlog. Loop state
+  is in `g`, one per call (an app may serve two ports), and `g["aktif"]` counts
+  a connection before its task first runs. `berhenti()` must wake the loop both
+  from the accept (closes the listening socket) and from the slot wait.
+  Anything kept on `diri` during a request is shared by concurrent requests.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
   (MIME, no network).** Every header value goes through `_satu_baris` and every
   command through `_perintah`, which both reject CR/LF -- never write to the
@@ -784,6 +799,16 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   done with it (`terima()`/`akui()`, never `tutup()`), nor one that arrived on an
   earlier connection: packet ids are per connection. `waktu()` has 1 s
   resolution, hence `_Tenggat`. `tests/galat/mqtt_*.err` contain line numbers.
+- **`pg`, `my`, `redis`, `surel.Klien`, `mqtt.Klien` and `ftp.Klien` connections belong to one task at a time.** Every
+  exchange goes through `_sendirian()`, which rejects a second task and one that
+  would join another task's transaction (`_pemilik`; pg/my read the state from
+  the server's status, redis tracks MULTI/WATCH). In pg/my set `_sinkron = salah`
+  before sending and `benar` only once the reply is fully read; anything that
+  escapes in between closes the connection. `GalatDibatalkan` is not a `Galat`,
+  so clean up in `akhirnya`, not in `kecuali Galat`. A new network driver needs
+  the same guard, plus a "closed meanwhile" flag that is checked after
+  connecting: `tutup()` from another task finds no socket to close yet. SQLite: `dbHandle()` in `src/db.c` checks `ObjDb.pemilik` (a GC
+  edge), and every native that runs SQL must call `dbCatatPemilik()` afterwards.
 - **Request bodies are BYTES; never cut them with `potong`/`teks[i]`.** Those count
   characters and cost O(n) on non-ASCII text, so an upload both lost its 0x80-0xBF
   bytes (every PNG starts with 0x89) and took quadratic time. Split with

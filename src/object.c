@@ -256,7 +256,9 @@ ObjDb* newDb(void) {
     ObjDb* db = ALLOCATE_OBJ(ObjDb, OBJ_DB);
     db->db = NULL;
     db->waitLimit = 0;
+    db->terkunci = false;
     db->waited = 0;
+    db->pemilik = NULL;
     return db;
 }
 

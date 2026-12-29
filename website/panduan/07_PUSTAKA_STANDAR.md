@@ -689,7 +689,7 @@ ditangkap `coba/kecuali`. Untuk server **dan klien** HTTP, gunakan
 
 | Fungsi | Deskripsi |
 |--------|-----------|
-| `soket_dengar(port [, alamat])` | Buat soket server. `alamat` bawaan `"127.0.0.1"`; `"0.0.0.0"` untuk semua antarmuka (wajib di dalam container). Hanya dua nilai itu yang diterima. Satu port hanya untuk satu server: `soket_dengar` kedua pada port yang sedang dipakai gagal, di semua OS |
+| `soket_dengar(port [, alamat [, antrean]])` | Buat soket server. `alamat` bawaan `"127.0.0.1"`; `"0.0.0.0"` untuk semua antarmuka (wajib di dalam container). Hanya dua nilai itu yang diterima. `antrean` (bawaan 16) adalah jumlah koneksi yang boleh menunggu `soket_terima()`; OS bisa memotongnya. Satu port hanya untuk satu server: `soket_dengar` kedua pada port yang sedang dipakai gagal, di semua OS |
 | `soket_terima(server)` | Blocking (di dalam tugas `asinkron`: hanya menunda tugas itu): terima koneksi → soket klien |
 | `soket_baca(klien)` | Baca data yang diterima (satu recv) → string |
 | `soket_tulis(klien, teks)` | Kirim teks → jumlah byte |
@@ -1037,6 +1037,79 @@ Dua beda yang perlu diketahui dibanding SQLite:
 **API lama tetap berjalan**: `db_*` untuk SQLite serta `my.sambung`/`pg.sambung`
 langsung. `db.idk` adalah lapisan tipis di atasnya, bukan penggantinya.
 
+### Satu koneksi, satu tugas
+
+Di dalam [`asinkron`](#247-pustakaasinkronidk--tugas-serentak-dalam-satu-utas)
+dan `app.jalankan(serentak = N)`, satu koneksi `pg`, `my`, atau `redis` hanya
+boleh dipakai satu tugas pada satu waktu. Tugas kedua langsung menerima galat
+"koneksi ... sedang dipakai tugas lain", bukan jawaban milik tugas pertama:
+
+- **Selama satu perintah** belum selesai dijawab.
+- **Selama transaksi terbuka**, dari `mulai()` sampai `komit()` atau `batal()`
+  (di Redis: dari `MULTI`/`WATCH` sampai `EXEC`/`DISCARD`). Tanpa ini, tulisan
+  tugas lain ikut masuk ke transaksi itu dan hilang saat dibatalkan.
+  Bila tugasnya selesai tanpa menutup transaksi, koneksinya diputus pada
+  pemakaian berikutnya supaya server membatalkan transaksi itu.
+
+Memakainya bergantian tetap boleh. Untuk bekerja serentak, buka satu koneksi per
+tugas:
+
+```indonesiaku-takjalan
+app.rute("GET", "/siswa", fungsi(req) {
+    k = db.sambung(KONFIGURASI)
+    coba {
+        kembalikan web.json(200, json_teks(k.ambil_semua("SELECT * FROM siswa")))
+    } akhirnya { k.tutup() }
+})
+```
+
+**Perintah yang terputus di tengah menutup koneksinya**, misalnya karena batas
+waktu atau tugasnya dibatalkan: jawaban yang datang terlambat tidak boleh
+terbaca sebagai jawaban perintah berikutnya. Ini berlaku juga tanpa `asinkron`.
+Pemakaian berikutnya menaikkan "koneksi ... sudah ditutup (terputus di tengah
+kueri)"; panggil `sambung()` lagi, atau `sambung_ulang()` di Redis. Galat biasa
+dari server, seperti SQL yang salah, tidak menutup koneksi.
+
+**Email.** `surel.Klien` mengikuti aturan yang sama: `kirim()` dari tugas kedua
+selagi klien itu bekerja menerima `GalatSurel`, dan tidak ada yang terkirim. Buat
+satu `Klien` untuk tiap tugas. Pengiriman yang dibatalkan di tengah menutup
+koneksinya; pesannya bisa saja sudah diterima server.
+
+**MQTT.** Selagi satu tugas menunggu di `terima()`, tugas lain yang memakai
+`mqtt.Klien` yang sama, termasuk untuk `terbit()` dan `ping()`, menerima
+`GalatMqtt`, dan koneksinya tetap utuh. Pakai satu klien untuk menerima dan satu
+lagi untuk menerbitkan, dengan `id_klien` yang berbeda (bawaannya memang acak).
+`terima()` boleh dibatalkan tanpa memutus koneksi; permintaan lain yang dibatalkan
+di tengah menutupnya. `tutup()` boleh dipanggil tugas mana pun: tugas yang sedang
+memakai klien itu menerima galat.
+
+**FTP.** Satu `ftp.Klien` juga hanya untuk satu tugas: tugas kedua menerima
+`GalatFtp`, dan transfer yang sedang berjalan tidak terganggu. Transfer yang
+dibatalkan menutup koneksinya; panggil `sambung()` untuk memakainya lagi.
+`tutup()` dari tugas lain menghentikan transfer itu dengan galat.
+
+**SQLite.** Satu panggilan `db_*` selalu utuh, jadi satu pegangan boleh dipakai
+bersama. Yang dijaga hanya transaksi: sejak `db_mulai()` (atau `BEGIN`
+dan `SAVEPOINT` lewat `db_eksekusi()`) sampai ditutup, tugas lain yang memakai
+pegangan itu menerima `GalatNilai`. Bila tugasnya selesai tanpa menutup
+transaksi, transaksi itu dibatalkan pada pemakaian berikutnya, yang diberi tahu
+lewat satu galat; sesudah itu pegangannya bisa dipakai lagi.
+
+"Tugas lain" termasuk tugas anak: tugas yang membuka transaksi lalu membagi
+pekerjaannya ke `kelompok()` harus menulis sendiri hasil anak-anaknya.
+`db_tutup()` dari tugas lain juga ditolak selama transaksi itu terbuka. Tugas
+pemiliknya boleh menutup pegangan di tengah transaksi; transaksinya dibatalkan.
+
+Untuk bekerja serentak, buka satu pegangan per tugas dan panggil
+`db_batas_tunggu(d, 5000)` pada masing-masing. Selama menunggu kunci hanya tugas
+itu yang tertahan, dan pembatalan serta `asinkron.batas_waktu()` tetap berlaku.
+Tanpa `db_batas_tunggu()`, menulis selagi tugas lain memegang kunci langsung
+gagal dengan "database is locked". Tetap usahakan transaksi pendek: penulis lain
+menunggu sampai transaksi itu ditutup. Dua batasan di dalam tugas: jangan
+mengubah daftar parameter selagi panggilannya menunggu, dan `PRAGMA
+wal_checkpoint(FULL)` atau `(TRUNCATE)` tidak menunggu pembaca, melainkan langsung
+mengembalikan `busy: 1`.
+
 ## Migrasi skema: `pustaka/migrasi.idk`
 
 Perubahan skema yang tercatat, jadi menjalankan program dua kali tidak
@@ -1217,7 +1290,7 @@ gelung soket yang sudah ada tetap dipakai.
 | `app.gunakan(mw)` | Middleware `mw(req, teruskan)` |
 | `app.galat(penangan)` | Timpa respons 500 bawaan dengan `penangan(req, e)` |
 | `app.tangani(mentah)` | Teks request → teks respons |
-| `app.jalankan(port, batas_waktu, maks_permintaan, catat, alamat, tenggat)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
+| `app.jalankan(port, batas_waktu, maks_permintaan, catat, alamat, tenggat, serentak)` | Gelung server lengkap; mengembalikan jumlah koneksi yang dilayani |
 | `app.berhenti()` | Hentikan gelung **setelah** balasan saat ini terkirim |
 | `app.pantau(kesehatan, kesiapan, periksa_siap, metrik)` | Rute `/health`, `/ready`, `/metrics` (Prometheus) dan header `X-Request-ID`; lihat *Observability* di bawah |
 | `app.metrik_teks()` | Teks metrics format Prometheus (setelah `pantau()`) |
@@ -1258,11 +1331,12 @@ Parameternya:
 | `catat` | `benar` | Tulis satu baris log per permintaan |
 | `alamat` | `"127.0.0.1"` | Alamat dengar; `"0.0.0.0"` untuk container |
 | `tenggat` | `30` | Detik untuk membaca satu permintaan utuh; `0` berarti tanpa batas |
+| `serentak` | `1` | Jumlah koneksi yang dilayani sekaligus; lihat di bawah. Tulis dengan namanya: `serentak = 100` |
 
 `batas_waktu` memutus klien yang **diam**, `tenggat` memutus klien yang terus
 mengirim tetapi terlalu lambat. Keduanya perlu: selama satu permintaan dibaca,
-klien lain menunggu. `tenggat` diperiksa di antara dua baca, jadi koneksi bisa
-bertahan paling lama `tenggat` + `batas_waktu`. Naikkan `tenggat` bila aplikasi menerima unggahan besar
+klien lain menunggu (kecuali dengan `serentak`). `tenggat` diperiksa di antara
+dua baca, jadi koneksi bisa bertahan paling lama `tenggat` + `batas_waktu`. Naikkan `tenggat` bila aplikasi menerima unggahan besar
 lewat jaringan lambat; 1 MB dalam 30 detik berarti sekitar 35 KB per detik.
 
 Berhenti dari dalam penangan:
@@ -1285,9 +1359,45 @@ log.atur(berkas = "server.log")          # alihkan ke berkas
 log.ambil_pencatat("web").atur_ambang(log.PERINGATAN)   # hanya 4xx/5xx
 ```
 
-> **Batas yang jujur:** `jalankan()` melayani **satu permintaan pada satu
-> waktu**. VM Indonesiaku satu utas dan belum punya thread, jadi belum ada
-> worker paralel. Untuk beban publik, taruh reverse proxy (Nginx, Caddy) di
+**Melayani banyak koneksi: `serentak`.** Bawaannya satu permintaan pada satu
+waktu: klien yang lambat menahan semua yang lain. Dengan `serentak = 100`, tiap
+koneksi menjadi tugas [`asinkron`](#247-pustakaasinkronidk--tugas-serentak-dalam-satu-utas),
+paling banyak 100 sekaligus, dan sisanya mengantre di sistem operasi:
+
+```indonesiaku-takjalan
+app.rute("GET", "/cuaca", fungsi(req) {
+    # Permintaan lain tetap dilayani selama menunggu layanan ini.
+    r = http_ambil("http://layanan.dalam/cuaca")
+    kembalikan web.json(200, r.badan)
+})
+app.jalankan(8080, serentak = 100)
+```
+
+Ini menolong bila permintaan banyak **menunggu jaringan**: klien lambat,
+`http_ambil()` tanpa TLS, Redis, atau PostgreSQL. Tetap satu utas dan satu inti,
+jadi penangan yang menghitung, membaca berkas, memakai SQLite, membuka TLS, atau
+memanggil `hash_sandi()` masih menahan semua permintaan.
+
+Periksa tiga hal sebelum menyalakannya:
+
+- **Data bersama.** Permintaan lain bisa berjalan setiap kali penangan menunggu.
+  Pola "baca, tunggu, tulis" bisa menimpa perubahan permintaan lain; contohnya
+  ada di §2.47.
+- **Koneksi bersama.** Satu koneksi `pg`, `my`, atau `redis` hanya bisa dipakai
+  satu permintaan pada satu waktu; yang kedua ditolak dengan galat (lihat
+  [Satu koneksi, satu tugas](#satu-koneksi-satu-tugas)). Buka koneksi di dalam
+  penangan. Untuk `db` (SQLite), hanya transaksinya yang dijaga seperti itu.
+- **Kedalaman panggilan.** Penangan berjalan di dalam tugas yang batasnya 256
+  panggilan bersarang, bukan 1000.
+
+`berhenti()` lalu menutup port, menyelesaikan semua permintaan yang sudah
+diterima utuh, dan memutus klien yang permintaannya belum lengkap setelah 5
+detik. Penangan yang tidak pernah selesai menahan penutupan; batasi dengan
+`asinkron.batas_waktu()`. Bila berkas terbuka (fd) habis, koneksi baru ditunda
+sampai koneksi lain selesai.
+
+> **Batas yang jujur:** satu proses ini hanya memakai satu inti CPU, dengan atau
+> tanpa `serentak`. Untuk beban publik, taruh reverse proxy (Nginx, Caddy) di
 > depannya dan jangan perlakukan ini sebagai server produksi mandiri.
 
 ```indonesiaku-takjalan
@@ -1595,8 +1705,8 @@ akan mengunci semua pengguna lama di luar. Garam 16 byte diambil dari
 Bawaannya **600.000 iterasi**, mengikuti rekomendasi OWASP untuk
 PBKDF2-HMAC-SHA256. Terukur: 100k ≈ 0,14 s, 210k ≈ 0,32 s, 600k ≈ 0,79 s.
 
-> **Biaya itu disengaja — itulah pertahanannya.** Tapi server ini melayani
-> satu permintaan pada satu waktu, jadi **setiap login memblokir server
+> **Biaya itu disengaja — itulah pertahanannya.** Tapi server ini hanya punya
+> satu utas, juga dengan `serentak`, jadi **setiap login memblokir server
 > ~0,8 detik**. Turunkan lewat argumen `iterasi` bila beban menuntut, sadar
 > bahwa itu memperlemah pertahanan terhadap pemecahan offline.
 
@@ -1761,6 +1871,7 @@ ditolak dengan `GalatWeb`.
 |---|---|---|
 | `indk_http_permintaan_total{metode,status}` | counter | Permintaan yang dijawab. Metode di luar GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS digabung jadi `LAIN` |
 | `indk_http_durasi_detik` | histogram | Durasi nyata `tangani()`, termasuk waktu menunggu, bucket bawaan Prometheus (5 ms – 10 s); p50/p95 lewat `histogram_quantile()` |
+| `indk_http_koneksi_aktif` | gauge | Koneksi yang sedang dilayani. Hanya ada selama `app.jalankan()` berjalan dengan `serentak` lebih dari 1 |
 | `indk_mulai_detik` | gauge | Waktu `pantau()` dipanggil — tanda proses baru restart |
 
 Path **tidak** dijadikan label: tiap `/todos/123` akan menjadi deret waktu
@@ -4034,6 +4145,10 @@ fungsi ubah_harga(id, harga) {
   jalan; sambung ulang dicoba paling sering tiap 5 detik. `hapus()` tetap
   menaikkan galat, karena invalidasi yang gagal diam-diam berarti data basi.
 - Jangan menyimpan kata sandi, token, atau kunci di cache.
+- Di dalam tugas serentak, satu `Tembolok` untuk semua tugas berarti satu koneksi
+  bersama. Saat koneksinya dipakai tugas lain, `toleran=benar` menghitung ulang
+  tanpa cache, dan `toleran=salah` menaikkan galat.
+  [Penjelasannya](#satu-koneksi-satu-tugas).
 
 #### Galat
 
@@ -5133,8 +5248,8 @@ membaca dan menulis.
   generator, atau badan modul yang sedang diimpor. Hasilnya tetap benar, hanya
   tidak serentak. `kelompok()` dan `tunggu()` di sana menaikkan galat.
 
-`app.jalankan()` milik modul `web` belum melayani permintaan secara serentak.
-Debugger `indk awakutu` belum mengenal tugas: langkah dan tumpukan hanya
+Server web memakainya lewat `app.jalankan(port, serentak = N)`; lihat §*Menjalankan
+server* pada modul `web`. Debugger `indk awakutu` belum mengenal tugas: langkah dan tumpukan hanya
 memperlihatkan tugas yang sedang berjalan.
 
 **Kapan memakainya?** Bila program menghabiskan waktu untuk **menunggu** beberapa

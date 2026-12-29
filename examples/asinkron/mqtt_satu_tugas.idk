@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu mqtt.Klien hanya untuk satu tugas pada satu waktu: tugas yang menerima
+# dan tugas yang menerbitkan memakai klien masing-masing. Broker di sini tiruan,
+# di dalam proses yang sama, dan menjawab setiap paket setelah 50 ms.
+impor asinkron
+impor mqtt
+
+catatan = []        # paket yang diterima broker, selain CONNECT
+soket_klien = []    # soket broker, menurut urutan tersambung
+
+fungsi jawab(s, p) {
+    jenis_paket = p[0] // 16
+    jika jenis_paket == 1 { kembalikan [32, 2, 0, 0] }
+    catatan.tambah({3: "PUBLISH", 4: "PUBACK", 8: "SUBSCRIBE", 10: "UNSUBSCRIBE", 12: "PINGREQ",
+                    14: "DISCONNECT"}[jenis_paket])
+    jika jenis_paket == 12 { kembalikan [208, 0] }
+    jika jenis_paket == 8 { kembalikan [144, 3, p[2], p[3], 0] }
+    jika jenis_paket == 3 dan p[0] % 8 >= 2 {
+        id = 4 + p[2] * 256 + p[3]
+        kembalikan [64, 2, p[id], p[id + 1]]
+    }
+    kembalikan []
+}
+
+fungsi layani(s) {
+    sisa = []
+    selagi benar {
+        data = soket_baca_bita(s)
+        jika data == [] { kembalikan }
+        sisa = sisa + data
+        selagi panjang(sisa) >= 2 dan panjang(sisa) >= 2 + sisa[1] {
+            paket = sisa[:2 + sisa[1]]
+            sisa = sisa[2 + sisa[1]:]
+            balasan = jawab(s, paket)
+            henti(0.05)
+            jika balasan != [] { soket_tulis(s, balasan) }
+        }
+    }
+}
+
+fungsi dengar() {
+    untuk port dalam rentang(18740, 18790) {
+        coba { kembalikan [port, soket_dengar(port, "127.0.0.1", 16)] } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+
+fungsi broker(k, d) {
+    selagi benar {
+        s = soket_terima(d)
+        soket_klien.tambah(s)
+        layani_satu(k, s)       # fungsi sendiri: tiap tugas memegang `s`-nya
+    }
+}
+fungsi layani_satu(k, s) {
+    k.mulai(fungsi() {
+        coba { layani(s) } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+    })
+}
+
+fungsi pesan_galat(f) {
+    coba { kembalikan f() } kecuali Galat sebagai e { kembalikan e.pesan }
+}
+fungsi tunda(f) { kembalikan fungsi() { kembalikan pesan_galat(f) } }
+
+# PUBLISH QoS 0 ke topik "t".
+fungsi kirim_pesan(s, isi) {
+    soket_tulis(s, [48, 3 + panjang(isi), 0, 1, ord("t")] + [ord(c) untuk c dalam isi])
+}
+
+fungsi uji() {
+    variabel d = dengar()
+    asinkron.kelompok(fungsi(k) {
+        layanan = k.mulai(fungsi() { asinkron.kelompok(fungsi(kl) { broker(kl, d[1]) }) })
+        konf = {"port": d[0], "batas_waktu": 1, "jeda_awal": 0.2, "jeda_maks": 0.2}
+
+        cetak("== tugas lain memakai klien yang sedang menerima")
+        m = mqtt.sambung(konf)
+        a = k.mulai(tunda(fungsi() { kembalikan m.terima(3).teks() }))
+        henti(0.02)
+        cetak("ping:", pesan_galat(fungsi() { kembalikan m.ping() }))
+        untuk f dalam [fungsi() { kembalikan m.terbit("t", "x") },
+                       fungsi() { kembalikan m.terbit("t", "x", qos=1) },
+                       fungsi() { kembalikan m.langgan("t") },
+                       fungsi() { kembalikan m.berhenti_langgan("t") },
+                       fungsi() { kembalikan m.terima(0) },
+                       fungsi() { kembalikan m.akui() },
+                       fungsi() { kembalikan m.sambung_ulang() }] {
+            cetak("ditolak:", pesan_galat(f) == pesan_galat(fungsi() { kembalikan m.ping() }))
+        }
+        kirim_pesan(soket_klien[0], "halo")
+        cetak("penerima:", a.tunggu(), m.hidup(), catatan)
+        cetak("bergantian:", m.ping(), m.terbit("t", "x", qos=1))
+
+        cetak("== terima() yang dibatalkan tidak merusak koneksi")
+        cetak(pesan_galat(fungsi() { asinkron.batas_waktu(0.05, fungsi() { m.terima() }) }))
+        kirim_pesan(soket_klien[0], "lagi")
+        cetak(m.hidup(), pesan_galat(fungsi() { kembalikan m.terima(1).teks() }))
+
+        cetak("== permintaan yang dibatalkan menutup koneksi")
+        cetak(pesan_galat(fungsi() { asinkron.batas_waktu(0.02, fungsi() { m.langgan("t") }) }))
+        cetak(m.hidup(), pesan_galat(fungsi() { m.ping() }))
+        cetak("tersambung lagi:", m.sambung_ulang(), m.langgan("t"))
+
+        cetak("== tutup() dari tugas lain")
+        n = panjang(catatan)
+        a = k.mulai(tunda(fungsi() { kembalikan m.terima() }))
+        henti(0.02)
+        m.tutup()
+        cetak(a.tunggu())
+        henti(0.02)
+        cetak(m.hidup(), catatan[n:])   # DISCONNECT: wasiat tidak diterbitkan
+
+        cetak("== tutup() selagi menyambung ulang")
+        a = k.mulai(tunda(fungsi() { kembalikan m.sambung_ulang() }))
+        selagi tidak m._sibuk { henti(0) }
+        m.tutup()
+        # Pesannya bergantung pada sempat tidaknya soketnya terhubung.
+        cetak("tersambung:", jenis(a.tunggu()) == "angka" atau m.hidup())
+        layanan.batalkan()
+        coba { layanan.tunggu() } kecuali GalatDibatalkan { lewati }
+        soket_tutup(d[1])
+        a = k.mulai(tunda(fungsi() { kembalikan m.sambung_ulang() }))
+        henti(0.1)                      # percobaan pertama gagal, menunggu jeda
+        m.tutup()
+        cetak(a.tunggu(), m.hidup())
+
+        # Broker yang diam sesudah CONNACK. Setiap terima() dipotong batas waktu
+        # pemanggil sebelum sempat menyimpulkan bahwa brokernya mati.
+        cetak("== broker mati terdeteksi walau terima() terus dibatalkan")
+        bisu = dengar()
+        diam = k.mulai(fungsi() {
+            s = soket_terima(bisu[1])
+            soket_baca_bita(s)
+            soket_tulis(s, [32, 2, 0, 0])
+            selagi panjang(soket_baca_bita(s)) > 0 { lewati }
+            soket_tutup(s)
+        })
+        m = mqtt.Klien({"host": "127.0.0.1", "port": bisu[0], "jaga_hidup": 1, "batas_waktu": 1})
+        pesan = kosong
+        selagi m.hidup() {
+            pesan = pesan_galat(fungsi() { asinkron.batas_waktu(0.3, fungsi() { m.terima() }) })
+        }
+        cetak(pesan)
+        diam.tunggu()
+        soket_tutup(bisu[1])
+    })
+}
+asinkron.jalankan(fungsi() {
+    coba { asinkron.batas_waktu(20, uji) } kecuali e { cetak("GAGAL:", e) }
+})

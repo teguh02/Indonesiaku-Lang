@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu surel.Klien dipakai dua tugas. Dialog SMTP tidak boleh bercampur:
+# perintah yang menyusup di tengah DATA menjadi isi email orang lain.
+impor "pustaka/teks.idk"
+impor asinkron
+impor surel
+
+fungsi pesan(ke) {
+    kembalikan surel.Pesan("toko@contoh.id", ke, "Halo", teks="Isi untuk " + ke)
+}
+
+# Server SMTP tiruan: menjawab setiap perintah setelah 10 ms, dan mencatat
+# penerima serta isi setiap email yang diterimanya.
+fungsi layani(s, kotak) {
+    variabel penerima = []
+    variabel sisa = ""
+    variabel isi = kosong          # bukan kosong: sedang menerima DATA
+    fungsi jawab(teks) {
+        henti(0.01)
+        soket_tulis(s, teks + "\r\n")
+    }
+    jawab("220 tiruan")
+    selagi benar {
+        variabel p = soket_baca(s)
+        jika p == "" { hentikan }
+        sisa = sisa + p
+        selagi "\r\n" dalam sisa {
+            variabel i = teks_cari(sisa, "\r\n")
+            variabel b = sisa[:i]
+            sisa = sisa[i + 2:]
+            jika isi bukan adalah kosong {
+                jika b == "." {
+                    kotak.tambah((penerima, [x untuk x dalam isi jika teks_mulai_dengan(x, "Isi")
+                                             atau teks_mulai_dengan(x, "MAIL")]))
+                    penerima = []
+                    isi = kosong
+                    jawab("250 diterima")
+                } selain { isi.tambah(b) }
+            } jika_lain b == "DATA" {
+                isi = []
+                jawab("354 lanjut")
+            } jika_lain b == "QUIT" {
+                jawab("221 dadah")
+            } selain {
+                jika teks_mulai_dengan(b, "RCPT") { penerima.tambah(b[9:-1]) }
+                jawab("250 ok")
+            }
+        }
+    }
+}
+
+fungsi server(k, dengar, kotak) {
+    k.mulai(fungsi() {
+        selagi benar {
+            variabel s = soket_terima(dengar)
+            k.mulai(fungsi() {
+                coba { layani(s, kotak) } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+            })
+        }
+    })
+}
+
+fungsi kirim(klien, ke) {
+    coba {
+        klien.kirim(pesan(ke))
+        kembalikan "terkirim"
+    } kecuali Galat sebagai e {
+        kembalikan e.pesan
+    }
+}
+
+fungsi uji() {
+    dengar = soket_dengar(18731)
+    kotak = []
+    fungsi klien() { kembalikan surel.Klien("127.0.0.1", port = 18731, keamanan = "tanpa") }
+    asinkron.kelompok(fungsi(k) {
+        layanan = k.mulai(fungsi() { asinkron.kelompok(fungsi(kl) { server(kl, dengar, kotak) }) })
+
+        satu = klien()
+        a = k.mulai(fungsi() { kembalikan kirim(satu, "ana@contoh.id") })
+        henti(0.035)
+        cetak("bersamaan:", kirim(satu, "budi@contoh.id"))
+        cetak("yang pertama:", a.tunggu())
+        cetak("bergantian:", kirim(satu, "budi@contoh.id"))
+        cetak(kotak)
+
+        # Dibatalkan di tengah dialog pada koneksi yang dibiarkan terbuka:
+        # koneksinya tidak boleh dipakai lagi dengan balasan yang tertinggal.
+        dua = klien()
+        dua.sambung()
+        coba {
+            asinkron.batas_waktu(0.025, fungsi() { dua.kirim(pesan("citra@contoh.id")) })
+        } kecuali Galat { cetak("dibatalkan, masih tersambung:", dua._soket != kosong) }
+        cetak("sesudah dibatalkan:", kirim(dua, "dedi@contoh.id"))
+        dua.tutup()
+        cetak(kotak[-1])
+
+        # tutup() dari tugas lain memutus dialognya; pengirimnya diberi tahu.
+        tiga = klien()
+        t = k.mulai(fungsi() { kembalikan kirim(tiga, "eka@contoh.id") })
+        henti(0.035)
+        tiga.tutup()
+        cetak("ditutup tugas lain:", t.tunggu() != "terkirim", panjang(kotak))
+
+        # tutup() selagi klien masih menyambung juga berlaku.
+        empat = klien()
+        t = k.mulai(fungsi() { kembalikan kirim(empat, "fajar@contoh.id") })
+        henti(0)
+        empat.tutup()
+        cetak("ditutup saat menyambung:", t.tunggu(), panjang(kotak), empat._soket == kosong)
+        cetak("dipakai lagi:", kirim(empat, "fajar@contoh.id"))
+        layanan.batalkan()
+    })
+}
+asinkron.jalankan(fungsi() {
+    coba { asinkron.batas_waktu(5, uji) } kecuali e { cetak("GAGAL:", e) }
+})

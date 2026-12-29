@@ -190,6 +190,21 @@ bool tugasTungguSoket(long long fd, short minat, double batas) {
     return true;
 }
 
+bool tugasTungguKunci(double batas, double jeda) {
+    ObjTugas* tugas = vm.tugas;
+    if (dibatalkan(tugas)) {
+        nativeRaiseKelas(vm.galatDibatalkan, "tugas dibatalkan");
+        return true;
+    }
+    double kini = jamMonoton();
+    if (tugas->tenggatSoket == 0) tugas->tenggatSoket = kini + batas;
+    double sisa = tugas->tenggatSoket - kini;
+    if (sisa <= 0) return false;
+    tugas->bangun = false;           // from the previous try
+    tugasTidur(jeda < sisa ? jeda : sisa);
+    return true;
+}
+
 void tugasAdaKemajuan(void) {
     vm.tugas->habis = false;
     vm.tugas->tenggatSoket = 0;
@@ -604,6 +619,15 @@ Value nativeTugasParkir(int argCount, Value* args) {
     tugas->parkir = true;
     tugas->bolehBuntu = argCount > 0 && !isFalsey(args[0]);
     return KOSONG_VAL;
+}
+
+// _tugas_selesai(tugas): did it end (also by failing or being cancelled)?
+Value nativeTugasSelesai(int argCount, Value* args) {
+    if (argCount != 1 || !IS_TUGAS(args[0])) {
+        nativeRaiseKelas(vm.galatTipe, "_tugas_selesai() memerlukan tugas");
+        return KOSONG_VAL;
+    }
+    return BOOL_VAL(AS_TUGAS(args[0])->status == TUGAS_SELESAI);
 }
 
 Value nativeTugasBangunkan(int argCount, Value* args) {

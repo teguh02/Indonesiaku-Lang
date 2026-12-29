@@ -92,6 +92,10 @@ void tugasTidur(double detik);
 // The socket was not ready. Returns true when suspended, false when `batas`
 // seconds (0 = none) have already passed.
 bool tugasTungguSoket(long long fd, short minat, double batas);
+// The database is locked: try again after `jeda` seconds. True when the native
+// must return (suspended, or cancelled with the error pending), false when
+// `batas` seconds have passed since the first try.
+bool tugasTungguKunci(double batas, double jeda);
 // Bytes moved: the socket timeout starts over, as SO_RCVTIMEO does per recv().
 void tugasAdaKemajuan(void);
 void tugasSelesaiOperasi(ObjTugas* tugas);
@@ -109,6 +113,7 @@ Value nativeTugasKini(int argCount, Value* args);           // _tugas_kini()
 Value nativeTugasPeriksa(int argCount, Value* args);        // _tugas_periksa()
 Value nativeTugasParkir(int argCount, Value* args);         // _tugas_parkir(boleh_buntu)
 Value nativeTugasBangunkan(int argCount, Value* args);      // _tugas_bangunkan(tugas)
+Value nativeTugasSelesai(int argCount, Value* args);        // _tugas_selesai(tugas)
 Value nativeTugasBatalkan(int argCount, Value* args);       // _tugas_batalkan(tugas, lingkup=0)
 Value nativeTugasLingkupMasuk(int argCount, Value* args);   // _tugas_lingkup_masuk(detik, lindung)
 Value nativeTugasLingkupKeluar(int argCount, Value* args);  // _tugas_lingkup_keluar(id)

@@ -3,5 +3,5 @@ redis.sambung(): konfigurasi tidak dikenal: password
     …onfigurasi tidak dikenal: " + ke_teks(k))
                                              ^
 [baris 388, kolom 46] dalam init()
-[baris 634, kolom 33] dalam sambung()
+[baris 700, kolom 33] dalam sambung()
 [baris 3, kolom 32] dalam skrip

@@ -72,6 +72,31 @@ coba {
 }
 EOF
 
+# Di dalam tugas asinkron, TLS memblokir (belum menunda) tetapi hasilnya harus
+# sama, dan tugas lain harus tetap jalan sesudahnya.
+cat > "$tmp/tugas.idk" <<'EOF'
+impor asinkron
+impor "pustaka/http.idk"
+fungsi ambil() {
+    variabel r = http_ambil("https://localhost:" + argumen[0] + "/", "GET", kosong, "", 5)
+    kembalikan [r.status, panjang(r.badan) > 0]
+}
+coba {
+    cetak("TUGAS", asinkron.jalankan(fungsi() {
+        kembalikan asinkron.kelompok(fungsi(k) {
+            variabel detak = k.mulai(fungsi() {
+                untuk i dalam rentang(3) { henti(0.01) }
+                kembalikan "detak"
+            })
+            variabel hasil = [k.mulai(ambil).tunggu(), ambil(), detak.tunggu()]
+            kembalikan hasil
+        })
+    }))
+} kecuali GalatOS sebagai e {
+    cetak("DITOLAK", e.pesan)
+}
+EOF
+
 mulai_server() { # opsi versi; mengisi $port dan $pid
     local coba i
     for coba in 1 2 3 4 5; do
@@ -94,9 +119,9 @@ mulai_server() { # opsi versi; mengisi $port dan $pid
 
 lulus=0
 gagal=0
-periksa() { # nama, awalan yang diharapkan, bundel CA
+periksa() { # nama, awalan yang diharapkan, bundel CA, skrip
     local keluaran
-    keluaran="$(cd "$akar" && INDK_CA_BUNDLE="$jalur/$3" "$indk" "$jalur/klien.idk" "$port" 2>&1)"
+    keluaran="$(cd "$akar" && INDK_CA_BUNDLE="$jalur/$3" "$indk" "$jalur/${4:-klien.idk}" "$port" 2>&1)"
     case "$keluaran" in
         $2*) echo "  ok   $1"; lulus=$((lulus + 1)) ;;
         *)   echo "  GAGAL $1"
@@ -116,6 +141,8 @@ for versi in 1.3 1.2; do
     fi
     periksa "TLS $versi: CA tepercaya diterima" "DITERIMA 200 TLSv$versi" sah.pem
     periksa "TLS $versi: CA tak dikenal ditolak" "DITOLAK *tidak tepercaya" lain.pem
+    periksa "TLS $versi: di dalam tugas" "TUGAS \[\[200, benar\], \[200, benar\], \"detak\"\]" sah.pem tugas.idk
+    periksa "TLS $versi: di dalam tugas, CA tak dikenal ditolak" "DITOLAK *tidak tepercaya" lain.pem tugas.idk
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
     pid=""

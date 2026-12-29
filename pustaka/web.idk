@@ -160,6 +160,9 @@ fungsi _web_urai_multipart(badan, boundary) {
 # klien yang tidak pernah mengirim baris kosong menumbuhkan memori server.
 _WEB_KEPALA_MAKS = 65536
 
+# Sesudah berhenti(), klien yang permintaannya belum utuh ditunggu sekian detik.
+_WEB_TENGGANG_TUTUP = 5
+
 # baca_permintaan(klien) -> teks permintaan HTTP UTUH.
 #
 # soket_baca() mengembalikan apa pun yang sudah tiba (maks ~64KB per
@@ -420,6 +423,7 @@ kelas Aplikasi {
         diri.pantau_aktif = salah
         diri._metrik = kosong
         diri._id_terakhir = kosong
+        diri._gelung = []       # satu per jalankan(serentak > 1) yang berjalan
     }
 
     # pantau(kesehatan, kesiapan, periksa_siap, metrik) -> diri.
@@ -536,6 +540,11 @@ kelas Aplikasi {
         tambah(b, "indk_http_durasi_detik_bucket{le=\"+Inf\"} " + ke_teks(m["hitung"]))
         tambah(b, "indk_http_durasi_detik_sum " + ke_teks(m["jumlah"]))
         tambah(b, "indk_http_durasi_detik_count " + ke_teks(m["hitung"]))
+        jika panjang(diri._gelung) > 0 {
+            tambah(b, "# HELP indk_http_koneksi_aktif Koneksi yang sedang dilayani, termasuk yang masih membaca permintaan.")
+            tambah(b, "# TYPE indk_http_koneksi_aktif gauge")
+            tambah(b, "indk_http_koneksi_aktif " + ke_teks(jumlah([g["aktif"] untuk g dalam diri._gelung])))
+        }
         tambah(b, "# HELP indk_mulai_detik Waktu pantau() dipanggil, detik sejak epoch.")
         tambah(b, "# TYPE indk_mulai_detik gauge")
         tambah(b, "indk_mulai_detik " + ke_teks(m["mulai"]))
@@ -879,23 +888,29 @@ kelas Aplikasi {
     # `peer` adalah alamat soket ujung lain (dari soket_alamat_peer). Opsional
     # supaya pemanggil lama -- termasuk contoh di panduan yang memanggil
     # app.tangani(mentah) langsung -- tetap bekerja.
+    #
+    # ID permintaan baru ditulis ke diri._id_terakhir tepat sebelum kembali:
+    # dengan jalankan(serentak=) permintaan lain bisa berjalan selama penangan
+    # menunggu. Pemanggil harus membacanya sebelum menunggu apa pun.
     tangani(mentah, peer = kosong) {
         # Waktu nyata, bukan jam(): menunggu database atau layanan lain tidak
         # memakai CPU, tetapi klien tetap menunggunya.
         variabel mulai = _jam_monoton()
         # ID dibuat SEBELUM mengurai: permintaan rusak (400) pun mendapat ID
         # yang bisa dicocokkan dengan baris lognya.
-        diri._id_terakhir = _web_bita_ke_heks(acak_bita(8))
-        variabel res = diri._tangani(mentah, peer)
+        variabel identitas = {"id": _web_bita_ke_heks(acak_bita(8))}
+        variabel res = diri._tangani(mentah, peer, identitas)
         jika diri.pantau_aktif {
             diri._rekam(_web_metode_dari(mentah), _web_status_dari(res), _jam_monoton() - mulai)
-            res = _web_sisip_header(res, [["X-Request-ID", diri._id_terakhir]])
+            res = _web_sisip_header(res, [["X-Request-ID", identitas["id"]]])
         }
+        diri._id_terakhir = identitas["id"]
         kembalikan res
     }
 
-    # _tangani(mentah, peer) -> teks respons; isi tangani() yang sebenarnya.
-    _tangani(mentah, peer) {
+    # _tangani(mentah, peer, identitas) -> teks respons; isi tangani() yang
+    # sebenarnya. identitas["id"] diganti bila proxy tepercaya mengirim ID.
+    _tangani(mentah, peer, identitas) {
         variabel req = kosong
         coba {
             req = http_urai_request(mentah)
@@ -1006,11 +1021,11 @@ kelas Aplikasi {
             jika "x-request-id" dalam req["header"] {
                 variabel rid = teks_pangkas(req["header"]["x-request-id"])
                 jika _web_id_sah(rid) {
-                    diri._id_terakhir = rid
+                    identitas["id"] = rid
                 }
             }
         }
-        req["id"] = diri._id_terakhir
+        req["id"] = identitas["id"]
 
         variabel cors = diri._cors_header(req)
 
@@ -1065,12 +1080,20 @@ kelas Aplikasi {
     # berhenti() -> diri. Tandai agar gelung jalankan() berhenti SETELAH
     # balasan yang sedang diproses terkirim. Tidak memutus koneksi di tengah
     # jalan; itulah "anggun" yang bisa dijamin di sini.
+    #
+    # Dengan serentak > 1, gelungnya sedang menunggu koneksi baru atau tempat
+    # kosong saat ini dipanggil, jadi harus dibangunkan.
     berhenti() {
         diri.berjalan = salah
+        untuk g dalam diri._gelung {
+            g["jalan"] = salah
+            soket_tutup(g["server"])
+            _web_bangunkan(g)
+        }
         kembalikan diri
     }
 
-    # _catat(metode, path, status, mulai) -> catat satu permintaan lewat modul
+    # _catat(metode, path, status, mulai, id) -> catat satu permintaan lewat modul
     # `log`, BUKAN cetak() sendiri. Dengan begitu pemakai mendapat ambang,
     # format, dan pengalihan ke berkas yang sudah ada di pustaka itu, dan
     # tidak ada mekanisme log kedua yang harus dirawat terpisah.
@@ -1080,11 +1103,11 @@ kelas Aplikasi {
     #
     # Field terstruktur (`data`) hanya tampil bila log.atur(format="json");
     # baris teks tetap "GET /x 200 1.2ms" seperti sebelumnya.
-    _catat(metode, path, status, mulai) {
+    _catat(metode, path, status, mulai, id) {
         variabel ms = bulatkan((_jam_monoton() - mulai) * 1000, 1)
         variabel pesan = metode + " " + path + " " + ke_teks(status)
         pesan = pesan + " " + ke_teks(ms) + "ms"
-        variabel data = {"request_id": diri._id_terakhir, "metode": metode,
+        variabel data = {"request_id": id, "metode": metode,
                          "path": path, "status": status, "durasi_ms": ms}
         jika status >= 500 {
             diri.pencatat.galat(pesan, data)
@@ -1122,11 +1145,17 @@ kelas Aplikasi {
     #
     # alamat bawaannya "127.0.0.1" dan hanya menerima itu atau "0.0.0.0".
     #
-    # ponytail: satu permintaan dilayani pada satu waktu. VM ini satu utas dan
-    # belum punya primitif thread, jadi worker/backpressure belum berlaku di
-    # sini. Jangan anggap setara server produksi; pakai reverse proxy di depan.
+    # serentak = 1 melayani satu permintaan pada satu waktu. Lebih dari 1:
+    # tiap koneksi menjadi tugas asinkron, paling banyak sekian sekaligus, dan
+    # sisanya mengantre di kernel. Tetap satu utas: permintaan lain hanya jalan
+    # saat sebuah penangan menunggu soket atau henti(). TLS, SQLite, berkas,
+    # dan hash_sandi() tetap menahan semuanya. Karena penangan bisa disela di
+    # titik tunggu, keadaan bersama yang dibaca lalu ditulis sesudah menunggu
+    # bisa menimpa perubahan permintaan lain.
+    #
+    # Jangan anggap setara server produksi; pakai reverse proxy di depan.
     jalankan(port, batas_waktu = 10, maks_permintaan = 0, catat = benar,
-             alamat = "127.0.0.1", tenggat = 30) {
+             alamat = "127.0.0.1", tenggat = 30, serentak = 1) {
         jika jenis(port) != "angka" {
             naikkan GalatWeb("port harus angka")
         }
@@ -1139,6 +1168,9 @@ kelas Aplikasi {
         jika tenggat < 0 {
             naikkan GalatWeb("tenggat tidak boleh negatif")
         }
+        jika jenis(serentak) != "angka" atau serentak < 1 atau serentak != serentak // 1 {
+            naikkan GalatWeb("serentak harus bulat positif")
+        }
 
         # Pencatat bernama "web": ambang bawaan pustaka log adalah PERINGATAN,
         # jadi baris INFO per permintaan tidak muncul kecuali ambangnya
@@ -1148,9 +1180,18 @@ kelas Aplikasi {
             diri.pencatat.atur_ambang(log.INFO)
         }
 
+        # Sumber acak untuk ID permintaan disiapkan sekarang: di macOS ia
+        # membuka berkas saat pertama dipakai, dan itu gagal bila fd sudah
+        # habis oleh koneksi, sehingga satu klien menerima balasan kosong.
+        acak_bita(1)
+
         # Bawaan 127.0.0.1: server tidak otomatis terbuka ke jaringan.
         # Di dalam container WAJIB "0.0.0.0", jika tidak reverse proxy
         # mendapat "Connection refused" padahal server hidup.
+        jika serentak > 1 {
+            kembalikan diri._jalankan_serentak(ke_bulat(port), batas_waktu, tenggat,
+                                               maks_permintaan, catat, alamat, ke_bulat(serentak))
+        }
         variabel server = soket_dengar(ke_bulat(port), alamat)
         diri.berjalan = benar
         variabel dilayani = 0
@@ -1162,44 +1203,184 @@ kelas Aplikasi {
                 }
                 variabel klien = soket_terima(server)
                 dilayani = dilayani + 1
-                variabel mulai = _jam_monoton()
-                coba {
-                    soket_batas_waktu(klien, batas_waktu)
-                    variabel mentah = baca_permintaan(klien, diri.maks_badan, tenggat)
-                    jika mentah != "" {
-                        # Alamat peer dibaca SEBELUM menangani: sesudah
-                        # respons terkirim soket bisa saja sudah ditutup.
-                        variabel peer = kosong
-                        coba {
-                            peer = soket_alamat_peer(klien)
-                        } kecuali e {
-                            peer = kosong
-                        }
-                        variabel respons = diri.tangani(mentah, peer)
-                        soket_tulis(klien, respons)
-                        jika catat {
-                            diri._catat(_web_metode_dari(mentah),
-                                        _web_path_dari(mentah),
-                                        _web_status_dari(respons), mulai)
-                        }
-                    }
-                } kecuali e {
-                    # Satu koneksi bermasalah TIDAK boleh mematikan server:
-                    # batas waktu, permintaan rusak, atau klien yang pergi di
-                    # tengah jalan semuanya berakhir di sini.
-                    jika catat {
-                        diri.pencatat.peringatan("koneksi dilewati: " + ke_teks(e))
-                    }
-                } akhirnya {
-                    # Di akhirnya supaya soket tidak bocor pada jalur galat
-                    # mana pun.
-                    soket_tutup(klien)
-                }
+                diri._layani(klien, batas_waktu, tenggat, catat)
             }
         } akhirnya {
             soket_tutup(server)
         }
         kembalikan dilayani
+    }
+
+    # _layani(klien, ...) -> satu koneksi dari baca sampai tutup. Tidak pernah
+    # menaikkan galat koneksi. sudah_dibaca() dipanggil begitu permintaan utuh.
+    _layani(klien, batas_waktu, tenggat, catat, sudah_dibaca = kosong) {
+        variabel mulai = _jam_monoton()
+        coba {
+            soket_batas_waktu(klien, batas_waktu)
+            variabel mentah = baca_permintaan(klien, diri.maks_badan, tenggat)
+            jika sudah_dibaca bukan adalah kosong {
+                sudah_dibaca()
+            }
+            jika mentah != "" {
+                # Alamat peer dibaca SEBELUM menangani: sesudah respons
+                # terkirim soket bisa saja sudah ditutup.
+                variabel peer = kosong
+                coba {
+                    peer = soket_alamat_peer(klien)
+                } kecuali e {
+                    peer = kosong
+                }
+                # tangani(), bukan isinya langsung: subkelas boleh menimpanya,
+                # misalnya untuk memeriksa akses.
+                variabel respons = diri.tangani(mentah, peer)
+                variabel id = diri._id_terakhir
+                soket_tulis(klien, respons)
+                jika catat {
+                    diri._catat(_web_metode_dari(mentah), _web_path_dari(mentah),
+                                _web_status_dari(respons), mulai, id)
+                }
+            }
+        } kecuali e {
+            # Satu koneksi bermasalah TIDAK boleh mematikan server: batas
+            # waktu, permintaan rusak, atau klien yang pergi di tengah jalan
+            # semuanya berakhir di sini.
+            jika catat {
+                diri.pencatat.peringatan("koneksi dilewati: " + ke_teks(e))
+            }
+        } akhirnya {
+            # Di akhirnya supaya soket tidak bocor pada jalur galat mana pun.
+            soket_tutup(klien)
+        }
+    }
+
+    # Gelung jalankan() untuk serentak > 1.
+    #
+    # Penutupan oleh berhenti(): port ditutup, permintaan yang sudah utuh
+    # diselesaikan, dan yang belum utuh diputus setelah _WEB_TENGGANG_TUTUP
+    # detik (penangannya belum berjalan). Bila gelung berakhir karena
+    # maks_permintaan, klien lambat ditunggu menurut batas_waktu dan
+    # tenggat saja.
+    #
+    # Keadaannya di `g`, bukan di diri: satu app boleh melayani dua port.
+    _jalankan_serentak(port, batas_waktu, tenggat, maks_permintaan, catat, alamat, serentak) {
+        # Di sini, bukan di atas berkas: aplikasi tanpa serentak tidak ikut
+        # memuat modul asinkron.
+        impor asinkron
+        variabel app = diri
+        variabel g = {
+            "server": soket_dengar(port, alamat, min(65535, max(128, serentak))),
+            "jalan": benar,
+            "aktif": 0,          # termasuk tugas yang belum sempat mulai
+            "membaca": {},       # nomor -> [Tugas, klien], permintaan belum utuh
+            "menunggu": kosong   # tugas gelung yang menunggu tempat
+        }
+        variabel dilayani = 0
+        variabel tertunda = salah
+
+        fungsi mulai_koneksi(k, klien) {
+            variabel nomor = dilayani
+            variabel baris = [kosong, klien]
+            g["aktif"] = g["aktif"] + 1
+            g["membaca"][nomor] = baris
+            baris[0] = k.mulai(fungsi() {
+                coba {
+                    app._layani(klien, batas_waktu, tenggat, catat, fungsi() {
+                        hapus_kunci(g["membaca"], nomor)
+                    })
+                } akhirnya {
+                    jika nomor dalam g["membaca"] {
+                        hapus_kunci(g["membaca"], nomor)
+                    }
+                    g["aktif"] = g["aktif"] - 1
+                    _web_bangunkan(g)
+                }
+            })
+        }
+
+        # -> soket klien, atau kosong bila gelung harus memeriksa ulang.
+        fungsi terima() {
+            nonlokal tertunda
+            # Tunggu tempat SEBELUM menerima, supaya kelebihannya mengantre di
+            # kernel, bukan memakai fd di sini.
+            jika g["aktif"] >= serentak {
+                g["menunggu"] = _tugas_kini()
+                _tugas_parkir(salah)
+                kembalikan kosong
+            }
+            coba {
+                variabel klien = soket_terima(g["server"])
+                tertunda = salah
+                kembalikan klien
+            } kecuali Galat sebagai e {
+                jika tidak g["jalan"] {
+                    kembalikan kosong
+                }
+                # Biasanya kehabisan fd: tunggu koneksi lain selesai. Tanpa
+                # koneksi lain tidak ada yang akan membaik.
+                jika g["aktif"] == 0 {
+                    naikkan e
+                }
+                jika tidak tertunda {
+                    tertunda = benar       # sekali per kejadian, bukan 10x per detik
+                    app.pencatat.peringatan("koneksi baru ditunda: " + ke_teks(e))
+                }
+                asinkron.tidur(0.1)
+                kembalikan kosong
+            }
+        }
+
+        fungsi gelung() {
+            kembalikan asinkron.kelompok(fungsi(k) {
+                nonlokal dilayani
+                selagi g["jalan"] dan (maks_permintaan == 0 atau dilayani < maks_permintaan) {
+                    variabel klien = terima()
+                    jika klien bukan adalah kosong {
+                        dilayani = dilayani + 1
+                        mulai_koneksi(k, klien)
+                    }
+                }
+                soket_tutup(g["server"])
+                # berhenti() bisa juga baru datang selama menunggu di sini.
+                variabel sisa = _WEB_TENGGANG_TUTUP
+                selagi panjang(g["membaca"]) > 0 dan sisa > 0 {
+                    asinkron.tidur(0.05)
+                    jika tidak g["jalan"] {
+                        sisa = sisa - 0.05
+                    }
+                }
+                untuk nomor dalam g["membaca"] {
+                    g["membaca"][nomor][0].batalkan()
+                }
+            })
+        }
+
+        tambah(diri._gelung, g)
+        diri.berjalan = benar
+        coba {
+            # Boleh juga dipanggil dari dalam tugas milik pemakai.
+            jika _tugas_kini() adalah kosong {
+                asinkron.jalankan(gelung)
+            } selain {
+                gelung()
+            }
+        } akhirnya {
+            soket_tutup(g["server"])
+            # Tugas yang dibatalkan sebelum mulai tidak pernah menutup soketnya.
+            untuk nomor dalam g["membaca"] {
+                soket_tutup(g["membaca"][nomor][1])
+            }
+            diri._gelung = [x untuk x dalam diri._gelung jika x bukan adalah g]
+        }
+        kembalikan dilayani
+    }
+}
+
+# _web_bangunkan(g) -> bangunkan gelung _jalankan_serentak() yang menunggu tempat.
+fungsi _web_bangunkan(g) {
+    jika g["menunggu"] bukan adalah kosong {
+        variabel t = g["menunggu"]
+        g["menunggu"] = kosong
+        _tugas_bangunkan(t)
     }
 }
 
@@ -1488,7 +1669,7 @@ fungsi _web_sesi_anonim(isi) {
 # supaya banjir sesi anonim tidak mengeluarkan orang yang sedang masuk. Sesi
 # pengunjung yang diisi aplikasi (bahasa, keranjang) dihitung berisi.
 #
-# Cukup untuk server ini yang melayani satu permintaan pada satu waktu.
+# Cukup untuk server ini yang berjalan dalam satu proses dan satu utas.
 # Penyimpanan bersama (database/berkas) baru berguna setelah ada pekerja
 # paralel, dan itu Fase 20.
 kelas TokoSesi {
@@ -1656,7 +1837,7 @@ fungsi wajib_csrf(toko) {
 # 100k = 0,14 s; 210k = 0,32 s; 600k = 0,79 s.
 #
 # Biaya itu DISENGAJA -- itulah pertahanannya terhadap pemecahan offline --
-# tetapi server ini melayani satu permintaan pada satu waktu, jadi setiap login
+# tetapi server ini satu utas (juga dengan serentak > 1), jadi setiap login
 # memblokir server ~0,8 detik. Turunkan lewat argumen `iterasi` bila beban
 # menuntut, dengan sadar bahwa itu memperlemah pertahanan; jawaban sebenarnya
 # adalah pekerja paralel (Fase 20).

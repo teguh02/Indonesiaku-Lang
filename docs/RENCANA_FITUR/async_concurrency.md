@@ -300,6 +300,10 @@ baca di tugas yang berbeda, seperti di golden `tugas_soket`.
 yang dilaporkan, sehingga tugas lain di soket yang sama kelaparan. Karena itu
 gelung memberi satu entri per fd dengan minat digabung, di semua OS.
 
+`accept()` macOS yang gagal karena fd habis menutup koneksinya, bukan
+mengembalikannya ke antrean. Di dalam tugas, `soket_terima()` di macOS karena itu
+memeriksa dulu apakah masih ada fd, supaya "koneksi baru ditunda" tetap benar.
+
 ## 7. Fungsi yang tetap memblokir
 
 | Operasi | V1 | V2 |
@@ -391,7 +395,7 @@ Setiap baris satu PR. **V1 berhenti di langkah 3.**
 | 0 ✅ | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
 | 1 ✅ | `KonteksVm` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
 | 2 ✅ | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
-| 3 | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
+| 3 ✅ | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
 | V2 | TLS menunda; kolam utas C untuk DNS, PBKDF2, proses; kolam koneksi DB | `src/tls.c`, `src/sistem.c` |
 | V3 | Beberapa proses worker untuk banyak inti, bila ada kebutuhan terukur | `src/sistem.c` |
 
@@ -475,6 +479,37 @@ bisa diubah sebelum langkah 2 dirilis.
 - Semua tugas yang saling menunggu dilaporkan sebagai `GalatNilai` ("jalan
   buntu"), bukan menggantung.
 - Yang membatasi pembersihan saat pembatalan adalah `asinkron.lindungi()`.
+
+**Penyesuaian saat langkah 3 dikerjakan** (kode: `_jalankan_serentak()` di
+`pustaka/web.idk`):
+
+- Tempat kosong ditunggu **sebelum** `soket_terima()`, jadi kelebihan koneksi mengantre di kernel dan tidak memakai fd.
+- Backlog menjadi argumen ketiga `soket_dengar()`, bukan angka baru untuk semua
+  server: tanpa `serentak` tetap 16.
+- Penutupan: port ditutup dulu, permintaan yang sudah utuh diselesaikan, dan
+  klien yang masih mengirim ditunggu paling lama 5 detik. Tidak ada batas untuk
+  penangan yang sedang berjalan.
+- `soket_terima()` yang gagal (misalnya fd habis) dicoba lagi selama masih ada
+  koneksi aktif.
+- Satu koneksi `pg`, `my`, atau `redis` yang dipakai dua tugas sekaligus ditolak
+  dengan galat, bukan mengantre: antrean diam-diam menyembunyikan bahwa semua
+  permintaan berebut satu koneksi, dan transaksi tetap harus milik satu tugas.
+  Pertukaran yang terputus di tengah menutup koneksinya. Kolam koneksi menyusul
+  di V2.
+- `mqtt.Klien` memakai penjaga yang sama, tetapi `terima()` yang dibatalkan
+  tidak menutup koneksi: ia hanya menunggu, tidak ada jawaban yang tertinggal.
+- `ftp.Klien` memakai penjaga yang sama. Pemanggilan dari `kemajuan()` tetap
+  mendapat pesannya sendiri: pemakainya tugas yang sama.
+- `surel.Klien` memakai penjaga yang sama: dialog SMTP dua tugas yang bercampur
+  bisa mengirim isi email ke penerima tugas lain.
+- Transaksi SQLite dijaga di `src/db.c`, bukan di pustaka, supaya `BEGIN` dan
+  `SAVEPOINT` lewat `db_eksekusi()` ikut tercakup: SQLite sendiri yang ditanya
+  (`sqlite3_get_autocommit`). Transaksi yang ditinggal tugasnya dibatalkan dengan
+  satu galat; pegangannya tidak ditutup, karena itu menghapus `:memory:`.
+- Menunggu kunci SQLite di dalam tugas menunda tugas itu saja: penangan sibuknya
+  menyerah, pernyataannya diakhiri, lalu native dipanggil ulang. Itu aman karena
+  pernyataan yang berakhir `SQLITE_BUSY` belum mengubah apa pun. Kuerinya sendiri
+  tetap memblokir.
 
 ## 12. Risiko
 

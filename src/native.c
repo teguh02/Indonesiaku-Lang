@@ -2308,7 +2308,7 @@ static bool sambungTanpaTunggu(indk_socket_t* hasil) {
     return true;
 }
 
-// soket_dengar(port [, alamat]) -> soket server yang mendengarkan.
+// soket_dengar(port [, alamat [, antrean]]) -> soket server yang mendengarkan.
 //
 // Bawaannya 127.0.0.1: server baru TIDAK langsung terbuka ke jaringan hanya
 // karena dijalankan. Itu default yang disengaja dan tidak diubah.
@@ -2318,9 +2318,12 @@ static bool sambungTanpaTunggu(indk_socket_t* hasil) {
 // Docker, dan soket yang terikat 127.0.0.1 hanya menerima dari dalam
 // container itu sendiri -- gejalanya "Connection refused" dari reverse proxy
 // padahal server jelas hidup.
+//
+// antrean = koneksi yang boleh menunggu soket_terima() (backlog listen()).
+// Bawaannya 16; kernel memotong nilai yang melebihi batasnya sendiri.
 Value nativeFnSoketDengar(int argCount, Value* args) {
-    if (argCount < 1 || argCount > 2) {
-        nativeRaiseKelas(vm.galatTipe, "soket_dengar() memerlukan 1-2 argumen (port [, alamat])");
+    if (argCount < 1 || argCount > 3) {
+        nativeRaiseKelas(vm.galatTipe, "soket_dengar() memerlukan 1-3 argumen (port [, alamat [, antrean]])");
         return KOSONG_VAL;
     }
     // Membuka port dengar adalah akses ke luar program, sama seperti
@@ -2346,7 +2349,7 @@ Value nativeFnSoketDengar(int argCount, Value* args) {
     // teks apa pun lalu diam-diam jatuh ke loopback akan menyembunyikan salah
     // ketik yang membuat server tampak hidup tapi tak bisa dihubungi.
     bool semua_antarmuka = false;
-    if (argCount == 2) {
+    if (argCount >= 2) {
         if (!IS_STRING(args[1])) {
             nativeRaise("soket_dengar() alamat harus teks (\"127.0.0.1\" atau \"0.0.0.0\")");
             return KOSONG_VAL;
@@ -2358,6 +2361,14 @@ Value nativeFnSoketDengar(int argCount, Value* args) {
             nativeRaise("soket_dengar() alamat hanya boleh \"127.0.0.1\" atau \"0.0.0.0\"");
             return KOSONG_VAL;
         }
+    }
+    int antrean = 16;
+    if (argCount == 3) {
+        if (!IS_INT(args[2]) || AS_INT(args[2]) < 1 || AS_INT(args[2]) > 65535) {
+            nativeRaiseKelas(vm.galatNilai, "soket_dengar() antrean harus bulat 1-65535");
+            return KOSONG_VAL;
+        }
+        antrean = (int)AS_INT(args[2]);
     }
 
     indkEnsureWinsock();
@@ -2392,7 +2403,7 @@ Value nativeFnSoketDengar(int argCount, Value* args) {
         nativeRaiseKelas(vm.galatOS, "soket_dengar() gagal bind ke port %d", port);
         return KOSONG_VAL;
     }
-    if (listen(s, 16) != 0) {
+    if (listen(s, antrean) != 0) {
         INDK_CLOSESOCKET(s);
         nativeRaiseKelas(vm.galatOS, "soket_dengar() gagal listen di port %d", port);
         return KOSONG_VAL;
@@ -2564,6 +2575,20 @@ Value nativeFnSoketAkhiriTulis(int argCount, Value* args) {
     return KOSONG_VAL;
 }
 
+// accept() di macOS yang gagal karena fd habis MENUTUP koneksinya; di sistem
+// lain koneksi itu tetap mengantre. Jadi di sana accept() tidak dipanggil
+// sebelum jelas ada tempat untuk fd barunya.
+static bool adaTempatFd(indk_socket_t s) {
+#ifdef __APPLE__
+    int percobaan = dup(s);
+    if (percobaan < 0) return false;
+    close(percobaan);
+#else
+    (void)s;
+#endif
+    return true;
+}
+
 // soket_terima(server) -> soket klien (blocking sampai ada koneksi).
 Value nativeFnSoketTerima(int argCount, Value* args) {
     if (argCount != 1) {
@@ -2580,8 +2605,10 @@ Value nativeFnSoketTerima(int argCount, Value* args) {
         return KOSONG_VAL;
     }
     if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
-    indk_socket_t c;
-    if (tugasBisaTunda()) {
+    indk_socket_t c = INDK_INVALID_SOCKET;
+    if (!tugasBisaTunda()) {
+        c = accept((indk_socket_t)server->fd, NULL, NULL);
+    } else if (adaTempatFd((indk_socket_t)server->fd)) {
         // Tanpa menunggu walau poll bilang siap: koneksinya bisa sudah batal
         // atau diambil tugas lain, dan accept() biasa akan menahan semuanya.
         aturTanpaTunggu((indk_socket_t)server->fd, true);
@@ -2591,8 +2618,6 @@ Value nativeFnSoketTerima(int argCount, Value* args) {
         if (belumSiap && tugasTungguSoket(server->fd, POLLIN, server->batas)) return KOSONG_VAL;
         // Windows dan BSD mewariskan mode soket server ke koneksi barunya.
         if (c != INDK_INVALID_SOCKET) aturTanpaTunggu(c, false);
-    } else {
-        c = accept((indk_socket_t)server->fd, NULL, NULL);
     }
     if (c == INDK_INVALID_SOCKET) {
         nativeRaiseKelas(vm.galatOS, "soket_terima() gagal menerima koneksi");

@@ -870,6 +870,7 @@ void initVM() {
     defineNative("_tugas_periksa", nativeTugasPeriksa);
     defineNative("_tugas_parkir", nativeTugasParkir);
     defineNative("_tugas_bangunkan", nativeTugasBangunkan);
+    defineNative("_tugas_selesai", nativeTugasSelesai);
     defineNative("_tugas_batalkan", nativeTugasBatalkan);
     defineNative("_tugas_lingkup_masuk", nativeTugasLingkupMasuk);
     defineNative("_tugas_lingkup_keluar", nativeTugasLingkupKeluar);

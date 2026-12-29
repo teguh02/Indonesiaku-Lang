@@ -17,6 +17,51 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Ditambahkan
 
+- **Satu `ftp.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase 20).**
+  Tugas `asinkron` lain menerima `GalatFtp`. Tanpa ini balasan dua perintah bisa
+  tertukar atau memutus koneksi yang sehat, dan sesudah unduhan dibatalkan klien
+  menolak semua perintah, termasuk sesudah `sambung()`. Diuji
+  `tests/ftp_server.sh`.
+- **Satu `mqtt.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase 20).**
+  Tugas `asinkron` lain menerima `GalatMqtt`. Tanpa ini, `ping()` selagi tugas
+  lain menunggu di `terima()` tidak pernah melihat jawabannya dan memutus koneksi
+  yang sehat. `terima()` yang dibatalkan tidak memutus koneksi, dan `tutup()` dari
+  tugas lain menghentikan `sambung_ulang()`. Diuji golden `mqtt_satu_tugas`.
+- **Satu `surel.Klien` hanya bisa dipakai satu tugas pada satu waktu (Fase
+  20).** Tugas `asinkron` kedua yang mengirim lewat klien yang sedang bekerja
+  menerima `GalatSurel`; tanpa ini dialog SMTP-nya bercampur pada koneksi tanpa
+  TLS. Pengiriman yang dibatalkan di tengah menutup koneksinya. Diuji golden
+  `surel_satu_tugas`.
+- **`db_batas_tunggu()` di dalam tugas hanya menahan tugas itu (Fase 20).** Dulu
+  menunggu kunci SQLite menidurkan seluruh proses, termasuk tugas pemegang
+  kuncinya, sehingga semua koneksi web membeku lalu tulisannya tetap gagal
+  "database is locked". Di luar `asinkron` tidak ada yang berubah. Diuji golden
+  `sqlite_tunggu_kunci`.
+- **Transaksi SQLite hanya bisa dipakai tugas yang membukanya (Fase 20).** Tugas
+  `asinkron` lain yang memakai atau menutup pegangan yang sama menerima `GalatNilai`. Tanpa
+  ini tulisannya ikut masuk ke transaksi itu, dan `db_batal()`-nya membatalkan
+  pekerjaan tugas lain. Transaksi yang ditinggal tugas yang sudah selesai
+  dibatalkan, dan pemakaian berikutnya diberi tahu. Di luar `asinkron` tidak ada
+  yang berubah. Diuji golden `sqlite_satu_tugas`.
+- **Satu koneksi `pg`, `my`, atau `redis` hanya bisa dipakai satu tugas pada satu
+  waktu (Fase 20).** Tugas `asinkron` kedua yang memakai koneksi yang sedang
+  dipakai, atau yang transaksinya dibuka tugas lain, menerima galat yang jelas,
+  bukan jawaban milik tugas lain. ⚠️ Koneksi `pg` dan `my` kini **ditutup** bila
+  perintahnya terputus di tengah (batas waktu, putus, dibatalkan), juga di luar
+  `asinkron`: dulu jawaban yang terlambat terbaca sebagai jawaban kueri
+  berikutnya. `tutup()` dari tugas lain juga menghentikan `sambung_ulang()` di
+  `redis`. Diuji golden `koneksi_satu_tugas`.
+- **Server web serentak: `app.jalankan(port, serentak = N)` (Fase 20 langkah
+  3).** Tiap koneksi menjadi tugas `asinkron`, paling banyak `N` sekaligus, jadi
+  klien atau layanan yang lambat tidak lagi menahan permintaan lain. Bawaannya
+  tetap `1` dengan gelung lama. `berhenti()` menyelesaikan permintaan yang sudah
+  diterima utuh dan memutus klien yang masih diam setelah 5 detik; kehabisan fd
+  menunda koneksi baru alih-alih mematikan server. ID permintaan kini milik
+  permintaannya sendiri, dan `pantau()` menambah gauge `indk_http_koneksi_aktif`.
+  Tetap satu utas: TLS, SQLite, berkas, dan `hash_sandi()` menahan semua
+  permintaan. Juga baru: argumen ketiga `soket_dengar(port, alamat, antrean)`.
+  Diuji golden `web_serentak` dan
+  `tests/web_serentak_server.sh` (1000 koneksi, kebocoran, penutupan).
 - **Tugas serentak: modul `asinkron` (Fase 20 langkah 2).** `jalankan`,
   `kelompok` (dengan `batas`), `Tugas.tunggu`/`batalkan`, `batas_waktu`,
   `lindungi`, dan `tidur`, tanpa kata kunci baru. Di dalam tugas, `henti()` dan
@@ -24,7 +69,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `soket_tulis`, `soket_sambung`) hanya menunda tugas itu; di luar `asinkron`
   perilakunya tidak berubah. Kelas galat bawaan baru `GalatDibatalkan` bukan
   turunan `Galat`. Tetap menahan semua tugas: TLS, DNS, SQLite, berkas, proses,
-  dan hitungan panjang. `app.jalankan()` belum serentak. Diuji golden
+  dan hitungan panjang. Diuji golden
   `tugas_dasar`/`tugas_soket` dan `tests/asinkron_acak.sh`, yang mengocok urutan
   giliran. Panduan: `07_PUSTAKA_STANDAR.md` §2.47.
 

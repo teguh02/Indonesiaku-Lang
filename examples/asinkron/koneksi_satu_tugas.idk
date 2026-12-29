@@ -1,0 +1,251 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Satu koneksi pg, my, atau redis hanya boleh dipakai satu tugas pada satu
+# waktu. Tugas kedua ditolak dengan galat, supaya tidak menerima jawaban milik
+# tugas lain atau ikut masuk ke transaksinya.
+#
+# Ketiga server di sini tiruan di dalam proses yang sama: tiap kueri dijawab
+# dengan teks kueri itu sendiri, dan kueri "lambat" baru dijawab setelah 0,3
+# detik.
+impor "pustaka/teks.idk"
+impor asinkron
+impor bita
+impor my
+impor pg
+impor redis
+
+fungsi dengar() {
+    untuk port dalam rentang(18690, 18790) {
+        coba {
+            kembalikan [port, soket_dengar(port, "127.0.0.1", 16)]
+        } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+
+# Menerima koneksi berturut-turut; layani(s) melayani masing-masing.
+fungsi server(k, layani) {
+    hasil = dengar()
+    k.mulai(fungsi() {
+        coba {
+            asinkron.kelompok(fungsi(anak) {
+                selagi benar {
+                    s = soket_terima(hasil[1])
+                    layani_satu(anak, layani, s)
+                }
+            })
+        } akhirnya { soket_tutup(hasil[1]) }
+    })
+    kembalikan hasil[0]
+}
+fungsi layani_satu(anak, layani, s) {
+    anak.mulai(fungsi() {
+        coba { layani(s) } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+    })
+}
+fungsi jeda(sql) {
+    jika "lambat" dalam sql { henti(0.3) }
+}
+
+# --- server tiruan ---
+
+fungsi server_redis(s) {
+    selagi benar {
+        b = teks_pisah(soket_baca(s), "\r\n")
+        jika panjang(b) < 3 { kembalikan }
+        jika "salah" dalam b {
+            soket_tulis(s, "-ERR salah argumen\r\n")
+        } jika_lain b[2] != "GET" {
+            soket_tulis(s, "+OK\r\n")
+        } selain {
+            jeda(b[4])
+            soket_tulis(s, "$" + ke_teks(panjang(b[4])) + "\r\n" + b[4] + "\r\n")
+        }
+    }
+}
+
+fungsi server_pg(s) {
+    status = "I"
+    soket_baca_bita(s)
+    soket_tulis(s, pg._pesan("R", pg._i32(0)) + pg._pesan("Z", bita.ke_bita("I")))
+    selagi benar {
+        b = soket_baca_bita(s)
+        jika panjang(b) == 0 atau chr(b[0]) != "P" { kembalikan }
+        akhir = 6
+        selagi b[akhir] != 0 { akhir = akhir + 1 }
+        sql = bita.ke_teks(b[6:akhir])
+        jeda(sql)
+        jika sql == "BEGIN" { status = "T" }
+        jika sql == "COMMIT" atau sql == "ROLLBACK" { status = "I" }
+        isi = bita.ke_bita(sql)
+        soket_tulis(s, pg._gabung_bita([
+            pg._pesan("T", pg._i16(1) + pg._teks_nul("v") + [0] * 18),
+            pg._pesan("D", pg._i16(1) + pg._i32(panjang(isi)) + isi),
+            pg._pesan("C", pg._teks_nul("SELECT 1")),
+            pg._pesan("Z", bita.ke_bita(status))
+        ]))
+    }
+}
+
+fungsi server_my(s) {
+    fungsi paket(urut, isi) {
+        kembalikan [panjang(isi) % 256, panjang(isi) // 256, 0, urut] + isi
+    }
+    kolom = [0, 0, 0, 0, 1, 118, 0, 12, 33, 0, 0, 0, 0, 0, 253, 0, 0, 0, 0, 0]
+    soket_tulis(s, paket(0, [10] + bita.ke_bita("11") + [0] + [1] * 4 + [7] * 8 + [0] * 19 + [7] * 12 + [0]
+                            + bita.ke_bita("mysql_native_password") + [0]))
+    soket_baca_bita(s)
+    soket_tulis(s, paket(2, [0, 0, 0, 2, 0, 0, 0]))
+    status = 2
+    sql = ""
+    sisa = []
+    selagi benar {
+        selagi panjang(sisa) < 4 atau panjang(sisa) < 4 + sisa[0] {
+            b = soket_baca_bita(s)
+            jika panjang(b) == 0 { kembalikan }
+            sisa = sisa + b
+        }
+        p = sisa[4:4 + sisa[0]]
+        sisa = sisa[4 + sisa[0]:]
+        eof = [254, 0, 0, status, 0]
+        jika p[0] == 22 {
+            sql = bita.ke_teks(p[1:])
+            berkolom = sql[:1] == "S"
+            berparameter = "?" dalam sql
+            balasan = paket(1, [0, 1, 0, 0, 0, 1 jika berkolom selain 0, 0,
+                                1 jika berparameter selain 0, 0, 0, 0, 0])
+            urut = 2
+            jika berparameter {
+                balasan = balasan + paket(2, kolom) + paket(3, eof)
+                urut = 4
+            }
+            jika berkolom { balasan = balasan + paket(urut, kolom) + paket(urut + 1, eof) }
+            soket_tulis(s, balasan)
+        } jika_lain p[0] == 23 {
+            jeda(sql)
+            jika sql == "START TRANSACTION" { status = 3 }
+            jika sql == "COMMIT" atau sql == "ROLLBACK" { status = 2 }
+            jika sql[:1] == "S" dan sql != "START TRANSACTION" {
+                isi = bita.ke_bita(sql)
+                soket_tulis(s, paket(1, [1]) + paket(2, kolom) + paket(3, eof)
+                               + paket(4, [0, 0, panjang(isi)] + isi) + paket(5, eof))
+            } selain {
+                soket_tulis(s, paket(1, [0, 0, 0, status, 0, 0, 0]))
+            }
+        }
+    }
+}
+
+# --- uji ---
+
+kelas TeksRusak {
+    _teks_() { naikkan GalatNilai("teks rusak") }
+}
+
+# "ditolak" untuk pemakaian bersama, "putus" untuk koneksi yang sudah ditutup.
+fungsi coba_ambil(ambil, k, apa) {
+    coba {
+        kembalikan ambil(k, apa)
+    } kecuali Galat sebagai e {
+        jika "tugas lain" dalam e.pesan { kembalikan "ditolak" }
+        kembalikan "putus"
+    }
+}
+
+fungsi uji(nama, sambung, ambil, mulai, komit) {
+    cetak("==", nama)
+    asinkron.kelompok(fungsi(k) {
+        satu = sambung()
+        a = k.mulai(fungsi() { kembalikan coba_ambil(ambil, satu, "Slambat") })
+        henti(0.1)
+        cetak("bersamaan:", coba_ambil(ambil, satu, "Skedua"), a.tunggu())
+        b = k.mulai(fungsi() { kembalikan coba_ambil(ambil, satu, "Sketiga") })
+        cetak("bergantian:", b.tunggu())
+
+        # Transaksi milik satu tugas sampai selesai.
+        t = k.mulai(fungsi() {
+            coba {
+                mulai(satu)
+                henti(0.2)
+                isi = ambil(satu, "Smilik transaksi")
+                komit(satu)
+                kembalikan isi
+            } kecuali Galat sebagai e { kembalikan "gagal: " + e.pesan }
+        })
+        henti(0.1)
+        cetak("transaksi:", coba_ambil(ambil, satu, "Spenyusup"), t.tunggu(), coba_ambil(ambil, satu, "Ssesudah"))
+
+        # Server menolak MULTI dengan galat: tidak ada transaksi yang terbuka.
+        jika nama == "redis" {
+            u = k.mulai(fungsi() {
+                coba { satu.perintah("MULTI", ["salah"]) } kecuali Galat sebagai e { kembalikan e.pesan }
+            })
+            cetak("transaksi ditolak:", u.tunggu(), coba_ambil(ambil, satu, "Skeempat"))
+
+            # tutup() dari tugas lain selagi menyambung juga berlaku.
+            ulang = sambung()
+            v = k.mulai(fungsi() {
+                coba { ulang.sambung_ulang() } kecuali Galat { kembalikan "galat" }
+                kembalikan "tersambung"
+            })
+            selagi tidak ulang._sibuk { henti(0) }
+            ulang.tutup()
+            cetak("ditutup selagi menyambung:", v.tunggu(), ulang.hidup())
+        } selain {
+            # Parameter yang gagal disandikan belum mengirim apa pun, jadi
+            # koneksi dan transaksinya tetap hidup.
+            mulai(satu)
+            coba {
+                satu.ambil_satu("S?" jika nama == "mysql" selain "S$1", [TeksRusak()])
+            } kecuali Galat sebagai e { cetak("parameter rusak:", e.pesan, coba_ambil(ambil, satu, "Stetap")) }
+            coba { komit(satu) } kecuali Galat sebagai e { cetak(e.pesan) }
+        }
+
+        # Dibatalkan di tengah kueri: balasan yang terlambat tidak boleh
+        # terbaca sebagai jawaban kueri berikutnya.
+        coba {
+            asinkron.batas_waktu(0.1, fungsi() { kembalikan ambil(satu, "Slambat basi") })
+        } kecuali Galat { lewati }
+        henti(0.4)
+        cetak("sesudah dibatalkan:", coba_ambil(ambil, satu, "Skelima"))
+
+        # Ditutup tugas lain saat menunggu jawaban.
+        dua = sambung()
+        c = k.mulai(fungsi() { kembalikan coba_ambil(ambil, dua, "Slambat") })
+        henti(0.1)
+        dua.tutup()
+        cetak("ditutup tugas lain:", c.tunggu())
+
+        # Tugas yang selesai tanpa menutup transaksinya tidak mengunci koneksi:
+        # koneksinya diputus, jadi server membatalkan transaksi itu.
+        tiga = sambung()
+        k.mulai(fungsi() { mulai(tiga) }).tunggu()
+        coba { ambil(tiga, "Swaris") } kecuali Galat sebagai e { cetak("ditinggal:", e.pesan) }
+        jika nama != "redis" {
+            tiga.batal()      # tidak menutupi galat asli
+        }
+    })
+}
+
+fungsi semua_uji() {
+    asinkron.kelompok(fungsi(k) {
+        port_redis = server(k, server_redis)
+        port_pg = server(k, server_pg)
+        port_my = server(k, server_my)
+        fungsi ambil_v(k, apa) { kembalikan k.ambil_satu(apa)["v"] }
+        uji("redis", fungsi() { kembalikan redis.sambung({"port": port_redis}) },
+            fungsi(k, apa) { kembalikan k.ambil(apa) },
+            fungsi(k) { k.perintah("MULTI") }, fungsi(k) { k.perintah("EXEC") })
+        uji("postgres", fungsi() {
+                kembalikan pg.sambung({"host": "127.0.0.1", "port": port_pg, "pengguna": "u", "basisdata": "d"})
+            }, ambil_v, fungsi(k) { k.mulai() }, fungsi(k) { k.komit() })
+        uji("mysql", fungsi() { kembalikan my.sambung({"port": port_my}) },
+            ambil_v, fungsi(k) { k.mulai() }, fungsi(k) { k.komit() })
+        naikkan GalatDibatalkan("uji selesai")      # menghentikan server tiruan
+    })
+}
+coba { asinkron.jalankan(semua_uji) } kecuali GalatDibatalkan sebagai e { cetak(e.pesan) }

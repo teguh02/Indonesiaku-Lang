@@ -2930,6 +2930,372 @@ halo lambat
 
 Perlu sekitar 1 detik. Port 127.0.0.1 mulai 18700 dipakai; bila terpakai, port berikutnya dicoba.
 
+#### ASN-03 — Server web serentak: klien diam, dan penutupan yang rapi
+
+Berkas `ASN-03.idk`:
+
+```indonesiaku
+# app.jalankan(serentak=): klien diam tidak menahan, dan penutupan yang rapi
+impor "pustaka/teks.idk"
+impor web
+impor asinkron
+
+app = web.Aplikasi()
+app.rute("GET", "/hai/:nama", fungsi(req) {
+    henti(0.05)
+    kembalikan web.teks(200, "hai " + req["params"]["nama"])
+})
+app.rute("GET", "/matikan", fungsi(req) {
+    app.berhenti()
+    kembalikan web.teks(200, "sampai jumpa ☕")
+})
+
+fungsi sambung() {
+    untuk i dalam rentang(300) {
+        coba { kembalikan soket_sambung("127.0.0.1", 18720) } kecuali GalatOS { henti(0.01) }
+    }
+}
+fungsi minta(jalur) {
+    s = sambung()
+    soket_tulis(s, f"GET {jalur} HTTP/1.1\r\nHost: x\r\n\r\n")
+    balasan = ""
+    potongan = soket_baca(s)
+    selagi potongan != "" {
+        balasan += potongan
+        potongan = soket_baca(s)
+    }
+    soket_tutup(s)
+    kembalikan teks_pisah(balasan, "\r\n\r\n")[1]
+}
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        server = k.mulai(fungsi() {
+            kembalikan app.jalankan(18720, catat = salah, serentak = 10)
+        })
+        diam = sambung()
+        t = [k.mulai(fungsi() { kembalikan minta("/hai/dunia") }) untuk i dalam rentang(3)]
+        cetak([x.tunggu() untuk x dalam t])
+        cetak(minta("/matikan"))
+        cetak("klien diam diputus:", soket_baca(diam) == "")
+        soket_tutup(diam)
+        cetak("dilayani:", server.tunggu())
+    })
+})
+```
+
+Jalankan `indk ASN-03.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+["hai dunia", "hai dunia", "hai dunia"]
+sampai jumpa ☕
+klien diam diputus: benar
+dilayani: 5
+```
+
+Perlu sekitar 5 detik: klien yang diam diputus 5 detik sesudah `berhenti()`. Memakai port 127.0.0.1:18720.
+
+#### ASN-04 — Satu koneksi database hanya untuk satu tugas
+
+Berkas `ASN-04.idk`:
+
+```indonesiaku
+# Satu koneksi database hanya boleh dipakai satu tugas pada satu waktu.
+# Servernya tiruan: "PONG" baru dikirim setelah 0,3 detik.
+impor asinkron
+impor redis
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18721)
+        k.mulai(fungsi() {
+            s = soket_terima(dengar)
+            coba {
+                selagi soket_baca(s) != "" {
+                    henti(0.3)
+                    soket_tulis(s, "+PONG\r\n")
+                }
+            } kecuali GalatOS { lewati }
+        })
+        r = redis.sambung({"port": 18721})
+        a = k.mulai(fungsi() { kembalikan r.ping() })
+        henti(0.1)
+        coba { r.ping() } kecuali e { cetak(e.pesan) }
+        cetak("tugas pertama:", a.tunggu())
+        cetak("bergantian:", r.ping())
+        coba {
+            asinkron.batas_waktu(0.1, fungsi() { r.ping() })
+        } kecuali e { cetak("batas waktu, koneksi hidup:", r.hidup()) }
+    })
+})
+```
+
+Jalankan `indk ASN-04.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+koneksi Redis sedang dipakai tugas lain; buka satu koneksi untuk tiap tugas
+tugas pertama: benar
+bergantian: benar
+batas waktu, koneksi hidup: salah
+```
+
+Memakai port 127.0.0.1:18721.
+
+#### ASN-05 — Transaksi SQLite hanya untuk tugas yang membukanya
+
+Berkas `ASN-05.idk`:
+
+```indonesiaku
+# Transaksi SQLite milik tugas yang membukanya; tugas lain ditolak.
+impor asinkron
+
+d = db_buka(":memory:")
+db_eksekusi(d, "CREATE TABLE t (isi TEXT)")
+fungsi tulis(teks) { db_eksekusi(d, "INSERT INTO t VALUES (?)", [teks]) }
+
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            db_mulai(d)
+            tulis("pemilik")
+            henti(0.2)
+            db_batal(d)
+        })
+        henti(0.05)
+        coba { tulis("tamu") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+        coba { db_batal(d) } kecuali GalatNilai { cetak("tamu tidak bisa membatalkannya") }
+    })
+    tulis("sesudahnya")
+    cetak(db_ambil_semua(d, "SELECT isi FROM t"))
+    asinkron.kelompok(fungsi(k) { k.mulai(fungsi() { db_mulai(d); tulis("hilang") }) })
+    coba { tulis("tamu") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+    cetak(db_ambil_semua(d, "SELECT isi FROM t"))
+})
+```
+
+Jalankan `indk ASN-05.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+tamu tidak bisa membatalkannya
+[{"isi": "sesudahnya"}]
+db: transaksi dibatalkan karena tugasnya selesai tanpa menutupnya
+[{"isi": "sesudahnya"}]
+```
+
+#### ASN-06 — Satu `surel.Klien` hanya untuk satu tugas
+
+Berkas `ASN-06.idk`:
+
+```indonesiaku
+# Satu surel.Klien hanya untuk satu tugas pada satu waktu. Servernya tiruan.
+impor asinkron
+impor surel
+
+fungsi layani(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_tulis(s, "220 tiruan\r\n")
+        selagi benar {
+            b = soket_baca(s)
+            jika b == "" { hentikan }
+            henti(0.05)
+            soket_tulis(s, "354 lanjut\r\n" jika b == "DATA\r\n" selain "250 ok\r\n")
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+fungsi kirim(klien, ke) {
+    coba {
+        kembalikan klien.kirim(surel.Pesan("toko@contoh.id", ke, "Halo", teks="Isi"))["diterima"]
+    } kecuali surel_gagal { kembalikan surel_gagal.pesan }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18722)
+        k.mulai(fungsi() { layani(dengar); layani(dengar) })
+        klien = surel.Klien("127.0.0.1", port = 18722, keamanan = "tanpa")
+        a = k.mulai(fungsi() { kembalikan kirim(klien, "ana@contoh.id") })
+        henti(0.02)
+        cetak(kirim(klien, "budi@contoh.id"))
+        cetak(a.tunggu())
+        cetak(kirim(klien, "budi@contoh.id"))
+    })
+})
+```
+
+Jalankan `indk ASN-06.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+Klien surel sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+["ana@contoh.id"]
+["budi@contoh.id"]
+```
+
+Memakai port 127.0.0.1:18722.
+
+#### ASN-07 — Satu `mqtt.Klien` hanya untuk satu tugas
+
+Berkas `ASN-07.idk`:
+
+```indonesiaku
+# Satu mqtt.Klien hanya untuk satu tugas pada satu waktu. Brokernya tiruan.
+impor asinkron
+impor mqtt
+
+fungsi broker(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_baca_bita(s)
+        soket_tulis(s, [32, 2, 0, 0])
+        henti(0.1)
+        soket_tulis(s, [48, 7, 0, 1, 116] + [104, 97, 108, 111])     # topik "t", isi "halo"
+        selagi benar {
+            b = soket_baca_bita(s)
+            jika b == [] { hentikan }
+            jika b[0] == 192 { soket_tulis(s, [208, 0]) }
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18723)
+        k.mulai(fungsi() { broker(dengar) })
+        klien = mqtt.sambung({"port": 18723, "batas_waktu": 2})
+        a = k.mulai(fungsi() { kembalikan klien.terima(2).teks() })
+        henti(0.02)
+        coba { klien.ping() } kecuali Galat sebagai e { cetak(e.pesan) }
+        cetak(a.tunggu(), klien.hidup())
+        cetak(klien.ping())
+        klien.tutup()
+    })
+})
+```
+
+Jalankan `indk ASN-07.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+klien MQTT sedang dipakai tugas lain; buat satu klien untuk tiap tugas
+halo benar
+benar
+```
+
+Memakai port 127.0.0.1:18723.
+
+#### ASN-08 — Satu `ftp.Klien` hanya untuk satu tugas
+
+Berkas `ASN-08.idk`:
+
+```indonesiaku
+# Satu ftp.Klien hanya untuk satu tugas pada satu waktu. Servernya tiruan.
+impor asinkron
+impor ftp
+
+fungsi server(dengar) {
+    s = soket_terima(dengar)
+    coba {
+        soket_tulis(s, "220 tiruan\r\n")
+        selagi benar {
+            b = soket_baca(s)
+            jika b == "" { hentikan }
+            henti(0.05)
+            kode = {"USER": "230 masuk", "SIZE": "213 42", "OPTS": "200 ok", "TYPE": "200 ok", "QUIT": "221 dadah"}
+            soket_tulis(s, kode[b[:4]] + "\r\n")
+        }
+    } kecuali GalatOS { lewati } akhirnya { soket_tutup(s) }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        dengar = soket_dengar(18724)
+        k.mulai(fungsi() { server(dengar) })
+        klien = ftp.Klien("127.0.0.1", port = 18724, keamanan = "polos")
+        klien.sambung()
+        a = k.mulai(fungsi() { kembalikan klien.ukuran("laporan.csv") })
+        henti(0.02)
+        coba { klien.ukuran("lain.csv") } kecuali Galat sebagai e { cetak(e.pesan) }
+        cetak(a.tunggu(), klien.ukuran("laporan.csv"))
+        klien.tutup()
+    })
+})
+```
+
+Jalankan `indk ASN-08.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+klien FTP sedang dipakai tugas lain; buat satu Klien untuk tiap tugas
+42 42
+```
+
+stderr yang diharapkan:
+
+```text
+PERINGATAN: FTP polos ke 127.0.0.1: sandi dan isi berkas bisa dibaca siapa pun di jaringan
+```
+
+Memakai port 127.0.0.1:18724.
+
+#### ASN-09 — Menunggu kunci SQLite tidak menahan tugas lain
+
+Berkas `ASN-09.idk`:
+
+```indonesiaku
+# db_batas_tunggu() di dalam tugas tidak menahan tugas lain.
+impor asinkron
+
+J = "asn09_uji.db"
+asinkron.jalankan(fungsi() {
+    a = db_buka(J)
+    b = db_buka(J)
+    db_batas_tunggu(b, 10000)
+    db_eksekusi(a, "CREATE TABLE t (isi TEXT)")
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() {
+            db_eksekusi(a, "BEGIN IMMEDIATE")
+            db_eksekusi(a, "INSERT INTO t VALUES ('a')")
+            henti(0.3)
+            coba { db_tutup(b); cetak("b tidak sedang bertransaksi: boleh ditutup") } akhirnya { db_komit(a) }
+        })
+        henti(0.05)
+        c = db_buka(J)
+        db_batas_tunggu(c, 10000)
+        db_eksekusi(c, "INSERT INTO t VALUES ('c')")      # menunggu komit di atas
+        coba { db_eksekusi(b, "SELECT 1") } kecuali GalatNilai sebagai e { cetak(e.pesan) }
+        db_tutup(c)
+    })
+    cetak(db_ambil_semua(a, "SELECT isi FROM t"))
+    db_mulai(a)
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(fungsi() { coba { db_tutup(a) } kecuali GalatNilai sebagai e { cetak(e.pesan) } })
+    })
+    db_komit(a)
+    db_tutup(a)
+})
+hapus_berkas(J)
+```
+
+Jalankan `indk ASN-09.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+b tidak sedang bertransaksi: boleh ditutup
+db: handle sudah ditutup
+[{"isi": "a"}, {"isi": "c"}]
+db: handle sedang dipakai transaksi tugas lain; buka satu handle untuk tiap tugas
+```
+
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
@@ -3571,6 +3937,7 @@ menguji biner rilis jalankan bagian golden-nya dengan biner yang disalin
 | OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
 | OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
 | OTO-51 | `asinkron_acak.sh` | `asinkron_acak.sh: SEMUA LULUS (60 benih)` — modul `asinkron` dengan urutan giliran dikocok |
+| OTO-52 | `web_serentak_server.sh` | `web_serentak_server: N lulus, 0 gagal` — `app.jalankan(serentak=)`: 1000 koneksi, penutupan, dan (Linux) kebocoran. `N` berbeda per OS |
 
 ## 6. Uji khusus Linux
 

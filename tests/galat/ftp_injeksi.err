@@ -2,5 +2,5 @@ hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\
 [baris 84, kolom 116] dalam _jalur_jauh()
     … memuat karakter kontrol: {repr(nilai)}")
                                              ^
-[baris 867, kolom 50] dalam hapus()
+[baris 951, kolom 50] dalam hapus()
 [baris 3, kolom 45] dalam skrip
