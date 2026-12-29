@@ -1180,6 +1180,11 @@ kelas Aplikasi {
             diri.pencatat.atur_ambang(log.INFO)
         }
 
+        # Sumber acak untuk ID permintaan disiapkan sekarang: di macOS ia
+        # membuka berkas saat pertama dipakai, dan itu gagal bila fd sudah
+        # habis oleh koneksi, sehingga satu klien menerima balasan kosong.
+        acak_bita(1)
+
         # Bawaan 127.0.0.1: server tidak otomatis terbuka ke jaringan.
         # Di dalam container WAJIB "0.0.0.0", jika tidak reverse proxy
         # mendapat "Connection refused" padahal server hidup.
