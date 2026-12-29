@@ -2190,15 +2190,18 @@ static int terimaTanpaTunggu(indk_socket_t s, char* buf, int n, bool* belumSiap)
     return hasil;
 }
 
+// Hanya Linux yang boleh mengandalkan MSG_DONTWAIT di sini: kernel macOS
+// mengabaikannya di send() saat buffer kirim penuh, jadi seluruh gelung tugas
+// ikut berhenti. O_NONBLOCK berlaku di semua OS.
 static int kirimTanpaTunggu(indk_socket_t s, const char* buf, int n, bool* belumSiap) {
-#ifdef _WIN32
-    aturTanpaTunggu(s, true);
-    int hasil = send(s, buf, n, 0);
-    *belumSiap = hasil < 0 && soketBelumSiap();
-    aturTanpaTunggu(s, false);
-#else
+#ifdef __linux__
     int hasil = (int)send(s, buf, (size_t)n, MSG_DONTWAIT);
     *belumSiap = hasil < 0 && soketBelumSiap();
+#else
+    aturTanpaTunggu(s, true);
+    int hasil = (int)send(s, buf, n, 0);
+    *belumSiap = hasil < 0 && soketBelumSiap();   // sebelum fcntl() mengubah errno
+    aturTanpaTunggu(s, false);
 #endif
     return hasil;
 }
