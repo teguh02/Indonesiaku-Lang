@@ -11,6 +11,7 @@ ditinggal: koneksi Redis tidak tersedia (tugasnya selesai tanpa menutup transaks
 bersamaan: ditolak Slambat
 bergantian: Sketiga
 transaksi: ditolak Smilik transaksi Ssesudah
+parameter rusak: teks rusak Stetap
 sesudah dibatalkan: putus
 ditutup tugas lain: putus
 ditinggal: koneksi PostgreSQL sudah ditutup (tugasnya selesai tanpa menutup transaksi)
@@ -18,6 +19,7 @@ ditinggal: koneksi PostgreSQL sudah ditutup (tugasnya selesai tanpa menutup tran
 bersamaan: ditolak Slambat
 bergantian: Sketiga
 transaksi: ditolak Smilik transaksi Ssesudah
+parameter rusak: teks rusak Stetap
 sesudah dibatalkan: putus
 ditutup tugas lain: putus
 ditinggal: koneksi MySQL sudah ditutup (tugasnya selesai tanpa menutup transaksi)
