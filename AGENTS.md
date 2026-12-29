@@ -741,7 +741,11 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   macOS ignores `MSG_DONTWAIT` in `send()` once the send buffer is full, so
   everything except Linux toggles `O_NONBLOCK`. A socket test must read while it
   writes: Linux buffers grow to megabytes and hide a peer that writes everything
-  first, which deadlocks on macOS. `GalatDibatalkan` is not a `Galat` on
+  first, which deadlocks on macOS. Never list one fd twice in the `poll()` array:
+  macOS reports it only in the last entry, so `susunFd()` merges the waiters.
+  `accept()` failing with `EMFILE` on macOS also closes the pending connection,
+  so `soket_terima()` in a task checks for a free fd first (`adaTempatFd()`).
+  `GalatDibatalkan` is not a `Galat` on
   purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
   (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
 - **A db_* native may be run again (Fase 20).** Inside a task `dbBusyHandler`
