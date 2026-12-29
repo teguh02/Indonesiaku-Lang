@@ -2,8 +2,8 @@
 ["hai 0", "hai 1", "hai 2"]
 terakhir: 0
 == data besar dua arah
-server menerima 1280000
-server menerima 1280000
+server: [benar, 1280000]
+server: [benar, 1280000]
 [[benar, 1280000], [benar, 1280000]]
 == bita, dan daftar yang diubah selagi dikirim
 60000 60000
