@@ -296,6 +296,10 @@ soket macOS juga jauh lebih kecil daripada Linux: dua sisi yang sama-sama menuli
 data besar sampai habis sebelum membaca akan saling menunggu selamanya. Tulis dan
 baca di tugas yang berbeda, seperti di golden `tugas_soket`.
 
+`poll()` macOS juga berbeda bila satu fd muncul dua kali: hanya entri terakhir
+yang dilaporkan, sehingga tugas lain di soket yang sama kelaparan. Karena itu
+gelung memberi satu entri per fd dengan minat digabung, di semua OS.
+
 ## 7. Fungsi yang tetap memblokir
 
 | Operasi | V1 | V2 |

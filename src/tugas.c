@@ -293,7 +293,7 @@ static void buangSemua(void) {
 // Scratch arrays of one loop iteration, grown to the number of tasks.
 typedef struct {
     PollFd* fds;
-    ObjTugas** pemilikFd;
+    ObjTugas** penunggu;      // tasks waiting on a socket, grouped by fd
     ObjTugas** siap;
     int kapasitas;
 } Kerja;
@@ -303,11 +303,11 @@ static bool sediakan(Kerja* kerja, int jumlah) {
     int kapasitas = jumlah * 2;
     PollFd* fds = realloc(kerja->fds, sizeof(PollFd) * (size_t)kapasitas);
     if (fds != NULL) kerja->fds = fds;
-    ObjTugas** pemilik = realloc(kerja->pemilikFd, sizeof(ObjTugas*) * (size_t)kapasitas);
-    if (pemilik != NULL) kerja->pemilikFd = pemilik;
+    ObjTugas** penunggu = realloc(kerja->penunggu, sizeof(ObjTugas*) * (size_t)kapasitas);
+    if (penunggu != NULL) kerja->penunggu = penunggu;
     ObjTugas** siap = realloc(kerja->siap, sizeof(ObjTugas*) * (size_t)kapasitas);
     if (siap != NULL) kerja->siap = siap;
-    if (fds == NULL || pemilik == NULL || siap == NULL) return false;
+    if (fds == NULL || penunggu == NULL || siap == NULL) return false;
     kerja->kapasitas = kapasitas;
     return true;
 }
@@ -331,6 +331,32 @@ static int menurutTenggat(const void* a, const void* b) {
 static int menurutAntreSoket(const void* a, const void* b) {
     int64_t x = (*(ObjTugas* const*)a)->antreSoket, y = (*(ObjTugas* const*)b)->antreSoket;
     return (x > y) - (x < y);
+}
+
+static int menurutFd(const void* a, const void* b) {
+    long long x = (*(ObjTugas* const*)a)->fd, y = (*(ObjTugas* const*)b)->fd;
+    return (x > y) - (x < y);
+}
+
+// One entry per fd, whatever the number of tasks waiting on it: poll() on macOS
+// reports an fd listed twice only in its last entry, which starves the others.
+static int susunFd(Kerja* kerja, int nTunggu) {
+    int nFd = 0;
+    qsort(kerja->penunggu, (size_t)nTunggu, sizeof(ObjTugas*), menurutFd);
+    for (int i = 0; i < nTunggu; i++) {
+        ObjTugas* t = kerja->penunggu[i];
+        if (i == 0 || t->fd != kerja->penunggu[i - 1]->fd) {
+            PollFd* baru = &kerja->fds[nFd++];
+            memset(baru, 0, sizeof(*baru));
+#ifdef _WIN32
+            baru->fd = (SOCKET)t->fd;
+#else
+            baru->fd = (int)t->fd;
+#endif
+        }
+        kerja->fds[nFd - 1].events |= t->minat;
+    }
+    return nFd;
 }
 
 // Wait until `tenggat` (INFINITY = no limit) or until a socket is ready.
@@ -385,41 +411,35 @@ static bool putaran(Kerja* kerja) {
         return false;
     }
 
-    int nSiap = 0, nFd = 0;
+    int nSiap = 0, nTunggu = 0;
     double dekat = INFINITY;
     for (ObjTugas* t = hidup; t != NULL; t = t->berikut) {
         if (t->status == TUGAS_SIAP) {
             kerja->siap[nSiap++] = t;
             continue;
         }
-        if (t->fd >= 0) {
-            PollFd* p = &kerja->fds[nFd];
-            memset(p, 0, sizeof(*p));
-#ifdef _WIN32
-            p->fd = (SOCKET)t->fd;
-#else
-            p->fd = (int)t->fd;
-#endif
-            p->events = t->minat;
-            kerja->pemilikFd[nFd++] = t;
-        }
+        if (t->fd >= 0) kerja->penunggu[nTunggu++] = t;
         double tenggat = tenggatTugas(t);
         if (tenggat < dekat) dekat = tenggat;
     }
-    if (nSiap == 0 && nFd == 0 && dekat == INFINITY) {
+    if (nSiap == 0 && nTunggu == 0 && dekat == INFINITY) {
         laporkanBuntu();
         return true;
     }
     qsort(kerja->siap, (size_t)nSiap, sizeof(ObjTugas*), menurutGiliran);
 
-    if (nFd > 0 || nSiap == 0) {
+    if (nTunggu > 0 || nSiap == 0) {
         int awalSoket = nSiap;
-        int hasil = tungguSoket(kerja->fds, nFd, nSiap > 0 ? 0 : dekat);
-        for (int i = 0; i < nFd; i++) {
+        int hasil = tungguSoket(kerja->fds, susunFd(kerja, nTunggu), nSiap > 0 ? 0 : dekat);
+        int iFd = -1;
+        for (int i = 0; i < nTunggu; i++) {
+            ObjTugas* t = kerja->penunggu[i];
+            if (i == 0 || t->fd != kerja->penunggu[i - 1]->fd) iFd++;
             // A failed poll wakes everyone: each native retries its own
             // operation and reports what is wrong with its own socket.
-            if (hasil >= 0 && kerja->fds[i].revents == 0) continue;
-            kerja->siap[nSiap++] = kerja->pemilikFd[i];
+            short cocok = (short)(t->minat | POLLERR | POLLHUP | POLLNVAL);
+            if (hasil >= 0 && (kerja->fds[iFd].revents & cocok) == 0) continue;
+            kerja->siap[nSiap++] = t;
         }
         // Longest-waiting first, so two tasks on one listener take turns.
         qsort(kerja->siap + awalSoket, (size_t)(nSiap - awalSoket), sizeof(ObjTugas*),
@@ -513,7 +533,7 @@ Value nativeTugasJalankan(int argCount, Value* args) {
     if (!sehat) buangSemua();
     gelungJalan = false;
     free(kerja.fds);
-    free(kerja.pemilikFd);
+    free(kerja.penunggu);
     free(kerja.siap);
 
     pop();
