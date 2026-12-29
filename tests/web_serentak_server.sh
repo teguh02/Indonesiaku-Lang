@@ -71,13 +71,15 @@ nyalakan() { # batas_waktu serentak [batas fd]
     exit 1
 }
 
+# Hasilnya di KELUAR, bukan lewat $(...): server bukan anak subshell itu, jadi
+# wait di sana hanya kadang-kadang mendapat kode keluarnya.
 tunggu_keluar() { # detik
     local i
+    KELUAR="masih hidup"
     for i in $(seq 1 $(($1 * 10))); do
-        kill -0 "$SRV" 2>/dev/null || { wait "$SRV"; echo "kode $?"; return; }
+        kill -0 "$SRV" 2>/dev/null || { wait "$SRV"; KELUAR="kode $?"; return; }
         sleep 0.1
     done
-    echo "masih hidup"
 }
 
 echo "Menguji app.jalankan(serentak=)"
@@ -106,7 +108,8 @@ fi
 # batas_waktu 0: tanpa batas penutupan, klien diam menahan server selamanya.
 mulai=$(date +%s)
 periksa "penutupan memutus klien yang diam" "klien diam diputus: benar" "$(klien tutup)"
-periksa "server keluar sendiri" "kode 0" "$(tunggu_keluar 20)"
+tunggu_keluar 20
+periksa "server keluar sendiri" "kode 0" "$KELUAR"
 lama=$(($(date +%s) - mulai))
 periksa "setelah tenggang sekitar 5 detik" "ya" "$([ "$lama" -ge 3 ] && [ "$lama" -le 15 ] && echo ya || echo "$lama detik")"
 
@@ -116,7 +119,8 @@ if [ "$OS" != Windows ]; then
     periksa "kehabisan fd: semua tetap dilayani" "" "$(klien minta 200 100)"
     periksa "kehabisan fd: server tetap hidup" "dilayani di antara 0 klien diam" "$(klien diam 0)"
     klien tutup >/dev/null
-    periksa "kehabisan fd: server keluar rapi" "kode 0" "$(tunggu_keluar 20)"
+    tunggu_keluar 20
+    periksa "kehabisan fd: server keluar rapi" "kode 0" "$KELUAR"
     # Tanpa ini tesnya bisa lulus walau fd tidak pernah benar-benar habis.
     periksa "kehabisan fd: memang terjadi" "ya" "$(grep -q 'koneksi baru ditunda' "$LOG" && echo ya || echo tidak)"
 fi
