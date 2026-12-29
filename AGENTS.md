@@ -235,7 +235,7 @@ agents alike:
 
 - `make` → produces `indk` (Linux/macOS) or `indk.exe` (Windows). C11, `-Isrc`, links `-lm`.
 - `make clean` removes objects + binary (Windows and POSIX both handled; the recipe uses backslash paths on Windows because `del` mis-parses forward slashes).
-- All 16 `src/*.c` are in the Makefile `SOURCES` (including `src/native.c` — it was historically missing, causing `undefined reference to nativeFn*` at link; do not remove it). A NEW `.c` file must also be added to the four explicit gcc/clang source lists in `.github/workflows/test.yml`, the comment in `tests/fuzz_compile.c`, and the manual build commands in `website/panduan/02_INSTALASI.md` — those commands were once silently missing three files.
+- All `src/*.c` are in the Makefile `SOURCES` (including `src/native.c` — it was historically missing, causing `undefined reference to nativeFn*` at link; do not remove it). A NEW `.c` file must also be added to the four explicit gcc/clang source lists in `.github/workflows/test.yml`, the comment in `tests/fuzz_compile.c`, and the manual build commands in `website/panduan/02_INSTALASI.md` — those commands were once silently missing three files.
 - Objects depend on all headers (`%.o: %.c $(HEADERS)`). Editing a `.h` triggers a full recompile — important because this codebase is tightly header-coupled and stale partial builds silently miscompile. If behavior seems impossible, do a clean rebuild before debugging.
 - Local dev here: no `make` on PATH; use `mingw32-make` (MSYS2 UCRT64 at `C:\msys64\ucrt64\bin`). Raw gcc one-liner also works — see README.
 
@@ -726,6 +726,26 @@ allocates and can trigger a GC. Two rules follow, both learned from real bugs:
   silent peer hangs the program. End an upload with
   `_soket_akhiri_tulis` and read to EOF before closing, or unread tickets turn
   the close into an RST that drops the tail.
+- **Cooperative tasks (Fase 20) live in `src/tugas.c`; the public API is
+  `pustaka/asinkron.idk`.** A task is a `KonteksVm` with fixed-size arrays;
+  `vm.konteks` holds the running one and `ObjTugas.konteks` is stale meanwhile.
+  A native suspends by calling `tugasTidur()`/`tugasTungguSoket()` and returning
+  at once; when the wait ends the SAME native is called again with the same
+  arguments, so (1) call `tugasTitikTunda()` right after argument checks and
+  before any side effect, (2) keep partial progress in `ObjTugas` (freed by
+  `tugasSelesaiOperasi()`), never in C locals, and (3) try the operation without
+  waiting and ask `tugasBisaTunda()` first: outside a task, in a C callback, in a
+  generator or in a module body it must block exactly as before. Any new opcode
+  that calls `callValue()` must return `INTERPRET_TUNDA` when `vm.tunda` is set.
+  Read sockets through `bacaSoket()` and send through `kirimTanpaTunggu()`:
+  macOS ignores `MSG_DONTWAIT` in `send()` once the send buffer is full, so
+  everything except Linux toggles `O_NONBLOCK`. A socket test must read while it
+  writes: Linux buffers grow to megabytes and hide a peer that writes everything
+  first, which deadlocks on macOS. Never list one fd twice in the `poll()` array:
+  macOS reports it only in the last entry, so `susunFd()` merges the waiters.
+  `GalatDibatalkan` is not a `Galat` on
+  purpose. `INDK_TUGAS_ACAK=<seed>` shuffles ready tasks
+  (`tests/asinkron_acak.sh`); goldens rely on FIFO order.
 - **SMTP (Fase 21) is `pustaka/surel.idk` (client) over `pustaka/surel_pesan.idk`
   (MIME, no network).** Every header value goes through `_satu_baris` and every
   command through `_perintah`, which both reject CR/LF -- never write to the

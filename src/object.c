@@ -13,6 +13,7 @@
 #include "object.h"
 #include "value.h"
 #include "vm.h"
+#include "tugas.h"
 #include "table.h"
 
 #define ALLOCATE_OBJ(type, objectType) \
@@ -107,6 +108,17 @@ ObjIterator* newIterator(Value source) {
     it->source = source;
     it->index = 0;
     return it;
+}
+
+// The caller fills in the context (buatTugas in tugas.c).
+ObjTugas* newTugas(void) {
+    ObjTugas* tugas = ALLOCATE_OBJ(ObjTugas, OBJ_TUGAS);
+    // Everything after the header: no pointer may be garbage at the next GC.
+    memset((char*)tugas + sizeof(Obj), 0, sizeof(ObjTugas) - sizeof(Obj));
+    tugas->hasil = KOSONG_VAL;
+    tugas->fd = -1;
+    tugas->fdSambung = -1;
+    return tugas;
 }
 
 ObjGenerator* newGenerator(ObjClosure* closure) {
@@ -252,6 +264,7 @@ ObjSocket* newSocket(long long fd) {
     ObjSocket* sock = ALLOCATE_OBJ(ObjSocket, OBJ_SOCKET);
     sock->fd = fd;
     sock->isOpen = true;
+    sock->batas = 0;
     sock->tls = NULL;   // polos sampai tls_mulai() dipanggil
     return sock;
 }
@@ -617,6 +630,9 @@ static bool formatObject(TextBuf* out, Value value, bool repr, bool callMagic) {
             return true;
         case OBJ_GENERATOR:
             textAppendCString(out, "<generator>");
+            return true;
+        case OBJ_TUGAS:
+            textAppendCString(out, "<tugas>");
             return true;
         case OBJ_INSTANCE:
             if (callMagic && formatInstanceHook != NULL) {

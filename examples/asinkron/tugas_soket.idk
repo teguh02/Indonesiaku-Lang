@@ -1,0 +1,177 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Soket di dalam tugas: server dan klien di satu proses, satu utas.
+# Tanpa asinkron program ini menggantung di soket_terima() pertama.
+impor asinkron
+dari asinkron impor GalatBatasWaktu, GalatDibatalkan
+
+fungsi buka_server() {
+    untuk port dalam rentang(18460, 18560) {
+        coba { kembalikan [soket_dengar(port), port] } kecuali GalatOS { lewati }
+    }
+    naikkan GalatOS("tidak ada port kosong")
+}
+
+pasangan = buka_server()
+server = pasangan[0]
+port = pasangan[1]
+
+# n klien serentak ke satu layanan; hasilnya menurut urutan klien.
+fungsi serentak(n, layani, klien) {
+    kembalikan asinkron.jalankan(fungsi() {
+        kembalikan asinkron.kelompok(fungsi(k) {
+            k.mulai(fungsi() {
+                untuk i dalam rentang(n) {
+                    s = soket_terima(server)
+                    fungsi buat(s) { kembalikan fungsi() { layani(s); soket_tutup(s) } }
+                    k.mulai(buat(s))
+                }
+            })
+            fungsi buat_klien(i) {
+                kembalikan fungsi() {
+                    s = soket_sambung("127.0.0.1", port)
+                    h = klien(i, s)
+                    soket_tutup(s)
+                    kembalikan h
+                }
+            }
+            t = [k.mulai(buat_klien(i)) untuk i dalam rentang(n)]
+            kembalikan [x.tunggu() untuk x dalam t]
+        })
+    })
+}
+
+cetak("== klien diam tidak menahan yang lain")
+urutan = []
+cetak(serentak(3, fungsi(s) {
+    soket_tulis(s, "hai " + soket_baca(s))
+}, fungsi(i, s) {
+    jika i == 0 { henti(0.3) }     # menyambung pertama, bicara terakhir
+    soket_tulis(s, ke_teks(i))
+    balasan = soket_baca(s)
+    tambah(urutan, i)
+    kembalikan balasan
+}))
+cetak("terakhir:", urutan[2])
+
+cetak("== data besar dua arah")
+BESAR = ""
+untuk i dalam rentang(20) { BESAR += "0123456789abcdef" * 4000 }     # 1,28 juta byte
+fungsi baca_semua(s, n) {
+    total = 0
+    selagi total < n {
+        b = soket_baca(s)
+        jika b == "" { kembalikan total }
+        total += panjang(b)
+    }
+    kembalikan total
+}
+# Kedua sisi menulis selagi membaca, masing-masing di tugas sendiri. Pengiriman
+# yang memblokir akan mengunci di sini begitu buffer kernel penuh. Menulis
+# semuanya dulu baru membaca bukan pilihan: bila buffernya lebih kecil dari
+# datanya, kedua sisi saling menunggu selamanya.
+fungsi tukar(s) {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        t = k.mulai(fungsi() { kembalikan soket_tulis(s, BESAR) })
+        n = baca_semua(s, panjang(BESAR))
+        kembalikan [t.tunggu() == panjang(BESAR), n]
+    })
+}
+cetak(serentak(2, fungsi(s) {
+    cetak("server:", tukar(s))
+}, fungsi(i, s) { kembalikan tukar(s) }))
+
+cetak("== bita, dan daftar yang diubah selagi dikirim")
+cetak(serentak(1, fungsi(s) {
+    jumlah_255 = 0
+    total = 0
+    selagi benar {
+        b = soket_baca_bita(s)
+        jika tidak b { hentikan }
+        total += panjang(b)
+        jumlah_255 += jumlah([1 untuk x dalam b jika x == 255])
+    }
+    cetak(total, jumlah_255)
+}, fungsi(i, s) {
+    data = [255] * 60000
+    kembalikan soket_tulis(s, data)
+}))
+
+cetak("== batas waktu soket per tugas")
+cetak(serentak(2, fungsi(s) {
+    soket_batas_waktu(s, 0.05)
+    coba { soket_baca(s) } kecuali GalatNilai sebagai e {
+        soket_tulis(s, e.pesan)
+    }
+}, fungsi(i, s) { kembalikan soket_baca(s) }))
+
+cetak("== kepala HTTP yang menetes")
+cetak(serentak(1, fungsi(s) {
+    kepala = _soket_baca_kepala(s, 1000)
+    cetak(repr(kepala[0]), repr(kepala[1]))
+}, fungsi(i, s) {
+    untuk c dalam ["GET / HTTP/1.1\r\n", "Host: x\r", "\n\r", "\nsisa"] {
+        soket_tulis(s, c)
+        henti(0.01)
+    }
+}))
+
+cetak("== pembatalan")
+asinkron.jalankan(fungsi() {
+    coba {
+        asinkron.batas_waktu(0.02, fungsi() { soket_terima(server) })
+    } kecuali GalatBatasWaktu { cetak("soket_terima dibatalkan") }
+    # Dua penerima pada satu server bergantian; tidak ada yang kelaparan.
+    asinkron.kelompok(fungsi(k) {
+        dapat = [0, 0]
+        fungsi penerima(n) {
+            kembalikan fungsi() {
+                untuk i dalam rentang(3) {
+                    soket_tutup(soket_terima(server))
+                    dapat[n] = dapat[n] + 1
+                }
+            }
+        }
+        k.mulai(penerima(0))
+        k.mulai(penerima(1))
+        untuk i dalam rentang(6) {
+            henti(0.02)
+            soket_tutup(soket_sambung("127.0.0.1", port))
+            jika i == 3 { henti(0.02); cetak("penerima", dapat) }
+        }
+    })
+    # Soket yang ditutup tugas lain membangunkan penunggunya.
+    asinkron.kelompok(fungsi(k) {
+        s = soket_sambung("127.0.0.1", port)
+        t = k.mulai(fungsi() {
+            coba { soket_baca(s) } kecuali Galat sebagai e { cetak(e.pesan) }
+        })
+        henti(0)
+        henti(0)
+        soket_tutup(s)
+        t.tunggu()
+        soket_tutup(soket_terima(server))
+    })
+    # Satu tugas yang datanya selalu siap tidak membuat timer kelaparan.
+    asinkron.kelompok(fungsi(k) {
+        a = soket_sambung("127.0.0.1", port)
+        b = soket_terima(server)
+        keadaan = {"jalan": benar}
+        k.mulai(fungsi() {
+            selagi keadaan["jalan"] { soket_tulis(a, "x"); soket_baca(b) }
+        })
+        henti(0.02)
+        keadaan["jalan"] = salah
+        cetak("timer tetap jalan")
+    })
+})
+
+cetak("== sambungan ditolak")
+soket_tutup(server)
+asinkron.jalankan(fungsi() {
+    coba { soket_sambung("127.0.0.1", port) } kecuali GalatOS { cetak("GalatOS") }
+})

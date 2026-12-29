@@ -13,6 +13,21 @@ Semua perubahan penting pada proyek ini akan didokumentasikan dalam file ini.
 Format berdasarkan [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Belum Dirilis]
+
+### Ditambahkan
+
+- **Tugas serentak: modul `asinkron` (Fase 20 langkah 2).** `jalankan`,
+  `kelompok` (dengan `batas`), `Tugas.tunggu`/`batalkan`, `batas_waktu`,
+  `lindungi`, dan `tidur`, tanpa kata kunci baru. Di dalam tugas, `henti()` dan
+  soket TCP polos (`soket_terima`, `soket_baca`, `soket_baca_bita`,
+  `soket_tulis`, `soket_sambung`) hanya menunda tugas itu; di luar `asinkron`
+  perilakunya tidak berubah. Kelas galat bawaan baru `GalatDibatalkan` bukan
+  turunan `Galat`. Tetap menahan semua tugas: TLS, DNS, SQLite, berkas, proses,
+  dan hitungan panjang. `app.jalankan()` belum serentak. Diuji golden
+  `tugas_dasar`/`tugas_soket` dan `tests/asinkron_acak.sh`, yang mengocok urutan
+  giliran. Panduan: `07_PUSTAKA_STANDAR.md` §2.47.
+
 ## [1.9.0] - 2026-12-29
 
 ### Ditambahkan

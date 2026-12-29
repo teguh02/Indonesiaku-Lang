@@ -28,6 +28,8 @@
     #define INDK_CLOSESOCKET(s) closesocket(s)
 #else
     #include <unistd.h>
+    #include <fcntl.h>
+    #include <poll.h>
     #include <sys/socket.h>
     // struct timeval dan suseconds_t (dipakai soket_batas_waktu) berasal dari
     // sini. glibc menariknya diam-diam lewat header lain, musl TIDAK: tanpa
@@ -48,6 +50,7 @@
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "sistem.h"
+#include "tugas.h"
 #include "vm.h"
 #include "object.h"
 #include "memory.h"
@@ -1197,6 +1200,11 @@ Value nativeFnHenti(int argCount, Value* args) {
         nativeRaise("henti() tidak boleh negatif");
         return KOSONG_VAL;
     }
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
+    if (tugasBisaTunda()) {
+        tugasTidur(seconds);
+        return KOSONG_VAL;
+    }
 
 #ifdef _WIN32
     Sleep((DWORD)(seconds * 1000));
@@ -2141,6 +2149,165 @@ static void indkEnsureWinsock() {
 static void indkEnsureWinsock() { sistemAbaikanSigpipe(); }
 #endif
 
+// Fase 20: di dalam tugas (src/tugas.h) soket tidak boleh menahan gelung,
+// jadi operasinya dicoba tanpa menunggu; di luar tugas tetap memblokir.
+#define SOKET_GAGAL (-1)
+#define SOKET_HABIS (-2)   // batas waktu terlampaui
+#define SOKET_TUNDA (-3)   // tugas ditunda: native wajib segera kembali
+
+static void aturTanpaTunggu(indk_socket_t s, bool aktif) {
+#ifdef _WIN32
+    u_long nilai = aktif ? 1 : 0;
+    ioctlsocket(s, FIONBIO, &nilai);
+#else
+    int flag = fcntl(s, F_GETFL, 0);
+    if (flag >= 0) fcntl(s, F_SETFL, aktif ? (flag | O_NONBLOCK) : (flag & ~O_NONBLOCK));
+#endif
+}
+
+// Panggil tepat sesudah operasi gagal, sebelum pemanggilan sistem lain.
+static bool soketBelumSiap(void) {
+#ifdef _WIN32
+    int galat = WSAGetLastError();
+    return galat == WSAEWOULDBLOCK || galat == WSAEINPROGRESS;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR;
+#endif
+}
+
+// recv()/send() yang tidak pernah menunggu. *belumSiap hanya berarti bila
+// hasilnya negatif.
+static int terimaTanpaTunggu(indk_socket_t s, char* buf, int n, bool* belumSiap) {
+#ifdef _WIN32
+    aturTanpaTunggu(s, true);
+    int hasil = recv(s, buf, n, 0);
+    *belumSiap = hasil < 0 && soketBelumSiap();
+    aturTanpaTunggu(s, false);
+#else
+    int hasil = (int)recv(s, buf, (size_t)n, MSG_DONTWAIT);
+    *belumSiap = hasil < 0 && soketBelumSiap();
+#endif
+    return hasil;
+}
+
+// Hanya Linux yang boleh mengandalkan MSG_DONTWAIT di sini: kernel macOS
+// mengabaikannya di send() saat buffer kirim penuh, jadi seluruh gelung tugas
+// ikut berhenti. O_NONBLOCK berlaku di semua OS.
+static int kirimTanpaTunggu(indk_socket_t s, const char* buf, int n, bool* belumSiap) {
+#ifdef __linux__
+    int hasil = (int)send(s, buf, (size_t)n, MSG_DONTWAIT);
+    *belumSiap = hasil < 0 && soketBelumSiap();
+#else
+    aturTanpaTunggu(s, true);
+    int hasil = (int)send(s, buf, n, 0);
+    *belumSiap = hasil < 0 && soketBelumSiap();   // sebelum fcntl() mengubah errno
+    aturTanpaTunggu(s, false);
+#endif
+    return hasil;
+}
+
+static bool soketBatasWaktuTerlampaui(void);
+
+// Satu recv(): jumlah byte (0 = ditutup rapi) atau salah satu SOKET_*.
+// Ketiga builtin pembaca lewat sini. TLS masih memblokir di dalam tugas.
+static int bacaSoket(ObjSocket* sock, char* buf, int n) {
+    if (sock->tls != NULL) {
+        int hasil = indkTlsBaca(sock->tls, buf, (size_t)n);
+        if (hasil == -2) return SOKET_HABIS;
+        return hasil < 0 ? SOKET_GAGAL : hasil;
+    }
+    if (!tugasBisaTunda()) {
+        int hasil = (int)recv((indk_socket_t)sock->fd, buf, n, 0);
+        if (hasil >= 0) return hasil;
+        return soketBatasWaktuTerlampaui() ? SOKET_HABIS : SOKET_GAGAL;
+    }
+    bool belumSiap;
+    int hasil = terimaTanpaTunggu((indk_socket_t)sock->fd, buf, n, &belumSiap);
+    if (hasil >= 0) {
+        tugasAdaKemajuan();
+        return hasil;
+    }
+    if (!belumSiap) return SOKET_GAGAL;
+    return tugasTungguSoket(sock->fd, POLLIN, sock->batas) ? SOKET_TUNDA : SOKET_HABIS;
+}
+
+// Nasib connect() yang sedang berjalan: 1 = berhasil, -1 = gagal, 0 = belum.
+#ifdef _WIN32
+// WSAPoll() sebelum Windows 10 versi 2004 tidak pernah melaporkan connect()
+// yang gagal; select() melaporkannya lewat himpunan ketiga. Gelung tugas tetap
+// memakai WSAPoll(), jadi tugasnya dibangunkan berkala untuk bertanya di sini.
+#define SAMBUNG_PERIKSA_DETIK 1.0
+static int nasibSambung(indk_socket_t s) {
+    fd_set bisaTulis, gagal;
+    FD_ZERO(&bisaTulis);
+    FD_ZERO(&gagal);
+    FD_SET(s, &bisaTulis);
+    FD_SET(s, &gagal);
+    struct timeval langsung = {0, 0};
+    if (select(0, NULL, &bisaTulis, &gagal, &langsung) <= 0) return 0;
+    return FD_ISSET(s, &gagal) ? -1 : 1;
+}
+#else
+#define SAMBUNG_PERIKSA_DETIK 0      // tanpa batas: poll() melaporkan keduanya
+static int nasibSambung(indk_socket_t s) {
+    struct pollfd p;
+    memset(&p, 0, sizeof(p));
+    p.fd = s;
+    p.events = POLLOUT;
+    if (poll(&p, 1, 0) <= 0) return 0;   // negatif: belum tentu tersambung
+    int galat = 0;
+    socklen_t ukuran = sizeof(galat);
+    bool baik = getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&galat, &ukuran) == 0 &&
+                galat == 0 && (p.revents & (POLLERR | POLLNVAL)) == 0;
+    return baik ? 1 : -1;
+}
+#endif
+
+// connect() untuk soket_sambung() di dalam tugas. Daftar alamat dan soket yang
+// sedang menyambung disimpan di tugas, karena native ini dipanggil lagi dari
+// awal setiap kali tugasnya bangun. Benar = selesai (*hasil soket, atau
+// INDK_INVALID_SOCKET bila semua alamat gagal); salah = ditunda.
+static bool sambungTanpaTunggu(indk_socket_t* hasil) {
+    ObjTugas* tugas = vm.tugas;
+    *hasil = INDK_INVALID_SOCKET;
+    while (tugas->alamatKini != NULL) {
+        struct addrinfo* a = (struct addrinfo*)tugas->alamatKini;
+        indk_socket_t s;
+        bool tersambung = false;
+        bool menunggu = false;
+        if (tugas->fdSambung >= 0) {
+            s = (indk_socket_t)tugas->fdSambung;
+            int nasib = nasibSambung(s);
+            tersambung = nasib > 0;
+            menunggu = nasib == 0;
+        } else {
+            s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+            if (s == INDK_INVALID_SOCKET) {
+                tugas->alamatKini = a->ai_next;
+                continue;
+            }
+            aturTanpaTunggu(s, true);
+            tersambung = connect(s, a->ai_addr, (int)a->ai_addrlen) == 0;
+            menunggu = !tersambung && soketBelumSiap();
+            tugas->fdSambung = (long long)s;
+        }
+        if (menunggu) {
+            tugasAdaKemajuan();      // bangun berkala bukan batas waktu
+            tugasTungguSoket((long long)s, POLLOUT, SAMBUNG_PERIKSA_DETIK);
+            return false;
+        }
+        tugas->fdSambung = -1;
+        if (tersambung) {
+            aturTanpaTunggu(s, false);
+            *hasil = s;
+            return true;
+        }
+        INDK_CLOSESOCKET(s);
+        tugas->alamatKini = a->ai_next;
+    }
+    return true;
+}
+
 // soket_dengar(port [, alamat]) -> soket server yang mendengarkan.
 //
 // Bawaannya 127.0.0.1: server baru TIDAK langsung terbuka ke jaringan hanya
@@ -2254,7 +2421,18 @@ Value nativeFnSoketSambung(int argCount, Value* args) {
         return KOSONG_VAL;
     }
 
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
     indkEnsureWinsock();
+
+    // Tugas yang bangun di tengah connect() tidak meresolusi host lagi.
+    bool diTugas = tugasBisaTunda();
+    if (diTugas && vm.tugas->alamat != NULL) {
+        indk_socket_t s;
+        if (!sambungTanpaTunggu(&s)) return KOSONG_VAL;
+        if (s != INDK_INVALID_SOCKET) return OBJ_VAL(newSocket((long long)s));
+        nativeRaiseKelas(vm.galatOS, "soket_sambung(): tidak dapat tersambung ke %s:%d", host, (int)port);
+        return KOSONG_VAL;
+    }
 
     char portTeks[8];
     snprintf(portTeks, sizeof(portTeks), "%d", (int)port);
@@ -2268,14 +2446,20 @@ Value nativeFnSoketSambung(int argCount, Value* args) {
         return KOSONG_VAL;
     }
     indk_socket_t s = INDK_INVALID_SOCKET;
-    for (struct addrinfo* a = alamat; a != NULL; a = a->ai_next) {
-        s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if (s == INDK_INVALID_SOCKET) continue;
-        if (connect(s, a->ai_addr, (int)a->ai_addrlen) == 0) break;
-        INDK_CLOSESOCKET(s);
-        s = INDK_INVALID_SOCKET;
+    if (diTugas) {
+        vm.tugas->alamat = alamat;       // dibebaskan tugasSelesaiOperasi()
+        vm.tugas->alamatKini = alamat;
+        if (!sambungTanpaTunggu(&s)) return KOSONG_VAL;
+    } else {
+        for (struct addrinfo* a = alamat; a != NULL; a = a->ai_next) {
+            s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+            if (s == INDK_INVALID_SOCKET) continue;
+            if (connect(s, a->ai_addr, (int)a->ai_addrlen) == 0) break;
+            INDK_CLOSESOCKET(s);
+            s = INDK_INVALID_SOCKET;
+        }
+        freeaddrinfo(alamat);
     }
-    freeaddrinfo(alamat);
     if (s == INDK_INVALID_SOCKET) {
         nativeRaiseKelas(vm.galatOS, "soket_sambung(): tidak dapat tersambung ke %s:%d", host, (int)port);
         return KOSONG_VAL;
@@ -2395,7 +2579,21 @@ Value nativeFnSoketTerima(int argCount, Value* args) {
         nativeRaise("soket_terima() pada soket yang sudah tertutup");
         return KOSONG_VAL;
     }
-    indk_socket_t c = accept((indk_socket_t)server->fd, NULL, NULL);
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
+    indk_socket_t c;
+    if (tugasBisaTunda()) {
+        // Tanpa menunggu walau poll bilang siap: koneksinya bisa sudah batal
+        // atau diambil tugas lain, dan accept() biasa akan menahan semuanya.
+        aturTanpaTunggu((indk_socket_t)server->fd, true);
+        c = accept((indk_socket_t)server->fd, NULL, NULL);
+        bool belumSiap = c == INDK_INVALID_SOCKET && soketBelumSiap();
+        aturTanpaTunggu((indk_socket_t)server->fd, false);
+        if (belumSiap && tugasTungguSoket(server->fd, POLLIN, server->batas)) return KOSONG_VAL;
+        // Windows dan BSD mewariskan mode soket server ke koneksi barunya.
+        if (c != INDK_INVALID_SOCKET) aturTanpaTunggu(c, false);
+    } else {
+        c = accept((indk_socket_t)server->fd, NULL, NULL);
+    }
     if (c == INDK_INVALID_SOCKET) {
         nativeRaiseKelas(vm.galatOS, "soket_terima() gagal menerima koneksi");
         return KOSONG_VAL;
@@ -2455,6 +2653,7 @@ Value nativeFnSoketBatasWaktu(int argCount, Value* args) {
         nativeRaiseKelas(vm.galatOS, "soket_batas_waktu() gagal mengatur batas waktu soket");
         return KOSONG_VAL;
     }
+    sock->batas = detik;   // dipakai gelung tugas; soketnya tidak menunggu di sana
     return KOSONG_VAL;
 }
 
@@ -2475,23 +2674,16 @@ Value nativeFnSoketBaca(int argCount, Value* args) {
         return KOSONG_VAL;
     }
 
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
     int cap = 65536;
     char* buffer = ALLOCATE(char, cap);
-    int received;
-    bool batasWaktu;
-    if (client->tls != NULL) {
-        received = indkTlsBaca(client->tls, buffer, cap - 1);
-        batasWaktu = (received == -2);
-        if (received < 0) received = -1;
-    } else {
-        received = (int)recv((indk_socket_t)client->fd, buffer, cap - 1, 0);
-        batasWaktu = (received < 0 && soketBatasWaktuTerlampaui());
-    }
+    int received = bacaSoket(client, buffer, cap - 1);
     if (received < 0) {
         FREE_ARRAY(char, buffer, cap);
+        if (received == SOKET_TUNDA) return KOSONG_VAL;
         // Batas waktu BUKAN koneksi tertutup: mengembalikan "" akan membuat
         // baca_permintaan() menganggap permintaan separuh sudah lengkap.
-        if (batasWaktu) {
+        if (received == SOKET_HABIS) {
             nativeRaise("soket_baca() melewati batas waktu menunggu data");
         } else {
             nativeRaiseKelas(vm.galatOS, "soket_baca() gagal membaca dari soket");
@@ -2530,23 +2722,16 @@ Value nativeFnSoketBacaBita(int argCount, Value* args) {
         return KOSONG_VAL;
     }
 
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
     int cap = 65536;
     char* buffer = ALLOCATE(char, cap);
-    int received;
-    bool batasWaktu;
-    if (client->tls != NULL) {
-        received = indkTlsBaca(client->tls, buffer, cap);
-        batasWaktu = (received == -2);
-        if (received < 0) received = -1;
-    } else {
-        received = (int)recv((indk_socket_t)client->fd, buffer, cap, 0);
-        batasWaktu = (received < 0 && soketBatasWaktuTerlampaui());
-    }
+    int received = bacaSoket(client, buffer, cap);
     if (received < 0) {
         FREE_ARRAY(char, buffer, cap);
+        if (received == SOKET_TUNDA) return KOSONG_VAL;
         // Sama seperti soket_baca(): batas waktu bukan koneksi tertutup.
         // Daftar kosong berarti "selesai", jadi jangan pakai untuk galat.
-        if (batasWaktu) {
+        if (received == SOKET_HABIS) {
             nativeRaise("soket_baca_bita() melewati batas waktu menunggu data");
         } else {
             nativeRaiseKelas(vm.galatOS, "soket_baca_bita() gagal membaca dari soket");
@@ -2587,29 +2772,33 @@ Value nativeFnSoketBacaKepala(int argCount, Value* args) {
         nativeRaiseKelas(vm.galatNilai, "_soket_baca_kepala(): maks harus 4..1048576");
         return KOSONG_VAL;
     }
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
     size_t cap = (size_t)maks + 65536;
-    char* buf = (char*)malloc(cap);
+    char* buf = NULL;
+    size_t len = 0;
+    if (vm.tugas != NULL && vm.tugas->buf != NULL) {   // lanjutan sesudah ditunda
+        buf = vm.tugas->buf;
+        len = vm.tugas->bufLen;
+        vm.tugas->buf = NULL;
+    } else {
+        buf = (char*)malloc(cap);
+    }
     if (buf == NULL) {
         nativeRaise("_soket_baca_kepala(): kehabisan memori");
         return KOSONG_VAL;
     }
-    size_t len = 0;
     for (;;) {
         size_t ruang = cap - len;
         if (ruang > 65536) ruang = 65536;
-        int received;
-        bool batasWaktu;
-        if (sock->tls != NULL) {
-            received = indkTlsBaca(sock->tls, buf + len, ruang);
-            batasWaktu = (received == -2);
-            if (received < 0) received = -1;
-        } else {
-            received = (int)recv((indk_socket_t)sock->fd, buf + len, (int)ruang, 0);
-            batasWaktu = (received < 0 && soketBatasWaktuTerlampaui());
+        int received = bacaSoket(sock, buf + len, (int)ruang);
+        if (received == SOKET_TUNDA) {
+            vm.tugas->buf = buf;
+            vm.tugas->bufLen = len;
+            return KOSONG_VAL;
         }
         if (received < 0) {
             free(buf);
-            if (batasWaktu) {
+            if (received == SOKET_HABIS) {
                 nativeRaise("soket_baca() melewati batas waktu menunggu data");
             } else {
                 nativeRaiseKelas(vm.galatOS, "soket_baca() gagal membaca dari soket");
@@ -2666,10 +2855,15 @@ Value nativeFnSoketTulis(int argCount, Value* args) {
         return NUMBER_VAL(0);
     }
 
+    if (tugasTitikTunda() == TITIK_BERHENTI) return KOSONG_VAL;
+
     const char* data;
     int length;
     char* ownedBuffer = NULL;
-    if (IS_LIST(args[1])) {
+    if (vm.tugas != NULL && vm.tugas->buf != NULL) {   // lanjutan sesudah ditunda
+        data = vm.tugas->buf;
+        length = (int)vm.tugas->bufLen;
+    } else if (IS_LIST(args[1])) {
         ObjList* bita = AS_LIST(args[1]);
         length = bita->items.count;
         if (length > 0) {
@@ -2704,6 +2898,45 @@ Value nativeFnSoketTulis(int argCount, Value* args) {
         return NUMBER_VAL((double)rc);
     }
     int total = 0;
+    if (tugasBisaTunda()) {
+        ObjTugas* tugas = vm.tugas;
+        while (tugas->terkirim < (size_t)length) {
+            bool belumSiap;
+            int sent = kirimTanpaTunggu((indk_socket_t)client->fd, data + tugas->terkirim,
+                                        length - (int)tugas->terkirim, &belumSiap);
+            if (sent > 0) {
+                tugas->terkirim += (size_t)sent;
+                tugasAdaKemajuan();
+                continue;
+            }
+            bool habis = false;
+            if (sent < 0 && belumSiap) {
+                // Tugas lain bisa mengubah daftarnya selagi yang ini menunggu,
+                // jadi yang dikirim adalah salinannya.
+                if (ownedBuffer != NULL) {
+                    tugas->buf = (char*)malloc((size_t)length);
+                    if (tugas->buf != NULL) memcpy(tugas->buf, ownedBuffer, (size_t)length);
+                    tugas->bufLen = (size_t)length;
+                    FREE_ARRAY(char, ownedBuffer, length);
+                    if (tugas->buf == NULL) {
+                        nativeRaise("soket_tulis(): kehabisan memori");
+                        return NUMBER_VAL(0);
+                    }
+                }
+                if (tugasTungguSoket(client->fd, POLLOUT, client->batas)) return KOSONG_VAL;
+                habis = true;
+            } else if (ownedBuffer != NULL) {
+                FREE_ARRAY(char, ownedBuffer, length);
+            }
+            if (habis) {
+                nativeRaise("soket_tulis() melewati batas waktu mengirim data");
+            } else {
+                nativeRaiseKelas(vm.galatOS, "soket_tulis() gagal mengirim data");
+            }
+            return NUMBER_VAL((double)tugas->terkirim);
+        }
+        total = length;
+    }
     while (total < length) {
         int sent = (int)send((indk_socket_t)client->fd,
                              data + total, length - total, 0);
@@ -2795,6 +3028,7 @@ Value nativeFnSoketTutup(int argCount, Value* args) {
         sock->tls = NULL;
     }
     if (sock->isOpen) {
+        tugasSoketDitutup(sock->fd);
         INDK_CLOSESOCKET((indk_socket_t)sock->fd);
         sock->isOpen = false;
     }

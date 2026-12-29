@@ -1,0 +1,356 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# Tugas kooperatif (modul asinkron): urutan, kelompok, dan titik tunda.
+# Urutan keluaran ditentukan oleh giliran, bukan oleh lama waktu nyata.
+impor asinkron
+dari asinkron impor GalatBatasWaktu, GalatDibatalkan
+
+fungsi judul(t) { cetak("==", t) }
+
+fungsi dasar() {
+    judul("dasar")
+    cetak(asinkron.jalankan(fungsi() { kembalikan 42 }))
+    cetak(asinkron.jalankan(fungsi() { }))
+    # Hasil diambil menurut tugasnya, bukan menurut siapa yang selesai dulu.
+    cetak(asinkron.jalankan(fungsi() {
+        kembalikan asinkron.kelompok(fungsi(k) {
+            a = k.mulai(fungsi() { henti(0); henti(0); cetak("a selesai"); kembalikan "A" })
+            b = k.mulai(fungsi() { cetak("b selesai"); kembalikan "B" })
+            cetak(a.selesai(), b.selesai())
+            hasil = [a.tunggu(), b.tunggu(), a.tunggu()]
+            cetak(a.selesai(), b.selesai())
+            kembalikan hasil
+        })
+    }))
+}
+
+fungsi bergiliran() {
+    judul("bergiliran")
+    catatan = []
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            untuk nama dalam ["x", "y", "z"] {
+                buat = fungsi(n) {
+                    kembalikan fungsi() {
+                        untuk i dalam rentang(3) {
+                            tambah(catatan, n + ke_teks(i))
+                            henti(0)
+                        }
+                    }
+                }
+                k.mulai(buat(nama))
+            }
+        })
+    })
+    cetak(catatan)
+    # Timer bangun menurut tenggatnya walau dimulai terbalik.
+    urut = []
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            k.mulai(fungsi() { henti(0.5); tambah(urut, "lama") })
+            k.mulai(fungsi() { henti(0.02); tambah(urut, "cepat") })
+        })
+    })
+    cetak(urut)
+}
+
+fungsi bersarang() {
+    judul("bersarang")
+    cetak(asinkron.jalankan(fungsi() {
+        kembalikan asinkron.kelompok(fungsi(luar) {
+            t = luar.mulai(fungsi() {
+                kembalikan asinkron.kelompok(fungsi(dlm) {
+                    p = dlm.mulai(fungsi() { henti(0.01); kembalikan 1 })
+                    q = dlm.mulai(fungsi() { kembalikan 2 })
+                    kembalikan p.tunggu() + q.tunggu()
+                })
+            })
+            kembalikan t.tunggu() * 10
+        })
+    }))
+}
+
+fungsi terbatas() {
+    judul("batas")
+    s = {"kini": 0, "puncak": 0, "total": 0}
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            untuk i dalam rentang(9) {
+                k.mulai(fungsi() {
+                    s["kini"] = s["kini"] + 1
+                    s["puncak"] = max(s["puncak"], s["kini"])
+                    henti(0)
+                    henti(0)
+                    s["kini"] = s["kini"] - 1
+                    s["total"] = s["total"] + 1
+                })
+            }
+        }, 3)
+    })
+    cetak(s)
+}
+
+fungsi ambil_henti() { kembalikan henti }
+
+kelas Alat {
+    init() { diri.tidur = henti }
+    tunda(d) { henti(d); kembalikan "metode" }
+}
+kelas Turunan < Alat {
+    tunda(d) { kembalikan "turunan " + super.tunda(d) }
+}
+
+fungsi titik_tunda() {
+    judul("titik tunda lewat semua bentuk panggilan")
+    catatan = []
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            k.mulai(fungsi() {
+                alat = Turunan()
+                tidur = henti
+                tidur(0); tambah(catatan, "variabel")
+                alat.tidur(0); tambah(catatan, "atribut")
+                tambah(catatan, alat.tunda(0))
+                ambil_henti()(0); tambah(catatan, "hasil panggilan")
+                asinkron.tidur(0); tambah(catatan, "modul")
+            })
+            k.mulai(fungsi() {
+                untuk i dalam rentang(5) { tambah(catatan, i); henti(0) }
+            })
+        })
+    })
+    cetak(catatan)
+}
+
+fungsi hitung(n) {
+    untuk i dalam rentang(n) { hasilkan i }
+}
+
+fungsi campuran() {
+    judul("closure dan generator di dalam tugas")
+    fungsi pencacah() {
+        n = 0
+        fungsi naik() { nonlokal n; n += 1; kembalikan n }
+        henti(0)
+        naik()
+        henti(0)
+        n += 10
+        kembalikan [naik, n]
+    }
+    r = asinkron.jalankan(pencacah)
+    cetak(r[1], r[0](), r[0]())
+    # Di dalam panggilan balik bawaan, henti() memblokir tetapi tetap benar.
+    cetak(asinkron.jalankan(fungsi() {
+        jumlahnya = 0
+        untuk v dalam hitung(4) { henti(0); jumlahnya += v }
+        kembalikan [jumlahnya, peta(fungsi(x) { henti(0); kembalikan x * 2 }, [1, 2, 3])]
+    }))
+}
+
+fungsi galat() {
+    judul("galat")
+    # Galat pertama membatalkan saudaranya dan naik apa adanya.
+    asinkron.jalankan(fungsi() {
+        coba {
+            asinkron.kelompok(fungsi(k) {
+                k.mulai(fungsi() {
+                    coba { henti(60) } akhirnya { cetak("saudara dibersihkan") }
+                })
+                k.mulai(fungsi() { henti(0); cetak(1 // 0) })
+                henti(60)
+                cetak("tidak tercapai")
+            })
+        } kecuali GalatBagiNol sebagai e {
+            cetak("tertangkap:", e.pesan)
+        }
+        # Galat dari badan kelompok juga menunggu anak-anaknya bersih.
+        coba {
+            asinkron.kelompok(fungsi(k) {
+                k.mulai(fungsi() { coba { henti(60) } akhirnya { cetak("anak bersih") } })
+                henti(0)
+                naikkan GalatNilai("dari badan")
+            })
+        } kecuali GalatNilai sebagai e {
+            cetak(e.pesan)
+        }
+        # Galat sesudah yang pertama tersimpan, tidak hilang.
+        simpan = []
+        coba {
+            asinkron.kelompok(fungsi(k) {
+                tambah(simpan, k)
+                k.mulai(fungsi() { coba { henti(60) } akhirnya { naikkan GalatTipe("kedua") } })
+                k.mulai(fungsi() { henti(0); naikkan GalatNilai("pertama") })
+            })
+        } kecuali Galat sebagai e {
+            cetak(e.pesan, [g.pesan untuk g dalam simpan[0].galat_lain])
+        }
+        # Galat yang ditangkap di dalam tugasnya tidak mengganggu siapa pun...
+        cetak(asinkron.kelompok(fungsi(k) {
+            t = k.mulai(fungsi() {
+                coba { henti(0); naikkan GalatKunci("hilang") } kecuali GalatKunci sebagai e {
+                    kembalikan "bawaan"
+                }
+            })
+            kembalikan t.tunggu()
+        }))
+        # ...sedangkan yang lolos membatalkan kelompok, walau tunggu() dijaga.
+        coba {
+            asinkron.kelompok(fungsi(k) {
+                t = k.mulai(fungsi() { naikkan GalatKunci("hilang") })
+                coba { t.tunggu() } kecuali e { cetak(e.pesan) }
+                coba { t.tunggu() } kecuali GalatKunci sebagai e { cetak("tunggu:", e.pesan) }
+            })
+        } kecuali GalatKunci sebagai e { cetak("kelompok:", e.pesan) }
+        # Rekursi tak terbatas hanya menggagalkan tugasnya.
+        fungsi dalam_sekali(n) { kembalikan dalam_sekali(n + 1) + 1 }
+        coba {
+            asinkron.kelompok(fungsi(k) { k.mulai(fungsi() { dalam_sekali(0) }) })
+        } kecuali GalatRekursi { cetak("rekursi tertangkap") }
+    })
+}
+
+fungsi pembatalan() {
+    judul("pembatalan")
+    asinkron.jalankan(fungsi() {
+        asinkron.kelompok(fungsi(k) {
+            t = k.mulai(fungsi() {
+                coba { henti(60) } kecuali GalatDibatalkan sebagai e {
+                    cetak("dibatalkan")
+                    naikkan e
+                } akhirnya { cetak("akhirnya") }
+            })
+            henti(0)
+            t.batalkan()
+            t.batalkan()
+            coba { t.tunggu() } kecuali GalatDibatalkan { cetak("tunggu: dibatalkan") }
+            t.batalkan()
+            # Sebelum sempat mulai: badannya tidak pernah berjalan.
+            u = k.mulai(fungsi() { cetak("tidak tercapai") })
+            u.batalkan()
+            # Melekat: ditelan sekali, dinaikkan lagi di titik tunda berikutnya.
+            v = k.mulai(fungsi() {
+                n = 0
+                selagi n < 3 {
+                    coba { henti(60) } kecuali e { n += 1 }
+                }
+                cetak("ditelan", n, "kali")
+                kembalikan "tetap selesai"
+            })
+            henti(0)
+            v.batalkan()
+            cetak(v.tunggu())
+            # Bukan turunan Galat, jadi 'kecuali Galat' tidak menelannya.
+            w = k.mulai(fungsi() {
+                coba { henti(60) } kecuali Galat { cetak("tidak tercapai") }
+            })
+            henti(0)
+            w.batalkan()
+        })
+        cetak("kelompok selesai tanpa galat")
+    })
+}
+
+fungsi tenggat() {
+    judul("batas waktu")
+    asinkron.jalankan(fungsi() {
+        cetak(asinkron.batas_waktu(60, fungsi() { henti(0); kembalikan "sempat" }))
+        coba {
+            asinkron.batas_waktu(0.01, fungsi() {
+                coba { henti(60) } akhirnya { cetak("dibersihkan") }
+            })
+        } kecuali GalatBatasWaktu sebagai e { cetak(e.pesan) }
+        # Yang terluar habis lebih dulu; yang dalam hanya meneruskan.
+        coba {
+            asinkron.batas_waktu(0.01, fungsi() {
+                coba {
+                    asinkron.batas_waktu(60, fungsi() { henti(60) })
+                } kecuali GalatBatasWaktu { cetak("tidak tercapai") }
+            })
+        } kecuali GalatBatasWaktu { cetak("batas luar") }
+        # Membungkus kelompok: semua anak ikut dibatalkan.
+        coba {
+            asinkron.batas_waktu(0.5, fungsi() {
+                asinkron.kelompok(fungsi(k) {
+                    untuk i dalam rentang(3) {
+                        k.mulai(fungsi() { coba { henti(60) } akhirnya { cetak("anak berhenti") } })
+                    }
+                })
+            })
+        } kecuali GalatBatasWaktu { cetak("kelompok habis waktu") }
+        # Pembersihan yang gagal saat dibatalkan tidak tertutup pembatalannya.
+        coba {
+            asinkron.batas_waktu(0.5, fungsi() {
+                asinkron.kelompok(fungsi(k) {
+                    k.mulai(fungsi() {
+                        coba { henti(60) } akhirnya { naikkan GalatNilai("COMMIT gagal") }
+                    })
+                })
+            })
+        } kecuali Galat sebagai e { cetak(e.pesan) }
+        # lindungi(): pembersihan ber-I/O tetap jalan saat dibatalkan.
+        asinkron.kelompok(fungsi(k) {
+            t = k.mulai(fungsi() {
+                coba { henti(60) } akhirnya {
+                    asinkron.lindungi(60, fungsi() { henti(0.01); cetak("ROLLBACK terkirim") })
+                    coba {
+                        asinkron.lindungi(0.01, fungsi() { henti(60) })
+                    } kecuali GalatBatasWaktu { cetak("lindungi juga berbatas") }
+                }
+            })
+            henti(0)
+            t.batalkan()
+        })
+    })
+}
+
+fungsi penyalahgunaan() {
+    judul("penyalahgunaan")
+    fungsi coba_kan(f) {
+        coba { f(); cetak("tidak ada galat") } kecuali Galat sebagai e { cetak(e.pesan) }
+    }
+    coba_kan(fungsi() { asinkron.kelompok(fungsi(k) { }) })
+    coba_kan(fungsi() { asinkron.batas_waktu(1, fungsi() { }) })
+    coba_kan(fungsi() { asinkron.jalankan(3) })
+    coba_kan(fungsi() { asinkron.jalankan(fungsi() { asinkron.jalankan(fungsi() { }) }) })
+    coba_kan(fungsi() { asinkron.jalankan(fungsi() { asinkron.batas_waktu(-1, fungsi() { }) }) })
+    coba_kan(fungsi() { asinkron.jalankan(fungsi() { asinkron.kelompok(fungsi(k) { }, -1) }) })
+    coba_kan(fungsi() {
+        asinkron.jalankan(fungsi() {
+            peta(fungsi(x) { asinkron.kelompok(fungsi(k) { }) }, [1])
+        })
+    })
+    # Memakai kelompok sesudah selesai.
+    coba_kan(fungsi() {
+        asinkron.jalankan(fungsi() {
+            bocor = asinkron.kelompok(fungsi(k) { kembalikan k })
+            bocor.mulai(fungsi() { })
+        })
+    })
+    # Saling menunggu: dilaporkan, bukan menggantung.
+    coba_kan(fungsi() {
+        asinkron.jalankan(fungsi() {
+            asinkron.kelompok(fungsi(k) {
+                t = {}
+                t["a"] = k.mulai(fungsi() { kembalikan t["b"].tunggu() })
+                t["b"] = k.mulai(fungsi() { kembalikan t["a"].tunggu() })
+            })
+        })
+    })
+    # Sesudah semua itu, gelungnya masih bisa dipakai.
+    cetak(asinkron.jalankan(fungsi() { henti(0); kembalikan "masih jalan" }))
+}
+
+dasar()
+bergiliran()
+bersarang()
+terbatas()
+titik_tunda()
+campuran()
+galat()
+pembatalan()
+tenggat()
+penyalahgunaan()

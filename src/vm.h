@@ -72,8 +72,12 @@ typedef struct {
     ObjUpvalue* openUpvalues;
 } KonteksVm;
 
+typedef struct ObjTugas ObjTugas;   // tugas.h
+
 typedef struct {
     KonteksVm konteks;     // the active context, by value: no extra indirection
+    ObjTugas* tugas;       // the running task, NULL outside asinkron
+    bool tunda;            // the native just called wants its task suspended
     Table globals;
     Table strings;
     Table loadedModules;   // resolved path -> ObjModule
@@ -95,6 +99,7 @@ typedef struct {
     ObjClass* galatRekursi;
     ObjClass* hentiIterasi;
     ObjClass* galatOS;     // Python OSError
+    ObjClass* galatDibatalkan;   // a cancelled task; deliberately not a Galat
     ObjClass* galatIzin;   // PermissionError: refused under --sandbox
 
     // Keyword argument names for the native call currently running, or NULL.
@@ -143,7 +148,8 @@ typedef struct {
 typedef enum {
     INTERPRET_OK,
     INTERPRET_COMPILE_ERROR,
-    INTERPRET_RUNTIME_ERROR
+    INTERPRET_RUNTIME_ERROR,
+    INTERPRET_TUNDA      // the running task was suspended; only tugas.c sees it
 } InterpretResult;
 
 extern VM vm;
@@ -191,6 +197,14 @@ bool callFromNative(int argCount, Value* result);
 // Advance a generator one step: 1 = yielded (*result set), 0 = exhausted,
 // -1 = raised (pending native error).
 int resumeGenerator(ObjGenerator* gen, Value* result);
+// For tugas.c, on the context that is installed in vm.konteks. runPendingCall
+// (re)makes the call whose callee and arguments are on top of the stack and
+// runs to the end of the context: INTERPRET_OK leaves the result on the stack,
+// INTERPRET_TUNDA means a native suspended the task. abortKonteks clears the
+// context after a failure, leaving the error pending as a native error.
+InterpretResult runPendingCall(int argCount);
+void abortKonteks(void);
+ObjTugas* newTugas(void);
 bool valueIsInstanceOf(Value value, Value klass);
 bool isFalsey(Value value);
 // _panjang_ of an instance, run now: 1 with *out set, 0 when it raised or

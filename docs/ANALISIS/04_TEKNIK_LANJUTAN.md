@@ -126,9 +126,9 @@ GalatBagiNol: pembagian dengan nol
 - Generator (`hasilkan`) butuh **frame yang bisa dijeda**: salin slot stack
   frame ke objek `ObjGenerator` saat yield, kembalikan saat lanjut. Pola ini
   dipakai Wren dan Lua.
-- Coroutine `asinkron/tunggu` dibangun di atas generator + event loop
-  (modul `asinkron`) yang memakai `select`/`poll`/IOCP — cocok dengan modul
-  soket yang sudah ada (server HTTP non-blocking).
+- Modul `asinkron` **tidak** dibangun di atas generator (K23): setiap tugas
+  punya stack dan frame sendiri (`KonteksVm`) dan gelung `poll`/`WSAPoll` di
+  `src/tugas.c` menukarnya di titik tunda.
 
 ## 8. Manajemen memori
 

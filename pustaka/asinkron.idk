@@ -1,0 +1,249 @@
+# SPDX-FileCopyrightText: 2025-2026 Teguh Rijanandi dan kontributor Indonesiaku
+# SPDX-License-Identifier: MIT
+# Isi berkas ini DILINDUNGI HAK CIPTA, tercatat di DJKI No. 001708421 (EC002026265280):
+# https://pdki-indonesia.dgip.go.id/link/45433030323032363236353238307c636f70797269676874
+# Anda boleh mengubah dan berkontribusi menurut LICENSE (MIT); pemberitahuan ini wajib dipertahankan.
+
+# pustaka/asinkron.idk - Tugas kooperatif (modul `asinkron`, Fase 20).
+# Pemakaian:
+#     impor asinkron
+#     dari asinkron impor GalatBatasWaktu, GalatDibatalkan
+#     asinkron.jalankan(fungsi() {
+#         kembalikan asinkron.kelompok(fungsi(k) {
+#             a = k.mulai(fungsi() { kembalikan ambil("/satu") })
+#             b = k.mulai(fungsi() { kembalikan ambil("/dua") })
+#             kembalikan [a.tunggu(), b.tunggu()]
+#         })
+#     })
+#
+# Model:
+#   - Satu utas. Tugas hanya bergantian di titik tunda: henti(), soket_terima(),
+#     soket_baca(), soket_tulis(), soket_sambung(), dan tunggu(). Kode di
+#     antaranya tidak pernah disela.
+#   - Tidak menunda, jadi menahan semua tugas: TLS, DNS, SQLite, berkas, proses
+#     anak, hash_sandi(), dan hitungan panjang.
+#   - Setiap tugas milik satu kelompok, dan kelompok baru selesai sesudah semua
+#     tugasnya selesai. Tidak ada tugas atau galat yang tertinggal diam-diam.
+# Alasan tiap keputusan: docs/RENCANA_FITUR/async_concurrency.md.
+#
+# Fungsi _tugas_* adalah mesin di src/tugas.c, bukan API publik.
+
+# Kelas bawaan, diekspor ulang supaya bisa diimpor bersama GalatBatasWaktu.
+# Sengaja bukan turunan Galat: 'kecuali Galat' tidak boleh menelan pembatalan.
+GalatDibatalkan = GalatDibatalkan
+
+kelas GalatBatasWaktu < Galat {
+    init(pesan) {
+        diri.pesan = pesan
+    }
+}
+
+# Menjalankan kerja() sebagai tugas pertama sampai selesai; mengembalikan
+# hasilnya atau menaikkan galatnya.
+fungsi jalankan(kerja) {
+    kembalikan _tugas_jalankan(kerja)
+}
+
+# Sama dengan henti(). tidur(0) hanya menyerahkan giliran.
+fungsi tidur(detik) {
+    henti(detik)
+}
+
+kelas Tugas {
+    init(nama) {
+        diri.nama = nama
+        diri._inti = kosong
+        diri._tamat = salah
+        diri._gagal = salah
+        diri._hasil = kosong
+        diri._penunggu = []
+    }
+
+    # Hasil tugas, atau menaikkan galatnya. Boleh dipanggil berulang.
+    tunggu() {
+        selagi tidak diri._tamat {
+            tambah(diri._penunggu, _tugas_kini())
+            _tugas_parkir(benar)
+        }
+        jika diri._gagal {
+            naikkan diri._hasil
+        }
+        kembalikan diri._hasil
+    }
+
+    # Meminta tugas berhenti di titik tunda berikutnya. Tidak menunggu.
+    batalkan() {
+        jika tidak diri._tamat {
+            _tugas_batalkan(diri._inti)
+        }
+    }
+
+    selesai() {
+        kembalikan diri._tamat
+    }
+
+    _teks_() {
+        keadaan = "berjalan"
+        jika diri._tamat {
+            keadaan = "gagal" jika diri._gagal selain "selesai"
+        }
+        kembalikan f"<Tugas {diri.nama}: {keadaan}>"
+    }
+}
+
+fungsi _bangunkan_semua(penunggu) {
+    untuk t dalam penunggu {
+        _tugas_bangunkan(t)
+    }
+}
+
+kelas Kelompok {
+    init(batas, lingkup) {
+        diri.galat_lain = []
+        diri._batas = batas
+        diri._lingkup = lingkup
+        diri._pemilik = _tugas_kini()
+        diri._aktif = {}            # nomor -> Tugas, menurut urutan mulai
+        diri._nomor = 0
+        diri._antre = []            # tugas yang menunggu tempat di mulai()
+        diri._galat = kosong
+        diri._ada_galat = salah
+        diri._ditutup = salah
+    }
+
+    # Memulai kerja() sebagai tugas baru. Bila kelompok sudah penuh, menunggu
+    # sampai ada tempat. Tugas mulai berjalan pada giliran berikutnya.
+    mulai(kerja, nama = kosong) {
+        selagi diri._batas > 0 dan panjang(diri._aktif) >= diri._batas {
+            tambah(diri._antre, _tugas_kini())
+            _tugas_parkir(benar)
+        }
+        jika diri._ditutup {
+            naikkan GalatNilai("kelompok sudah selesai; tugas baru tidak bisa dimulai")
+        }
+        jika diri._ada_galat {
+            naikkan GalatDibatalkan("kelompok sedang dibatalkan")
+        }
+        nomor = diri._nomor + 1
+        t = Tugas(nama jika nama != kosong selain ke_teks(nomor))
+        k = diri
+        t._inti = _tugas_mulai(fungsi() {
+            coba {
+                _tugas_periksa()      # dibatalkan sebelum sempat mulai
+                t._hasil = kerja()
+            } kecuali e {
+                t._gagal = benar
+                t._hasil = e
+            }
+            t._tamat = benar
+            k._anak_selesai(nomor, t)
+        })
+        diri._nomor = nomor
+        diri._aktif[nomor] = t
+        kembalikan t
+    }
+
+    _anak_selesai(nomor, t) {
+        hapus_kunci(diri._aktif, nomor)
+        jika t._gagal dan tidak adalah_instansi(t._hasil, GalatDibatalkan) {
+            diri._catat(t._hasil)
+        }
+        _bangunkan_semua(t._penunggu)
+        t._penunggu = []
+        antre = diri._antre
+        diri._antre = []
+        _bangunkan_semua(antre)
+        _tugas_bangunkan(diri._pemilik)
+    }
+
+    # Galat pertama membatalkan yang lain, termasuk badan kelompok.
+    _catat(e) {
+        jika diri._ada_galat {
+            # Kelompok yang dibatalkan dari luar, lalu pembersihan anaknya
+            # gagal: galat itu yang harus terlihat, bukan pembatalannya.
+            jika adalah_instansi(diri._galat, GalatDibatalkan) dan tidak adalah_instansi(e, GalatDibatalkan) {
+                diri._galat = e
+            } selain {
+                tambah(diri.galat_lain, e)
+            }
+            kembalikan
+        }
+        diri._ada_galat = benar
+        diri._galat = e
+        untuk nomor dalam diri._aktif {
+            diri._aktif[nomor].batalkan()
+        }
+        _tugas_batalkan(diri._pemilik, diri._lingkup)
+    }
+
+    _badan_gagal(e) {
+        # Badan yang dibatalkan oleh galat anaknya bukan galat baru.
+        jika diri._ada_galat dan adalah_instansi(e, GalatDibatalkan) {
+            kembalikan
+        }
+        diri._catat(e)
+    }
+
+    _tunggu_anak() {
+        selagi panjang(diri._aktif) > 0 {
+            _tugas_parkir(salah)
+        }
+    }
+}
+
+# Memanggil kerja(k) dan baru kembali sesudah semua tugas k.mulai() selesai.
+# batas > 0 membatasi jumlah tugas yang berjalan serentak.
+fungsi kelompok(kerja, batas = 0) {
+    jika jenis(batas) != "angka" atau batas < 0 atau batas != batas // 1 {
+        naikkan GalatNilai(f"batas kelompok harus bulat >= 0, bukan {repr(batas)}")
+    }
+    lingkup = _tugas_lingkup_masuk("kelompok()", kosong, salah)
+    k = Kelompok(batas, lingkup)
+    hasil = kosong
+    coba {
+        hasil = kerja(k)
+        k._tunggu_anak()
+    } kecuali e {
+        k._badan_gagal(e)
+    }
+    # Dilindungi: sudah dibatalkan pun, anak-anaknya tetap ditunggu bersih.
+    lindung = _tugas_lingkup_masuk("kelompok()", kosong, benar)
+    k._tunggu_anak()
+    k._ditutup = benar
+    _tugas_lingkup_keluar(lindung)
+    _tugas_lingkup_keluar(lingkup)
+    jika k._ada_galat {
+        naikkan k._galat
+    }
+    kembalikan hasil
+}
+
+fungsi _berbatas(nama, detik, kerja, lindung) {
+    jika jenis(detik) != "angka" atau tidak (detik >= 0) {
+        naikkan GalatNilai(f"{nama}: detik harus angka >= 0, bukan {repr(detik)}")
+    }
+    lingkup = _tugas_lingkup_masuk(nama, detik, lindung)
+    hasil = kosong
+    coba {
+        hasil = kerja()
+    } kecuali e {
+        habis = _tugas_lingkup_keluar(lingkup)
+        jika habis dan adalah_instansi(e, GalatDibatalkan) {
+            naikkan GalatBatasWaktu(f"{nama} melewati batas {detik} detik")
+        }
+        naikkan e
+    }
+    _tugas_lingkup_keluar(lingkup)
+    kembalikan hasil
+}
+
+# Hasil kerja(), atau GalatBatasWaktu sesudah membatalkannya.
+fungsi batas_waktu(detik, kerja) {
+    kembalikan _berbatas("batas_waktu()", detik, kerja, salah)
+}
+
+# Menjalankan pembersihan yang butuh menunggu (misalnya ROLLBACK) walau
+# tugasnya sudah dibatalkan, paling lama `detik`.
+fungsi lindungi(detik, kerja) {
+    kembalikan _berbatas("lindungi()", detik, kerja, benar)
+}

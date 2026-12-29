@@ -1,0 +1,22 @@
+== klien diam tidak menahan yang lain
+["hai 0", "hai 1", "hai 2"]
+terakhir: 0
+== data besar dua arah
+server: [benar, 1280000]
+server: [benar, 1280000]
+[[benar, 1280000], [benar, 1280000]]
+== bita, dan daftar yang diubah selagi dikirim
+60000 60000
+[60000.0]
+== batas waktu soket per tugas
+["soket_baca() melewati batas waktu menunggu data", "soket_baca() melewati batas waktu menunggu data"]
+== kepala HTTP yang menetes
+"GET / HTTP/1.1\r\nHost: x" "sisa"
+[kosong]
+== pembatalan
+soket_terima dibatalkan
+penerima [2, 2]
+soket_baca() pada soket yang sudah tertutup
+timer tetap jalan
+== sambungan ditolak
+GalatOS

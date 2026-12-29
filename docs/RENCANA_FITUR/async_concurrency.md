@@ -289,6 +289,17 @@ sinkron dan asinkron.
 - Galat yang tidak tertangkap disimpan di tugas dan dinaikkan di `tunggu()` atau
   kelompoknya. Tidak pernah hilang diam-diam.
 
+**Jebakan macOS.** `send()` di macOS mengabaikan `MSG_DONTWAIT` saat buffer kirim
+penuh, jadi satu pengiriman besar menghentikan seluruh gelung. Karena itu selain
+di Linux, `kirimTanpaTunggu()` menyetel `O_NONBLOCK` di sekitar `send()`. Buffer
+soket macOS juga jauh lebih kecil daripada Linux: dua sisi yang sama-sama menulis
+data besar sampai habis sebelum membaca akan saling menunggu selamanya. Tulis dan
+baca di tugas yang berbeda, seperti di golden `tugas_soket`.
+
+`poll()` macOS juga berbeda bila satu fd muncul dua kali: hanya entri terakhir
+yang dilaporkan, sehingga tugas lain di soket yang sama kelaparan. Karena itu
+gelung memberi satu entri per fd dengan minat digabung, di semua OS.
+
 ## 7. Fungsi yang tetap memblokir
 
 | Operasi | V1 | V2 |
@@ -379,7 +390,7 @@ Setiap baris satu PR. **V1 berhenti di langkah 3.**
 |---|---|---|
 | 0 ✅ | Perbaiki G1–G3 (PR perbaikan sendiri, berguna tanpa Fase 20) | `src/vm.c`, `src/object.h`, `src/memory.c` |
 | 1 ✅ | `KonteksVm` dipisah dari `VM` tanpa perubahan perilaku; seluruh golden tetap identik | `src/vm.h`, `src/vm.c`, `src/memory.c` |
-| 2 | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
+| 2 ✅ | `OBJ_TUGAS`, gelung `poll`, titik tunda TCP polos + `henti` + `connect`, modul `asinkron` | + `src/native.c`, `src/object.c`, `pustaka/asinkron.idk` |
 | 3 | `app.jalankan(serentak=)`: ID permintaan per permintaan, `listen` lebih besar, penutupan anggun yang menunggu koneksi aktif, metrik koneksi aktif | `pustaka/web.idk`, `src/native.c` |
 | V2 | TLS menunda; kolam utas C untuk DNS, PBKDF2, proses; kolam koneksi DB | `src/tls.c`, `src/sistem.c` |
 | V3 | Beberapa proses worker untuk banyak inti, bila ada kebutuhan terukur | `src/sistem.c` |
@@ -454,6 +465,16 @@ P1, P2, dan P4 tercatat sebagai K23 di `docs/ANALISIS/03_KEPUTUSAN_DESAIN.md`. L
 **P1(b), P2(a), dan P4(a) disetujui pemilik proyek pada 27 Desember 2026.**
 P3 dan P5–P10 mengikuti saran, belum dikonfirmasi satu per satu, dan masih
 bisa diubah sebelum langkah 2 dirilis.
+
+**Penyesuaian saat langkah 2 dikerjakan** (kode: `src/tugas.c`):
+
+- Frame per tugas 256, bukan 128. Setiap panggilan juga menyisakan 256 slot
+  stack; bila tidak cukup, `GalatRekursi`.
+- Badan modul yang sedang diimpor tidak bisa ditunda, supaya tugas lain tidak
+  melihat modul setengah jadi.
+- Semua tugas yang saling menunggu dilaporkan sebagai `GalatNilai` ("jalan
+  buntu"), bukan menggantung.
+- Yang membatasi pembersihan saat pembatalan adalah `asinkron.lindungi()`.
 
 ## 12. Risiko
 

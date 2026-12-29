@@ -1,0 +1,5 @@
+pembayaran ditolak
+[baris 44, kolom 37] dalam jalankan()
+        kembalikan _tugas_jalankan(kerja)
+                                        ^
+[baris 9, kolom 24] dalam skrip

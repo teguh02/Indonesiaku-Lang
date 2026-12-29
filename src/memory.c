@@ -11,6 +11,7 @@
 #include "compiler.h"
 #include "memory.h"
 #include "tls.h"
+#include "tugas.h"
 #include "native.h"
 #include "object.h"
 #include "table.h"
@@ -85,6 +86,23 @@ static void markArray(ValueArray* array) {
     }
 }
 
+// Everything an execution context keeps alive.
+void markKonteks(const KonteksVm* konteks) {
+    for (Value* slot = konteks->stack; slot < konteks->stackTop; slot++) {
+        markValue(*slot);
+    }
+    // Call frames (closures currently executing).
+    for (int i = 0; i < konteks->frameCount; i++) {
+        markObject((Obj*)konteks->frames[i].closure);
+    }
+    // Open upvalues (still pointing at live stack slots).
+    for (ObjUpvalue* upvalue = konteks->openUpvalues;
+         upvalue != NULL;
+         upvalue = upvalue->next) {
+        markObject((Obj*)upvalue);
+    }
+}
+
 static void blackenObject(Obj* object) {
 #ifdef DEBUG_LOG_GC
     printf("%p blacken ", (void*)object);
@@ -143,6 +161,13 @@ static void blackenObject(Obj* object) {
             for (ObjUpvalue* u = gen->upvalues; u != NULL; u = u->next) {
                 markObject((Obj*)u);
             }
+            break;
+        }
+        case OBJ_TUGAS: {
+            ObjTugas* tugas = (ObjTugas*)object;
+            markValue(tugas->hasil);
+            // The running task's context is vm.konteks; its own copy is stale.
+            if (tugas != vm.tugas) markKonteks(&tugas->konteks);
             break;
         }
         case OBJ_MODULE: {
@@ -260,6 +285,10 @@ static void freeObject(Obj* object) {
             FREE(ObjGenerator, object);
             break;
         }
+        case OBJ_TUGAS:
+            tugasBebaskan((ObjTugas*)object);
+            FREE(ObjTugas, object);
+            break;
         case OBJ_MODULE: {
             ObjModule* module = (ObjModule*)object;
             freeTable(&module->globals);
@@ -328,25 +357,9 @@ static void freeObject(Obj* object) {
     }
 }
 
-// Everything an execution context keeps alive.
-static void markKonteks(const KonteksVm* konteks) {
-    for (Value* slot = konteks->stack; slot < konteks->stackTop; slot++) {
-        markValue(*slot);
-    }
-    // Call frames (closures currently executing).
-    for (int i = 0; i < konteks->frameCount; i++) {
-        markObject((Obj*)konteks->frames[i].closure);
-    }
-    // Open upvalues (still pointing at live stack slots).
-    for (ObjUpvalue* upvalue = konteks->openUpvalues;
-         upvalue != NULL;
-         upvalue = upvalue->next) {
-        markObject((Obj*)upvalue);
-    }
-}
-
 static void markRoots() {
     markKonteks(&vm.konteks);
+    tugasTandaiAkar();
 
     // Global variables.
     markTable(&vm.globals);

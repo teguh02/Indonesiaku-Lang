@@ -2817,6 +2817,118 @@ status selesai
 
 Perlu sekitar 2–4 detik: pekerja kedua menunggu sewa pekerja pertama habis. Berkas harus bernama persis `ATR-02.idk` dan dijalankan dari direktorinya; `atr02.db` dihapus di akhir.
 
+### ASN — Tugas kooperatif (Fase 20)
+
+#### ASN-01 — Modul `asinkron`: kelompok, galat pertama, batas waktu, pembatalan
+
+Berkas `ASN-01.idk`:
+
+```indonesiaku
+# Modul asinkron: kelompok, galat pertama, batas waktu, pembatalan
+impor asinkron
+dari asinkron impor GalatBatasWaktu, GalatDibatalkan
+
+fungsi kerja(nama, giliran) {
+    kembalikan fungsi() {
+        coba {
+            untuk i dalam rentang(giliran) { henti(0) }
+            cetak("selesai", nama)
+            kembalikan nama + "!"
+        } akhirnya { cetak("bersih", nama) }
+    }
+}
+
+cetak(asinkron.jalankan(fungsi() {
+    kembalikan asinkron.kelompok(fungsi(k) {
+        a = k.mulai(kerja("çay", 2))
+        b = k.mulai(kerja("☕", 0))
+        kembalikan [a.tunggu(), b.tunggu()]
+    })
+}))
+
+asinkron.jalankan(fungsi() {
+    coba {
+        asinkron.kelompok(fungsi(k) {
+            k.mulai(kerja("lambat", 1000000))
+            k.mulai(fungsi() { henti(0); naikkan GalatNilai("gagal") })
+        })
+    } kecuali GalatNilai sebagai e { cetak("tertangkap:", e.pesan) }
+    coba {
+        asinkron.batas_waktu(0.05, fungsi() { henti(30) })
+    } kecuali GalatBatasWaktu sebagai e { cetak(e.pesan) }
+    coba {
+        coba { naikkan GalatDibatalkan("x") } kecuali Galat { cetak("SALAH") }
+    } kecuali GalatDibatalkan { cetak("bukan turunan Galat") }
+})
+```
+
+Jalankan `indk ASN-01.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+selesai ☕
+bersih ☕
+selesai çay
+bersih çay
+["çay!", "☕!"]
+bersih lambat
+tertangkap: gagal
+batas_waktu() melewati batas 0.05 detik
+bukan turunan Galat
+```
+
+#### ASN-02 — Klien lambat tidak menahan klien lain (soket di satu proses)
+
+Berkas `ASN-02.idk`:
+
+```indonesiaku
+# Klien lambat menyambung lebih dulu tetapi tidak menahan klien cepat
+impor asinkron
+
+server = kosong
+port = 18700
+selagi server == kosong {
+    coba { server = soket_dengar(port) } kecuali GalatOS { port += 1 }
+}
+
+fungsi layani(s) {
+    kembalikan fungsi() {
+        soket_tulis(s, "halo " + soket_baca(s))
+        soket_tutup(s)
+    }
+}
+fungsi klien(nama, jeda) {
+    kembalikan fungsi() {
+        s = soket_sambung("127.0.0.1", port)
+        henti(jeda)
+        soket_tulis(s, nama)
+        balasan = soket_baca(s)
+        soket_tutup(s)
+        cetak(balasan)
+    }
+}
+asinkron.jalankan(fungsi() {
+    asinkron.kelompok(fungsi(k) {
+        k.mulai(klien("lambat", 1))
+        k.mulai(klien("cepat", 0.2))
+        untuk i dalam rentang(2) { k.mulai(layani(soket_terima(server))) }
+    })
+})
+soket_tutup(server)
+```
+
+Jalankan `indk ASN-02.idk`. **Kode keluar: `0`.**
+
+stdout yang diharapkan:
+
+```text
+halo cepat
+halo lambat
+```
+
+Perlu sekitar 1 detik. Port 127.0.0.1 mulai 18700 dipakai; bila terpakai, port berikutnya dicoba.
+
 ### WEB — Aplikasi web (validasi aplikasi nyata)
 
 #### WEB-01 — Badan request biner dan non-ASCII, badan rusak dijawab 400
@@ -3459,6 +3571,7 @@ Skrip `.sh` dijalankan dari Git Bash di folder yang sama, setelah
 | OTO-45 | `indk uji tests/uji/uji_http_pulih.idk` (sejak 1.9.0) | `3/4 uji lulus`, kode keluar 1 — satu tes **sengaja** gagal di dalam peniru; tiga berikutnya membuktikan jam, SMTP, dan basis data asli sudah kembali |
 | OTO-47 | `otomasi_server.sh` | `otomasi_server.sh: SEMUA LULUS` — aplikasi cadangan: pulih sama persis, retensi, wadah/catatan/kunci rusak, `kill -9`, dua proses, disk penuh atau tidak bisa ditulis, FTPS dan HTTPS lokal yang putus. Di luar Linux satu baris `LEWAT disk penuh sungguhan` memang diharapkan |
 | OTO-50 | `abi.sh`, `embedding.sh` | `FAILED=0` pada keduanya. Butuh kode sumber dan kompiler C (dan C++), karena menguji `libindk.a`, bukan biner rilis: simbol dan tata letak publik, host lama API 1.0, host C++, penolakan panggilan bersarang, dan setiap blok C di `09_EMBEDDING.md` |
+| OTO-51 | `asinkron_acak.sh` | `asinkron_acak.sh: SEMUA LULUS (60 benih)` — modul `asinkron` dengan urutan giliran dikocok |
 
 ## 6. Uji khusus Windows
 

@@ -238,7 +238,7 @@ atau embed PCRE2 berlisensi BSD). Fungsi: `kompilasi`, `cari` (`search`),
 | `platform.system` / `python_version` | `platform.sistem` / `platform.versi` | P2 |
 | `signal` | `sinyal` | P3 |
 | `threading.Thread`, `Lock`, `Event`; `queue.Queue` | `utas.Utas`, `Kunci`, `Peristiwa`; `antrian.Antrian` | P3 (fase 7) |
-| `asyncio.run`, `gather`, `sleep`, `create_task` | `asinkron.jalankan`, `kumpulkan`, `tidur`, `buat_tugas` | P3 (fase 7) |
+| `asyncio.run`, `TaskGroup`, `sleep`, `timeout` | `asinkron.jalankan`, `kelompok`, `tidur`, `batas_waktu` | ✅ `pustaka/asinkron.idk` |
 
 ## 15. Jaringan
 

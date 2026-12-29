@@ -400,6 +400,8 @@ coba {
 
 Kelas bawaan mencakup `Galat`, `GalatAritmetika`, `GalatBagiNol`, `GalatPencarian`, `GalatIndeks`, `GalatKunci`, `GalatTipe`, `GalatNilai`, `GalatNama`, `GalatAtribut`, `GalatOS` (sistem operasi), dan `GalatIzin` (turunan `GalatOS`, penolakan `--sandbox`).
 
+`GalatDibatalkan`, yang dinaikkan di dalam tugas modul `asinkron` yang dibatalkan, sengaja **bukan** turunan `Galat`: `kecuali Galat` tidak menelan pembatalan. `kecuali e` tetap menangkapnya.
+
 Klausa `kecuali` dicoba **berurutan dari atas**, dan yang pertama cocok
 menang — jadi tulis tipe yang paling khusus lebih dulu, baru yang umum.
 Karena `kecuali e` tanpa tipe menangkap semuanya, ia wajib menjadi klausa

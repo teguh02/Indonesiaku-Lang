@@ -44,7 +44,7 @@ kebijakan K14: dicatat di `CHANGELOG.md` dan didahului peringatan bila perlu
 | K17 | Sintaks tupel & himpunan | Tupel `(1, 2)`/`(1,)`/`()` seperti Python; himpunan **hanya** lewat `himpunan([...])`, tanpa literal `{1, 2}` | Tidak | disetujui (2026-10-25) |
 | K19 | Metode ajaib | Nama Indonesia berpola `_nama_` (06 §10), dicari di kelas; cerminan untuk perbandingan; `_sama_` membuat instansi tidak hashable | Tidak (perilaku baru; perbaikan NaN pada `>=`/`<=`/`!=`) | selesai ✅ (Fase 4) |
 | K21 | Lingkup variabel `untuk` | Ikuti Python: di-assign seperti `x = elemen` (bukan lokal blok); variabel comprehension tetap privat | Ya (nama yang dibayangi kini tertimpa) | disetujui (2026-11-03) — selesai ✅ |
-| K23 | Konkurensi (Fase 20) | Tugas kooperatif berstack sendiri di dalam VM, lewat modul `asinkron`; `app.jalankan()` tetap `serentak=1` | Tidak | disetujui 2026-12-27; dikerjakan bertahap |
+| K23 | Konkurensi (Fase 20) | Tugas kooperatif berstack sendiri di dalam VM, lewat modul `asinkron`; `app.jalankan()` tetap `serentak=1` | Tidak | disetujui 2026-12-27; modul `asinkron` tersedia, `serentak` belum |
 
 ---
 
