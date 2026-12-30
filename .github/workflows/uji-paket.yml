@@ -1,66 +1,21 @@
 name: Uji paket rilis (sementara)
 on: {push: {branches: [test/uji-paket-1.10.0]}}
-permissions: {contents: read, attestations: read}
-env: {GH_TOKEN: "${{ github.token }}", R: teguh02/Indonesiaku-Lang, V: 1.10.0, PYTHONUTF8: "1"}
+permissions: {contents: read}
+env: {GH_TOKEN: "${{ github.token }}"}
 jobs:
   uji:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: macos-latest, p: mac, dok: MACOS}
-          - {os: windows-latest, p: zip, dok: WINDOWS}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    name: ${{ matrix.p }}
-    defaults: {run: {shell: bash}}
+    runs-on: macos-latest
+    name: mac
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {persist-credentials: false}
-      - name: Unduh, checksum, attestation
-        run: |
-          mkdir unduh && cd unduh && gh release download v$V -R $R
-          (sha256sum -c SHA256SUMS.txt || shasum -a 256 -c SHA256SUMS.txt)
-          for f in *.gz *.zip *.deb *.exe; do gh attestation verify "$f" -R $R --signer-workflow $R/.github/workflows/release.yml >/dev/null && echo "attestation ok $f"; done
-          cp indk-linux.tar.gz x.tar.gz; printf x >> x.tar.gz
-          if gh attestation verify x.tar.gz -R $R >/dev/null 2>&1; then echo "GAGAL paket diubah diterima"; exit 1; else echo "paket diubah ditolak"; fi
-      - name: Pasang
-        run: |
-          A="$RUNNER_TEMP/paket"; mkdir -p "$A"
-          case ${{ matrix.p }} in
-            tar) tar xzf unduh/indk-linux.tar.gz -C "$A"; B="$A/indk-linux/indk";;
-            mac) tar xzf unduh/indk-macos.tar.gz -C "$A"; B="$A/indk-macos/indk"; file "$B";;
-            deb) sudo dpkg -i unduh/indonesiaku_${V}_amd64.deb; B=/usr/bin/indk;;
-            zip) 7z x unduh/indk-windows.zip -o"$A" >/dev/null; B="$A/indk-windows/indk.exe";;
-            setup) powershell -Command "\$p = Start-Process -Wait -PassThru 'unduh\\Indonesiaku-Setup-$V.exe' '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'; 'kode ' + \$p.ExitCode; [Environment]::GetEnvironmentVariable('Path','Machine') -split ';' | Select-String Indonesiaku"
-              ls "/c/Program Files/Indonesiaku"; B="/c/Program Files/Indonesiaku/indk.exe"; [ -f "$B" ] || B="/c/Program Files/Indonesiaku/bin/indk.exe";;
-          esac
-          echo "versi: $("$B" -v)"; [ "$("$B" -v | tr -d '\r\n ')" = "$V" ]
-          command -v cygpath >/dev/null && B="$(cygpath -m "$B")"
-          echo "B=$B" >> "$GITHUB_ENV"
-          case ${{ matrix.p }} in deb|tar) cp "$B" indk;; mac) cp "$B" indk;; *) cp "$B" indk.exe;; esac
-      - name: Katalog bagian 4
-        if: ${{ !cancelled() }}
-        run: python3 up/katalog.py docs/TESTING/${{ matrix.dok }}.md "$B"
-      - name: Golden dan galat
-        if: ${{ !cancelled() }}
-        run: python3 up/golden_biner.py . "$B"
-      - name: Skrip integrasi
-        if: ${{ !cancelled() }}
-        run: |
-          r=0
-          for t in asinkron_acak web_serentak_server test_impor_lokasi test_jalur_unicode tls_lokal surel_server ftp_server unduh_server mqtt_broker antrean_pekerja; do
-            [ -f tests/$t.sh ] || { echo "TIDAK ADA $t"; continue; }
-            perl -e 'alarm shift; exec @ARGV' 300 bash tests/$t.sh > h.log 2>&1 && echo "LULUS $t: $(tail -1 h.log)" || { r=1; echo "GAGAL $t"; tail -8 h.log; }
-          done; exit $r
-      - name: HTTPS publik
-        if: ${{ !cancelled() }}
-        run: |
-          [ "$RUNNER_OS" = Windows ] && export INDK_CA_BUNDLE="$(cygpath -m "$(ls /mingw64/etc/ssl/certs/ca-bundle.crt /mingw64/ssl/certs/ca-bundle.crt /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /usr/ssl/certs/ca-bundle.crt 2>/dev/null | xargs -d "\n" grep -l "BEGIN CERT" | head -1)")"; echo "bundel $INDK_CA_BUNDLE"
-          printf 'impor "pustaka/http.idk"\nvariabel r = http_ambil("https://example.com/")\ncetak("https", r.status)\n' > "$RUNNER_TEMP/h.idk"
-          cd "$RUNNER_TEMP" && "$B" h.idk
-      - name: Copot
-        if: ${{ !cancelled() && (matrix.p == 'deb' || matrix.p == 'setup') }}
-        run: |
-          if [ ${{ matrix.p }} = deb ]; then sudo dpkg -r indonesiaku; [ ! -e /usr/bin/indk ] && [ ! -e /usr/share/indonesiaku ] && echo "copot bersih"; else
-          powershell -Command "\$p = Start-Process -Wait -PassThru 'C:\\Program Files\\Indonesiaku\\unins000.exe' '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'; Start-Sleep 5; 'kode ' + \$p.ExitCode; if ((Test-Path 'C:\\Program Files\\Indonesiaku') -or ([Environment]::GetEnvironmentVariable('Path','Machine') -match 'Indonesiaku')) { 'GAGAL sisa'; exit 1 } else { 'copot bersih' }"; fi
+      - run: |
+          set +e
+          gh release download v1.10.0 -R teguh02/Indonesiaku-Lang -p indk-macos.tar.gz; tar xzf indk-macos.tar.gz; cd indk-macos
+          sw_vers -productVersion; ls -l /etc/ssl/cert.pem; grep -c "BEGIN CERT" /etc/ssl/cert.pem
+          ls /opt/homebrew/etc/ca-certificates/cert.pem /opt/homebrew/etc/openssl@3/cert.pem
+          printf 'impor "pustaka/http.idk"\ncoba {\n cetak(argumen[0], http_ambil("https://" + argumen[0] + "/").status)\n} kecuali e { cetak(argumen[0], "GAGAL", ke_teks(e)) }\n' > h.idk
+          B=/opt/homebrew/etc/ca-certificates/cert.pem; [ -f $B ] || B=/opt/homebrew/etc/openssl@3/cert.pem
+          for h in example.com github.com raw.githubusercontent.com www.google.com pypi.org id.wikipedia.org www.cloudflare.com letsencrypt.org registry.npmjs.org api.telegram.org www.bi.go.id; do
+            echo "== $h"; ./indk h.idk $h 2>&1 | head -2; echo "brew: $(INDK_CA_BUNDLE=$B ./indk h.idk $h 2>&1 | head -1)"
+            echo | openssl s_client -connect $h:443 -servername $h -CAfile /etc/ssl/cert.pem 2>&1 | grep -E "^ *[0-9] s:|^ *i:|Verif" | cut -c1-150
+          done; openssl version; exit 0
