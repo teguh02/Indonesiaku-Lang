@@ -1749,7 +1749,11 @@ Jalankan `indk PUS-11.idk`. **Kode keluar: `0`.**
 stdout yang diharapkan:
 
 ```text
-
+37 halo ☕
+ditolak: dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
+aad salah ditolak
+<Kunci 256-bit tersembunyi> 16 43
+$pbkdf2-sha256$i=10000 benar salah
 ```
 
 Nilai acak tidak dicetak, hanya panjangnya. Kemasan 37 bita = 1 versi + 12
@@ -2521,7 +2525,7 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 [baris 59, kolom 94] dalam _satu_baris()
     …eh memuat CR, LF, atau karakter kontrol")
                                              ^
-[baris 352, kolom 52] dalam init()
+[baris 354, kolom 52] dalam init()
 [baris 4, kolom 90] dalam skrip
 ```
 
@@ -3406,7 +3410,7 @@ hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\
 [baris 84, kolom 116] dalam _jalur_jauh()
     … memuat karakter kontrol: {repr(nilai)}")
                                              ^
-[baris 867, kolom 50] dalam hapus()
+[baris 951, kolom 50] dalam hapus()
 [baris 4, kolom 49] dalam skrip
 ```
 
@@ -3986,7 +3990,7 @@ dalam) juga perlu diuji ambangnya di sini.
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.10.0 | `indk-macos.tar.gz` (tag `v1.10.0`) | — | ⬜ belum diuji |
+| 2026-12-30 | 1.10.0 | `indk-macos.tar.gz` (tag `v1.10.0`) | Claude Code (AI), atas permintaan maintainer, di runner GitHub Actions `macos-latest` | 🟨 sebagian: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Katalog bagian 4 **91/91**, golden + galat **417/417** (bagian pertama OTO-01) dan skrip integrasi dengan biner paket: `asinkron_acak`, `web_serentak_server`, `test_impor_lokasi`, `test_jalur_unicode`, `tls_lokal`, `surel_server`, `ftp_server`, `unduh_server`, `mqtt_broker`, `antrean_pekerja`. `Mach-O 64-bit executable arm64` (MAC-01). HTTPS ke example.com ❌ ditolak: `penerbit sertifikat example.com tidak tepercaya`, padahal lulus di Linux dan Windows; penyebab belum diketahui. Gatekeeper, Terminal, CLI, dan sisa OTO/MAC ⬜ belum diuji dengan paket rilis |
 | — | 1.9.0 | `indk-macos.tar.gz` (tag `v1.9.0`) | — | ⬜ belum diuji |
 | — | 1.8.0 | `indk-macos.tar.gz` (tag `v1.8.0`) | — | ⬜ belum diuji |
 | — | 1.7.0 | `indk-macos.tar.gz` (tag `v1.7.0`) | — | ⬜ belum diuji |

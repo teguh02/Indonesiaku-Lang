@@ -5893,7 +5893,7 @@
       ],
       "sinonim": ["CancelledError", "cancel"],
       "terkait": ["asinkron.Tugas", "asinkron.lindungi"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "src/vm.c",
       "contoh": {
         "kode": [
@@ -16663,7 +16663,7 @@
       ],
       "sinonim": ["async", "asyncio.run", "event loop", "serentak", "concurrent"],
       "terkait": ["asinkron.kelompok", "asinkron.tidur"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16696,7 +16696,7 @@
       ],
       "sinonim": ["TaskGroup", "gather", "nursery", "WaitGroup"],
       "terkait": ["asinkron.Kelompok", "asinkron.Tugas"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16735,7 +16735,7 @@
       ],
       "sinonim": ["TaskGroup", "create_task", "spawn"],
       "terkait": ["asinkron.kelompok", "asinkron.Tugas"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16770,7 +16770,7 @@
       ],
       "sinonim": ["Task", "Future", "Promise", "cancel"],
       "terkait": ["asinkron.kelompok", "GalatDibatalkan"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16799,7 +16799,7 @@
       "kembali": {"tipe": "kosong"},
       "sinonim": ["sleep", "yield"],
       "terkait": ["henti", "asinkron.jalankan"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16832,7 +16832,7 @@
       ],
       "sinonim": ["timeout", "wait_for", "deadline", "tenggat"],
       "terkait": ["asinkron.lindungi", "asinkron.GalatBatasWaktu"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16866,7 +16866,7 @@
       ],
       "sinonim": ["shield", "cleanup", "rollback"],
       "terkait": ["asinkron.batas_waktu", "GalatDibatalkan"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16898,7 +16898,7 @@
       ],
       "sinonim": ["TimeoutError"],
       "terkait": ["asinkron.batas_waktu"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
@@ -16922,7 +16922,7 @@
       "kembali": {"tipe": "kelas"},
       "sinonim": ["CancelledError"],
       "terkait": ["GalatDibatalkan"],
-      "sejak": null,
+      "sejak": "1.10.0",
       "sumber": "pustaka/asinkron.idk",
       "contoh": {
         "kode": [
