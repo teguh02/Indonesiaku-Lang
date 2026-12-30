@@ -1749,7 +1749,11 @@ Jalankan `indk PUS-11.idk`. **Kode keluar: `0`.**
 stdout yang diharapkan:
 
 ```text
-
+37 halo ☕
+ditolak: dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
+aad salah ditolak
+<Kunci 256-bit tersembunyi> 16 43
+$pbkdf2-sha256$i=10000 benar salah
 ```
 
 Nilai acak tidak dicetak, hanya panjangnya. Kemasan 37 bita = 1 versi + 12
@@ -2521,7 +2525,7 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 [baris 59, kolom 94] dalam _satu_baris()
     …eh memuat CR, LF, atau karakter kontrol")
                                              ^
-[baris 352, kolom 52] dalam init()
+[baris 354, kolom 52] dalam init()
 [baris 4, kolom 90] dalam skrip
 ```
 
@@ -3406,7 +3410,7 @@ hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\
 [baris 84, kolom 116] dalam _jalur_jauh()
     … memuat karakter kontrol: {repr(nilai)}")
                                              ^
-[baris 867, kolom 50] dalam hapus()
+[baris 951, kolom 50] dalam hapus()
 [baris 4, kolom 49] dalam skrip
 ```
 
