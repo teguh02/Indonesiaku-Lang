@@ -1748,7 +1748,11 @@ Jalankan `indk PUS-11.idk`. **Kode keluar: `0`.**
 stdout yang diharapkan:
 
 ```text
-
+37 halo ☕
+ditolak: dekripsi gagal: data rusak, atau kunci/nonce/AAD salah
+aad salah ditolak
+<Kunci 256-bit tersembunyi> 16 43
+$pbkdf2-sha256$i=10000 benar salah
 ```
 
 Nilai acak tidak dicetak, hanya panjangnya. Kemasan 37 bita = 1 versi + 12
@@ -2520,7 +2524,7 @@ subjek tidak boleh memuat CR, LF, atau karakter kontrol
 [baris 59, kolom 94] dalam _satu_baris()
     …eh memuat CR, LF, atau karakter kontrol")
                                              ^
-[baris 352, kolom 52] dalam init()
+[baris 354, kolom 52] dalam init()
 [baris 4, kolom 90] dalam skrip
 ```
 
@@ -3405,7 +3409,7 @@ hapus(): jalur di server tidak boleh kosong atau memuat karakter kontrol: "/a\r\
 [baris 84, kolom 116] dalam _jalur_jauh()
     … memuat karakter kontrol: {repr(nilai)}")
                                              ^
-[baris 867, kolom 50] dalam hapus()
+[baris 951, kolom 50] dalam hapus()
 [baris 4, kolom 49] dalam skrip
 ```
 
@@ -4048,7 +4052,7 @@ Sisanya tetap `⬜ belum diuji` untuk 1.6.1.
 
 | Tanggal | Versi | Paket | Penguji | Hasil |
 |---|---|---|---|---|
-| — | 1.10.0 | `indk-linux.tar.gz` + `indonesiaku_1.10.0_amd64.deb` (tag `v1.10.0`) | — | ⬜ belum diuji |
+| 2026-12-30 | 1.10.0 | `indk-linux.tar.gz` + `indonesiaku_1.10.0_amd64.deb` (tag `v1.10.0`) | Claude Code (AI), atas permintaan maintainer, di runner GitHub Actions `ubuntu-latest` | 🟨 sebagian: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Katalog bagian 4 **91/91**, golden + galat **417/417** (bagian pertama OTO-01) dan skrip integrasi dengan biner paket: `asinkron_acak`, `web_serentak_server`, `test_impor_lokasi`, `test_jalur_unicode`, `tls_lokal`, `surel_server`, `ftp_server`, `unduh_server`, `mqtt_broker`, `antrean_pekerja`; semuanya sekali dengan `.tar.gz` dan sekali dengan `.deb`. Pasang dan copot `.deb` (LIN-01, LIN-03), HTTPS ke server publik, image Docker 1.10.0 dan `latest` (LIN-08). Bagian CLI dan sisa OTO/LIN ⬜ belum diuji dengan paket rilis |
 | 2026-12-29 | 1.9.0 | `indk-linux.tar.gz` + `indonesiaku_1.9.0_amd64.deb` (tag `v1.9.0`) | Claude Code (AI), atas permintaan maintainer, di kontainer Ubuntu 24.04 x86-64 | 🟨 sebagian: Checksum cocok, attestation sah (OTO-38; paket yang diubah ditolak). Golden + galat **408/408** dengan biner `.tar.gz` dan lagi dengan biner `.deb` (bagian pertama OTO-01), pasang dan copot `.deb` (LIN-01, LIN-03: berkas program hilang), HTTPS ke server publik, image Docker 1.9.0 (LIN-08). Katalog bagian 4, CLI, dan sisa OTO/LIN ⬜ belum diuji dengan paket rilis |
 | — | 1.8.0 | `indk-linux.tar.gz` + `indonesiaku_1.8.0_amd64.deb` (tag `v1.8.0`) | — | ⬜ belum diuji |
 | — | 1.7.0 | `indk-linux.tar.gz` + `indonesiaku_1.7.0_amd64.deb` (tag `v1.7.0`) | — | ⬜ belum diuji |
