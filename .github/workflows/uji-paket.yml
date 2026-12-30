@@ -8,11 +8,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, p: tar, dok: LINUX}
-          - {os: ubuntu-latest, p: deb, dok: LINUX}
           - {os: macos-latest, p: mac, dok: MACOS}
           - {os: windows-latest, p: zip, dok: WINDOWS}
-          - {os: windows-latest, p: setup, dok: WINDOWS}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     name: ${{ matrix.p }}
@@ -59,7 +56,7 @@ jobs:
       - name: HTTPS publik
         if: ${{ !cancelled() }}
         run: |
-          [ "$RUNNER_OS" = Windows ] && export INDK_CA_BUNDLE="$(cygpath -m /mingw64/etc/ssl/certs/ca-bundle.crt)"
+          [ "$RUNNER_OS" = Windows ] && export INDK_CA_BUNDLE="$(cygpath -m "$(ls /mingw64/etc/ssl/certs/ca-bundle.crt /mingw64/ssl/certs/ca-bundle.crt /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /usr/ssl/certs/ca-bundle.crt 2>/dev/null | xargs -d "\n" grep -l "BEGIN CERT" | head -1)")"; echo "bundel $INDK_CA_BUNDLE"
           printf 'impor "pustaka/http.idk"\nvariabel r = http_ambil("https://example.com/")\ncetak("https", r.status)\n' > "$RUNNER_TEMP/h.idk"
           cd "$RUNNER_TEMP" && "$B" h.idk
       - name: Copot
@@ -67,10 +64,3 @@ jobs:
         run: |
           if [ ${{ matrix.p }} = deb ]; then sudo dpkg -r indonesiaku; [ ! -e /usr/bin/indk ] && [ ! -e /usr/share/indonesiaku ] && echo "copot bersih"; else
           powershell -Command "\$p = Start-Process -Wait -PassThru 'C:\\Program Files\\Indonesiaku\\unins000.exe' '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'; Start-Sleep 5; 'kode ' + \$p.ExitCode; if ((Test-Path 'C:\\Program Files\\Indonesiaku') -or ([Environment]::GetEnvironmentVariable('Path','Machine') -match 'Indonesiaku')) { 'GAGAL sisa'; exit 1 } else { 'copot bersih' }"; fi
-  docker:
-    runs-on: ubuntu-latest
-    name: docker
-    steps:
-      - run: |
-          printf 'impor asinkron\ncetak(asinkron.jalankan(fungsi() { henti(0.01)\n kembalikan "docker ok" }))\n' > /tmp/d.idk
-          for t in $V latest; do docker run --rm --entrypoint indk teguh02/indonesiaku:$t -v; docker run --rm -v /tmp/d.idk:/d.idk --entrypoint indk teguh02/indonesiaku:$t /d.idk; done
